@@ -51,7 +51,7 @@ function avatar(name, url, cls = '') {
   return `<span class="avatar ${cls}" style="background:hsl(${hue} 45% 38%)">${esc(String(name).trim().charAt(0).toUpperCase() || '?')}</span>`;
 }
 const ROLE_ICONS = { owner:'👑', admin:'🛡️', moderator:'⚔️', helper:'✨', leader:'🏅', media:'🎥', player:'🎮' };
-const colorTag = x => x ? `<span class="tag ${ROLE_ICONS[x.id] ? 'role-tag' : ''}" style="color:${esc(x.color)};border-color:${esc(x.color)}66;background:${esc(x.color)}22">${ROLE_ICONS[x.id] ? ROLE_ICONS[x.id] + ' ' : ''}${esc(x.name)}</span>` : '';
+const colorTag = x => x ? `<span class="tag ${x.emoji || ROLE_ICONS[x.id] ? 'role-tag' : ''}" style="color:${esc(x.color)};border-color:${esc(x.color)}66;background:${esc(x.color)}22">${esc(x.emoji || ROLE_ICONS[x.id] || '')}${(x.emoji || ROLE_ICONS[x.id]) ? ' ' : ''}${esc(x.name)}</span>` : '';
 const flags = t => (t.pinned ? '<span class="tag pin">Закреплено</span>' : '') + (t.locked ? '<span class="tag lock">Закрыто</span>' : '') + colorTag(t.prefix);
 const options = (list, selected) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(t)}</option>`).join('');
 let toastT;
@@ -247,7 +247,7 @@ async function viewPlayer(id) {
       <div class="profile-info">
         <div class="profile-kicker">ЛИЧНОЕ ДЕЛО ИГРОКА</div>
         <h1>${esc(u.name)} ${u.online ? '<i class="dot" title="Сейчас на форуме"></i>' : ''}</h1>
-        <div class="profile-role" style="--role-color:${esc(u.role.color)}"><span>${roleIcons[u.role.id] || '🎮'}</span><div><b>${esc(u.role.name)}</b><small>${roleNames[u.role.id] || 'Участник сообщества'}</small></div></div>
+        <div class="profile-role" style="--role-color:${esc(u.role.color)}"><span>${esc(u.role.emoji || roleIcons[u.role.id] || '🎮')}</span><div><b>${esc(u.role.name)}</b><small>${roleNames[u.role.id] || 'Участник сообщества'}</small></div></div>
         <div class="profile-stats">
           <div><b>${u.posts}</b><span>сообщений</span></div>
           <div><b>${u.topics}</b><span>создано тем</span></div>
@@ -468,12 +468,12 @@ async function viewConfig(kind, keepScroll) {
   const K = {
     roles: {
       title: 'Роли', add: 'Новая роль', list: cfg.roles.slice().sort((a, b) => b.rank - a.rank),
-      blank: { name: '', color: '#8b98a8', rank: 15, perms: [] },
+      blank: { name: '', emoji: '✨', color: '#8b98a8', rank: 15, perms: [] },
       head: r => `${colorTag(r)}<span class="small muted">ранг ${r.rank}</span>`,
-      form: r => r.id === 'owner' ? field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Цвет', 'color', r.color, 'type="color"') :
-        field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Цвет', 'color', r.color, 'type="color"') + field('Ранг (1–99)', 'rank', r.rank, 'type="number" min="1" max="99" required') +
+      form: r => r.id === 'owner' ? field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Эмодзи роли', 'emoji', r.emoji || ROLE_ICONS[r.id] || '', 'maxlength="8" placeholder="Например 👑"') + `<div class="wide emoji-picks"><span class="small muted">Быстрый выбор:</span> ${['👑','🛡️','⚔️','✨','🏅','🎥','🎮','💎','🔥','🚀','💠','⭐'].map(e => `<button type="button" class="emoji-pick" data-emoji="${e}" aria-label="Выбрать ${e}">${e}</button>`).join('')}</div>` + field('Цвет', 'color', r.color, 'type="color"') :
+        field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Эмодзи роли', 'emoji', r.emoji || ROLE_ICONS[r.id] || '', 'maxlength="8" placeholder="Например 👑"') + `<div class="wide emoji-picks"><span class="small muted">Быстрый выбор:</span> ${['👑','🛡️','⚔️','✨','🏅','🎥','🎮','💎','🔥','🚀','💠','⭐'].map(e => `<button type="button" class="emoji-pick" data-emoji="${e}" aria-label="Выбрать ${e}">${e}</button>`).join('')}</div>` + field('Цвет', 'color', r.color, 'type="color"') + field('Ранг (1–99)', 'rank', r.rank, 'type="number" min="1" max="99" required') +
         `<div class="wide checks">${Object.entries(cfg.perms).map(([k, v]) => check('perms', v, r.perms.includes(k), k)).join('')}</div>`,
-      read: f => ({ name: f.get('name'), color: f.get('color'), rank: f.get('rank'), perms: f.getAll('perms') }),
+      read: f => ({ name: f.get('name'), emoji: f.get('emoji'), color: f.get('color'), rank: f.get('rank'), perms: f.getAll('perms') }),
       canDelete: r => r.id !== 'owner' && r.id !== 'player', warn: 'Участники с этой ролью станут игроками.'
     },
     prefixes: {
@@ -503,6 +503,7 @@ async function viewConfig(kind, keepScroll) {
   render(`<div class="panel"><h1>${K.title}</h1>${card(K.blank)}${K.list.map(card).join('')}</div>`, keepScroll);
   $$('details', content).forEach(d => {
     const id = d.dataset.id;
+    $$('.emoji-pick', d).forEach(b => b.onclick = () => { const input = $('[name="emoji"]', d); if (input) { input.value = b.dataset.emoji; input.focus(); } });
     $('form', d).onsubmit = async e => {
       e.preventDefault();
       const body = K.read(new FormData(e.target)); if (id) body.id = id;

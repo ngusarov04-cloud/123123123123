@@ -30,6 +30,7 @@ const REQUIRE_GUILD = env.REQUIRE_GUILD !== 'false';
 const DISCORD_API = (env.DISCORD_API || 'https://discord.com/api/v10').replace(/\/$/, '');
 const DISCORD_AUTH_URL = env.DISCORD_AUTH_URL || 'https://discord.com/oauth2/authorize';
 const DATA_FILE = path.resolve(__dirname, env.DATA_FILE || 'data/forum.json');
+const DATABASE_URL = env.DATABASE_URL || env.POSTGRES_URL || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SESSION_DAYS = 30;
 /** Уникальный ID запуска — клиент по нему понимает, что сервер перезапустили. */
@@ -38,8 +39,9 @@ let GUILD_ID = env.GUILD_ID || '';
 
 /* ---------- база ---------- */
 let db;
-try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); console.log('База загружена:', DATA_FILE); }
-catch { db = Core.seed(); console.log('Создана новая база'); }
+let pgPool = null;
+try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); console.log('Локальная копия базы загружена:', DATA_FILE); }
+catch { db = Core.seed(); console.log('Локальная база не найдена; подготовлены начальные данные'); }
 db.sessions = db.sessions || {};
 // Небольшая миграция текстов стандартных разделов для уже существующих баз.
 const sectionCopy = {
@@ -65,16 +67,73 @@ if (oldRulesPost) {
 
 
 let saveTimer = null;
-function saveNow() {
+let saveChain = Promise.resolve();
+async function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
+  const snapshot = JSON.stringify(db);
+  if (pgPool) {
+    // Одна строка JSONB хранит всё состояние форума; UPDATE атомарен.
+    saveChain = saveChain.then(() => pgPool.query(
+      `INSERT INTO podolsk_forum_state (id, data, updated_at)
+       VALUES (1, $1::jsonb, NOW())
+       ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
+      [snapshot]
+    ));
+    await saveChain;
+    return;
+  }
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
   const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.writeFileSync(tmp, snapshot);
   fs.renameSync(tmp, DATA_FILE);
 }
-const scheduleSave = () => { if (!saveTimer) saveTimer = setTimeout(saveNow, 400); };
-['SIGINT', 'SIGTERM'].forEach(s => process.on(s, () => { try { saveNow(); } catch {} process.exit(0); }));
-saveNow();
+const scheduleSave = () => {
+  if (!saveTimer) saveTimer = setTimeout(() => {
+    saveNow().catch(err => console.error('Ошибка сохранения базы:', err.message));
+  }, 400);
+};
+async function initDatabase() {
+  if (!DATABASE_URL) {
+    console.warn('DATABASE_URL не задан — используется локальный JSON-файл. На Railway подключите PostgreSQL через переменную DATABASE_URL.');
+    await saveNow();
+    return;
+  }
+  const { Pool } = require('pg');
+  pgPool = new Pool({
+    connectionString: DATABASE_URL,
+    ssl: env.PGSSL === 'disable' ? false : { rejectUnauthorized: false },
+    max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000
+  });
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS podolsk_forum_state (
+      id SMALLINT PRIMARY KEY CHECK (id = 1),
+      data JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  const result = await pgPool.query('SELECT data FROM podolsk_forum_state WHERE id = 1');
+  if (result.rowCount) {
+    db = result.rows[0].data;
+    db.sessions = db.sessions || {};
+    console.log('PostgreSQL: состояние форума загружено из podolsk_forum_state');
+  } else {
+    await pgPool.query(
+      'INSERT INTO podolsk_forum_state (id, data, updated_at) VALUES (1, $1::jsonb, NOW())',
+      [JSON.stringify(db)]
+    );
+    console.log('PostgreSQL: создана таблица состояния; начальные данные импортированы');
+  }
+  // После переключения на PostgreSQL локальный файл больше не является источником истины.
+}
+async function shutdown(signal) {
+  console.log(`Получен ${signal}, сохраняю данные…`);
+  try { await saveNow(); } catch (e) { console.error('Не удалось сохранить базу:', e.message); }
+  try { if (pgPool) await pgPool.end(); } catch {}
+  process.exit(0);
+}
+['SIGINT', 'SIGTERM'].forEach(sig => process.on(sig, () => { shutdown(sig); }));
 
 /* ---------- сессии ---------- */
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -234,9 +293,18 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { console.error(e); try { send(res, 500, { error: 'Внутренняя ошибка сервера' }); } catch {} }
 });
 
-server.listen(PORT, async () => {
-  console.log(`Форум Podolsk RP: ${BASE_URL}  (порт ${PORT})`);
-  if (!CLIENT_ID || !CLIENT_SECRET) console.warn('⚠ DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET не заданы — вход через Discord не заработает (см. README).');
-  if (!OWNER_ID) console.warn('⚠ OWNER_DISCORD_ID не задан — никто не станет владельцем при первом входе.');
-  if (REQUIRE_GUILD) await resolveGuild();
-});
+(async () => {
+  try {
+    await initDatabase();
+    server.listen(PORT, async () => {
+      console.log(`Форум Podolsk RP: ${BASE_URL}  (порт ${PORT})`);
+      if (pgPool) console.log('Хранилище: Railway PostgreSQL');
+      if (!CLIENT_ID || !CLIENT_SECRET) console.warn('⚠ DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET не заданы — вход через Discord не заработает (см. README).');
+      if (!OWNER_ID) console.warn('⚠ OWNER_DISCORD_ID не задан — никто не станет владельцем при первом входе.');
+      if (REQUIRE_GUILD) await resolveGuild();
+    });
+  } catch (err) {
+    console.error('Не удалось инициализировать базу данных:', err.message);
+    process.exit(1);
+  }
+})();

@@ -36,13 +36,13 @@
     const db = {
       v: 1, seq: 1000, users: {}, sessions: {}, topics: [], posts: [],
       roles: [
-        { id: 'owner', name: 'Владелец', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
-        { id: 'admin', name: 'Администратор', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users'] },
-        { id: 'moderator', name: 'Модератор', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
-        { id: 'helper', name: 'Хелпер', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
-        { id: 'leader', name: 'Лидер', color: '#bc8cff', rank: 30, perms: [] },
-        { id: 'media', name: 'Создатель медиа', color: '#ff7ab8', rank: 20, perms: [] },
-        { id: 'player', name: 'Игрок', color: '#8b98a8', rank: 10, perms: [] }
+        { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
+        { id: 'admin', name: 'Администратор', emoji: '🛡️', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users'] },
+        { id: 'moderator', name: 'Модератор', emoji: '⚔️', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
+        { id: 'helper', name: 'Хелпер', emoji: '✨', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
+        { id: 'leader', name: 'Лидер', emoji: '🏅', color: '#bc8cff', rank: 30, perms: [] },
+        { id: 'media', name: 'Создатель медиа', emoji: '🎥', color: '#ff7ab8', rank: 20, perms: [] },
+        { id: 'player', name: 'Игрок', emoji: '🎮', color: '#8b98a8', rank: 10, perms: [] }
       ],
       prefixes: [
         { id: 'question', name: 'Вопрос', color: '#4a9eff', staffOnly: false },
@@ -96,7 +96,7 @@
   const permsOf = (db, u) => { if (!u) return []; const r = roleOf(db, u.roleId); return r.id === OWNER ? ALL.slice() : r.perms.filter(p => PERMS[p]); };
   const can = (db, u, p) => !!u && !u.banned && permsOf(db, u).includes(p);
   const isStaffRole = r => r.id === OWNER || r.perms.some(p => STAFF_PERMS.includes(p));
-  const pubRole = r => ({ id: r.id, name: r.name, color: r.color, rank: r.rank });
+  const pubRole = r => ({ id: r.id, name: r.name, emoji: r.emoji || '', color: r.color, rank: r.rank });
   const pubPrefix = p => p ? { id: p.id, name: p.name, color: p.color, staffOnly: !!p.staffOnly } : null;
   const prefixOf = (db, id) => pubPrefix(db.prefixes.find(p => p.id === id));
   const nameOf = u => u.displayName || u.username || u.id;
@@ -198,7 +198,7 @@
       const visibleUserTopics = db.topics.filter(t => t.authorId === u.id && canSee(db, me, t));
       const topicIds = new Set(visibleUserTopics.map(t => t.id));
       const recentTopics = db.topics.filter(t => t.authorId === u.id && canSee(db, me, t))
-        .sort((a, b) => b.lastPostAt - a.lastPostAt).slice(0, 6).map(topicRow);
+        .sort((a, b) => b.lastPostAt - a.lastPostAt).slice(0, 6).map(t => topicRow(db, t));
       return { profile: {
         id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null,
         role: pubRole(role), since: u.createdAt || null, online: isOnline(u),
@@ -381,16 +381,18 @@
     if (method === 'POST' && p === '/admin/roles') {
       need(can(db, me, 'settings'), 403, 'Нет доступа');
       const name = text(body.name, 'Название роли', 2, 30);
+      const emoji = clamp(body.emoji || '', 8);
       need(isColor(body.color), 400, 'Цвет должен быть в формате #rrggbb');
+      need(!/[<>]/.test(emoji), 400, 'Некорректный значок роли');
       const mr = roleOf(db, me.roleId);
       let r = body.id && db.roles.find(x => x.id === body.id);
-      if (r && r.id === OWNER) { r.name = name; r.color = body.color; return { ok: true }; }
+      if (r && r.id === OWNER) { r.name = name; r.color = body.color; r.emoji = emoji; return { ok: true }; }
       const rank = parseInt(body.rank, 10);
       need(rank >= 1 && rank <= 99, 400, 'Ранг роли — число от 1 до 99');
       need(mr.id === OWNER || rank < mr.rank, 403, 'Нельзя создать роль не ниже вашей');
       const perms = (Array.isArray(body.perms) ? body.perms : []).filter(x => PERMS[x]);
-      if (!r) { r = { id: 'r' + (db.seq++), name, color: body.color, rank, perms }; db.roles.push(r); }
-      else { r.name = name; r.color = body.color; r.rank = rank; r.perms = perms; }
+      if (!r) { r = { id: 'r' + (db.seq++), name, emoji, color: body.color, rank, perms }; db.roles.push(r); }
+      else { r.name = name; r.emoji = emoji; r.color = body.color; r.rank = rank; r.perms = perms; }
       return { ok: true, id: r.id };
     }
     if (method === 'DELETE' && (m = p.match(/^\/admin\/roles\/([\w-]+)$/))) {
