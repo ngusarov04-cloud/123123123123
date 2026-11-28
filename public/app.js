@@ -10,6 +10,27 @@ const DEMO = location.protocol === 'file:' || new URLSearchParams(location.searc
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+// Автоматически превращаем HTTP(S)-адреса в безопасные кликабельные ссылки.
+function formatMessage(value) {
+  const text = String(value ?? '');
+  const urlPattern = /https?:\/\/[^\s<>"']+/gi;
+  let html = '', last = 0, match;
+  while ((match = urlPattern.exec(text))) {
+    const raw = match[0];
+    const trailing = raw.match(/[),.!?:;]+$/)?.[0] || '';
+    const url = trailing ? raw.slice(0, -trailing.length) : raw;
+    html += esc(text.slice(last, match.index));
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        html += `<a class="message-link" href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer nofollow">${esc(url)}</a>`;
+      } else html += esc(url);
+    } catch { html += esc(url); }
+    html += esc(trailing);
+    last = match.index + raw.length;
+  }
+  return html + esc(text.slice(last));
+}
 const enc = encodeURIComponent;
 let me = null, meta = { roles: [], prefixes: [], perms: {} };
 const can = p => !!me && !me.banned && me.perms.includes(p);
@@ -340,7 +361,7 @@ async function viewTopic(id, keepScroll) {
           <div class="author"><a class="profile-author" href="#/player/${esc(p.author.id)}">${avatar(p.author.name, p.author.avatar, 'lg')}<b>${esc(p.author.name)}</b></a>${colorTag(p.author.role)}<span class="small muted">Сообщений: ${p.authorPosts}${p.authorSince ? `<br>С нами с ${day(p.authorSince)}` : ''}</span></div>
           <div class="body">
             <div class="meta"><span>${i === 0 ? 'Автор темы' : 'Ответ #' + i}</span><span title="${esc(fullDate(p.createdAt))}">${ago(p.createdAt)}${p.editedAt ? ' · изменено ' + ago(p.editedAt) : ''}</span></div>
-            <div class="text">${esc(p.content)}</div>
+            <div class="text">${formatMessage(p.content)}</div>
             ${!banned && (p.canEdit || p.canDelete) ? `<div class="acts">${p.canEdit ? '<button class="ghost sm" data-act="edit">Изменить</button>' : ''}${p.canDelete ? '<button class="ghost sm danger" data-act="delpost">Удалить</button>' : ''}</div>` : ''}
           </div>
         </article>`).join('')}
