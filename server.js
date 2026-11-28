@@ -184,7 +184,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/auth/discord' && req.method === 'GET') { if (limited(ip, 'a', 20)) return send(res, 429, 'Слишком много попыток'); return authStart(req, res); }
     if (p === '/auth/discord/callback' && req.method === 'GET') { if (limited(ip, 'a', 20)) return send(res, 429, 'Слишком много попыток'); return authCallback(req, res, u); }
     if (p === '/auth/logout' && req.method === 'POST') {
-      const sid = cookies(req).sid; if (sid) { delete db.sessions[sha(sid)]; scheduleSave(); }
+      const sid = cookies(req).sid; const u0 = sessionUser(req); if (u0) u0.lastSeenAt = 0;
+      if (sid) { delete db.sessions[sha(sid)]; scheduleSave(); }
       setCookie(res, 'sid', '', 0); return send(res, 200, { ok: true });
     }
 

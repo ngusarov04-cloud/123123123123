@@ -55,14 +55,17 @@
         { id: 'important', name: 'Важно', color: '#ff7b72', staffOnly: true }
       ],
       sections: [
-        { id: 'news', cat: 'Информация', order: 10, icon: '📰', title: 'Новости', desc: 'Обновления проекта и анонсы событий', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
-        { id: 'rules', cat: 'Информация', order: 20, icon: '📜', title: 'Изменения правил', desc: 'Объявления об обновлении правил сервера', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
-        { id: 'talk', cat: 'Игрокам', order: 30, icon: '💬', title: 'Общение', desc: 'Свободное обсуждение игры и города', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
-        { id: 'ideas', cat: 'Игрокам', order: 40, icon: '💡', title: 'Предложения', desc: 'Идеи по развитию проекта', staffOnly: false, private: false, template: '', defaultPrefixId: 'idea' },
-        { id: 'help', cat: 'Игрокам', order: 50, icon: '❓', title: 'Вопросы и помощь', desc: 'Не получается разобраться — спросите здесь', staffOnly: false, private: false, template: '', defaultPrefixId: 'question' },
+        { id: 'news', cat: 'Новости сервера', order: 10, icon: '📣', title: 'Объявления', desc: 'Обновления проекта и анонсы событий', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
+        { id: 'rules', cat: 'Новости сервера', order: 20, icon: '📜', title: 'Изменения правил', desc: 'Объявления об обновлении правил сервера', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
+        { id: 'talk', cat: 'Игровой мир', order: 30, icon: '💬', title: 'Общение игроков', desc: 'Знакомства, обсуждения, поиск компании', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'bio', cat: 'Игровой мир', order: 34, icon: '🪪', title: 'RP-биографии', desc: 'Анкеты ваших персонажей', staffOnly: false, private: false, defaultPrefixId: '',
+          template: 'Имя и фамилия персонажа:\nВозраст:\nМесто рождения:\nХарактер:\nБиография:' },
+        { id: 'events', cat: 'Игровой мир', order: 38, icon: '🎬', title: 'События и сюжеты', desc: 'Сюжетные линии и ролевые события', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'ideas', cat: 'Игровой мир', order: 46, icon: '💡', title: 'Предложения', desc: 'Идеи по развитию проекта', staffOnly: false, private: false, template: '', defaultPrefixId: 'idea' },
+        { id: 'help', cat: 'Игровой мир', order: 50, icon: '❓', title: 'Вопросы и помощь', desc: 'Не получается разобраться — спросите здесь', staffOnly: false, private: false, template: '', defaultPrefixId: 'question' },
         { id: 'gov', cat: 'Организации', order: 60, icon: '🏛', title: 'Государственные структуры', desc: 'Набор, отчёты и объявления фракций', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
         { id: 'biz', cat: 'Организации', order: 70, icon: '🏪', title: 'Бизнес и сообщества', desc: 'Магазины, СТО, клубы и банды', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
-        { id: 'media', cat: 'Организации', order: 80, icon: '🎬', title: 'Медиа и контент', desc: 'Видео, стримы и скриншоты с проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'media', cat: 'Организации', order: 80, icon: '📷', title: 'Медиа и контент', desc: 'Видео, стримы и скриншоты с проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
         { id: 'rep', cat: 'Обращения', order: 90, icon: '🚨', title: 'Жалобы на игроков', desc: 'Нарушения правил со стороны игроков. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
           template: 'Ваш игровой ник:\nНик нарушителя:\nДата и время нарушения (МСК):\nПункт правил (например, 1.2):\nЧто произошло:\nДоказательства (ссылка на видео или скриншоты):' },
         { id: 'repadm', cat: 'Обращения', order: 100, icon: '🛡', title: 'Жалобы на администрацию', desc: 'Несогласны с действиями администратора. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
@@ -142,11 +145,18 @@
     return s;
   }
 
+  /* ---------- кто сейчас на форуме ---------- */
+  const ONLINE_MS = 5 * 60e3;
+  const isOnline = u => !!u.lastSeenAt && Date.now() - u.lastSeenAt < ONLINE_MS;
+  const realUsers = db => Object.values(db.users).filter(u => !u.system && !u.pending);
+  const byRank = db => (a, b) => roleOf(db, b.roleId).rank - roleOf(db, a.roleId).rank || nameOf(a).localeCompare(nameOf(b), 'ru');
+
   /* ---------- маршруты ---------- */
   function handle(db, me, method, url, body) {
     body = body || {};
     const parts = String(url).split('?');
     const q = Object.fromEntries(new URLSearchParams(parts[1] || ''));
+    if (me && !me.banned) me.lastSeenAt = Date.now();
     try { return { status: 200, data: route(db, me, method, parts[0], body, q) }; }
     catch (e) { if (e instanceof HttpError) return { status: e.status, data: { error: e.message } }; throw e; }
   }
@@ -163,11 +173,21 @@
       const vis = db.topics.filter(t => canSee(db, me, t));
       const team = Object.values(db.users).filter(u => !u.system && !u.pending && !u.banned && isStaffRole(roleOf(db, u.roleId)))
         .sort((a, b) => roleOf(db, b.roleId).rank - roleOf(db, a.roleId).rank).slice(0, 12).map(u => brief(db, u.id));
+      const online = realUsers(db).filter(u => !u.banned && isOnline(u)).sort(byRank(db));
       return {
-        stats: { topics: vis.length, posts: vis.reduce((n, t) => n + t.postCount, 0), users: Object.values(db.users).filter(u => !u.system && !u.pending).length },
+        online: online.slice(0, 30).map(u => Object.assign(brief(db, u.id), { staff: isStaffRole(roleOf(db, u.roleId)) })),
+        stats: { online: online.length, topics: vis.length, posts: vis.reduce((n, t) => n + t.postCount, 0), users: Object.values(db.users).filter(u => !u.system && !u.pending).length },
         latest: vis.slice().sort((a, b) => b.lastPostAt - a.lastPostAt).slice(0, 6).map(t => topicRow(db, t)),
         team
       };
+    }
+
+    if (GET && p === '/forum/members') {
+      const count = {};
+      db.posts.forEach(x => { count[x.authorId] = (count[x.authorId] || 0) + 1; });
+      const members = realUsers(db).filter(u => !u.banned).sort(byRank(db)).slice(0, 200)
+        .map(u => Object.assign(brief(db, u.id), { posts: count[u.id] || 0, since: u.createdAt || null, online: isOnline(u) }));
+      return { members };
     }
 
     if (GET && p === '/forum/categories') {

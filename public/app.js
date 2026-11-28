@@ -39,6 +39,11 @@ function toast(msg, kind = '') {
 }
 
 /* ---------- хранилище браузера (может быть недоступно) ---------- */
+const session = {
+  set(k, v) { try { sessionStorage.setItem(k, v); } catch {} },
+  take(k) { try { const v = sessionStorage.getItem(k); sessionStorage.removeItem(k); return v; } catch { return null; } }
+};
+let lastPage = '#/';
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -84,7 +89,10 @@ let nav = 0;
 const STALE = Symbol('stale');
 async function get(path) { const n = nav; const d = await api('GET', path); if (n !== nav) throw STALE; return d; }
 function setTitle(t) { $('#pageTitle').textContent = t; document.title = t + ' · Podolsk RP'; }
-function setActive(key) { $$('.navbtn').forEach(b => b.classList.toggle('active', b.dataset.nav === key)); }
+function setActive(key) {
+  const top = key === 'rules' || key === 'members' ? key : 'home';
+  $$('.mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === top));
+}
 function render(html, keepScroll) {
   const y = window.scrollY;
   content.style.animation = 'none';
@@ -96,14 +104,19 @@ const crumbs = list => `<nav class="crumbs">${list.map(c => c.href ? `<a href="$
 const emptyBox = (title, text) => `<div class="empty"><b>${esc(title)}</b>${text}</div>`;
 
 function drawShell() {
+  const links = [me && ['my', 'Мои темы'], can('users') && ['admin/users', 'Участники'], can('settings') && ['admin/roles', 'Роли'],
+    can('settings') && ['admin/prefixes', 'Префиксы'], can('settings') && ['admin/sections', 'Разделы']].filter(Boolean);
   $('#userbar').innerHTML = me
-    ? `<div class="me">${avatar(me.name, me.avatar, 'sm')}<span>${esc(me.name)} · ${esc(me.role.name)}</span></div><button type="button" class="ghost" id="logoutBtn">Выход</button>`
-    : '<a href="#/login"><button type="button" class="primary">Войти</button></a>';
+    ? `<details class="menu"><summary aria-label="Меню аккаунта">${avatar(me.name, me.avatar, 'sm')}<span>${esc(me.name)}</span></summary>
+        <div class="menu-list"><div class="menu-head"><b>${esc(me.name)}</b>${colorTag(me.role)}</div>
+        ${links.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('')}<button type="button" class="ghost" id="logoutBtn">Выход</button></div></details>`
+    : `<a class="btn discord" href="#/login">${$('#discordIcon').innerHTML}<span>Войти</span></a>`;
   const out = $('#logoutBtn'); if (out) out.onclick = logout;
-  const items = [['home', 'Все разделы'], me && ['my', 'Мои темы'], ['section/news', 'Новости'], ['rules', 'Правила сервера'],
-    can('users') && ['admin/users', 'Участники'], can('settings') && ['admin/roles', 'Роли'], can('settings') && ['admin/prefixes', 'Префиксы'], can('settings') && ['admin/sections', 'Разделы']].filter(Boolean);
-  $('#nav').innerHTML = items.map(([k, t]) => `<button type="button" class="navbtn" data-nav="${k}">${t}</button>`).join('');
-  $$('.navbtn').forEach(b => b.onclick = () => { location.hash = b.dataset.nav === 'home' ? '#/' : '#/' + b.dataset.nav; });
+  $('#createBtn').onclick = () => {
+    const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
+    if (!me) location.hash = '#/login';
+    else location.hash = page === 'section' && id ? '#/new/' + id : '#/new';
+  };
 }
 function showAuth(on) {
   document.body.classList.toggle('auth-mode', on);
@@ -115,6 +128,7 @@ async function route(keepScroll) {
   keepScroll = keepScroll === true;
   const n = ++nav;
   const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
+  if (page !== 'login') lastPage = location.hash || '#/';
   try {
     const [m, u] = await Promise.all([api('GET', '/meta'), api('GET', '/me')]);
     if (n !== nav) return;
@@ -123,10 +137,16 @@ async function route(keepScroll) {
       if (me) return location.replace('#/');
       setTitle('Вход'); return showAuth(true);
     }
+    if (me && !DEMO) {   // после входа возвращаем туда, откуда нажали «Войти»
+      const back = session.take('prpBack');
+      if (back && back !== location.hash) return location.replace(back);
+    }
     showAuth(false);
     if (page === 'section' && id) await viewSection(id);
     else if (page === 'topic' && id) await viewTopic(id, keepScroll);
     else if (page === 'new' && id) await viewNew(id);
+    else if (page === 'new') await viewPick();
+    else if (page === 'members') await viewMembers();
     else if (page === 'my') await viewMy();
     else if (page === 'rules') viewRules();
     else if (page === 'admin' && id === 'users') await viewUsers();
@@ -141,29 +161,59 @@ async function route(keepScroll) {
 const reload = () => route(true);
 
 /* ---------- главная ---------- */
+const when = ts => new Date(ts).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 async function viewHome() {
   const [{ categories }, o] = await Promise.all([get('/forum/categories'), get('/forum/overview')]);
   setTitle('Форум'); setActive('home');
-  const R = window.RULES;
+  const stat = (n, label) => `<div><b>${n}</b><span>${label}</span></div>`;
   render(`
-    ${R ? `<a class="rulesbar" href="#/rules"><div><b>${esc(R.title)}</b><span>Обновлены ${esc(R.updated)} · прочитайте перед игрой</span></div><span class="tag pin">Открыть</span></a>` : ''}
-    <div class="stats">
-      <div class="stat"><span>Участников</span><b>${o.stats.users}</b></div>
-      <div class="stat"><span>Тем</span><b>${o.stats.topics}</b></div>
-      <div class="stat"><span>Сообщений</span><b>${o.stats.posts}</b></div>
+    <div class="hero">
+      <h2>Добро пожаловать на форум Podolsk RP</h2>
+      <p>Создайте персонажа, найдите работу, вступите в организацию и проживите свою историю в подмосковном городе.</p>
+      <div class="hero-stats">${stat(o.stats.topics, 'тем')}${stat(o.stats.posts, 'сообщений')}${stat(o.stats.online, 'сейчас на форуме')}</div>
     </div>
-    ${categories.map(c => `
-      <div class="cat">
-        <div class="cat-title">${esc(c.title)}</div>
-        ${c.sections.map(s => `
-          <a class="row" href="#/section/${esc(s.id)}">
-            <div><h3>${esc(s.icon)} ${esc(s.title)} ${s.staffOnly ? '<span class="tag lock">Пишет команда</span>' : ''} ${s.private ? '<span class="tag lock">Приватный</span>' : ''}</h3><p>${esc(s.desc)}</p></div>
-            <div class="num"><b>${s.topics}</b><span>тем</span></div>
-            <div class="last">${s.last ? `<b>${esc(s.last.title)}</b>${esc(s.last.author)} · ${ago(s.last.at)}` : '<span class="muted">Пока пусто</span>'}</div>
-          </a>`).join('')}
-      </div>`).join('')}
-    ${o.latest.length ? `<div class="cat" style="margin-top:22px"><div class="cat-title">Последняя активность</div>${topicRows(o.latest, true)}</div>` : ''}
-    ${o.team.length ? `<div class="panel" style="margin-top:22px"><h2>Команда проекта</h2><div class="team">${o.team.map(u => `<div>${avatar(u.name, u.avatar, 'sm')}<span>${esc(u.name)}</span>${colorTag(u.role)}</div>`).join('')}</div></div>` : ''}`);
+    <div class="columns">
+      <div>${categories.map(c => `
+        <section class="board">
+          <h2>${esc(c.title)}</h2>
+          ${c.sections.map(s => `
+            <a class="forum" href="#/section/${esc(s.id)}">
+              <span class="ico" aria-hidden="true">${esc(s.icon)}</span>
+              <div><h3>${esc(s.title)} ${s.private ? '<span class="tag lock">Приватный</span>' : ''}</h3><p>${esc(s.desc)}</p></div>
+              <div class="count"><b>${s.topics}</b><span>тем</span></div>
+            </a>`).join('')}
+        </section>`).join('')}
+      </div>
+      <aside>
+        <div class="panel">
+          <h2>Сейчас на форуме</h2>
+          ${o.online.length ? `<div class="chips">${o.online.map(u => `<span class="chip ${u.staff ? 'staff' : ''}" title="${esc(u.role.name)}">${esc(u.name)}</span>`).join('')}</div>` : '<div class="muted small">Из участников сейчас никого нет.</div>'}
+        </div>
+        <div class="panel">
+          <h2>Последние темы</h2>
+          ${o.latest.length ? o.latest.map(t => `<a class="recent" href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.author.name)}, ${when(t.createdAt)}</span></a>`).join('') : '<div class="muted small">Тем пока нет.</div>'}
+        </div>
+      </aside>
+    </div>`);
+}
+
+/* ---------- игроки ---------- */
+async function viewMembers() {
+  const { members } = await get('/forum/members');
+  setTitle('Игроки'); setActive('members');
+  render(`<div class="panel"><h1>Игроки</h1><div class="muted small">Участники форума: ${members.length}</div>
+    ${members.length ? `<div class="members">${members.map(u => `<div class="card user-row">${avatar(u.name, u.avatar)}<div class="grow"><b>${esc(u.name)}</b> ${u.online ? '<i class="dot" title="На форуме"></i>' : ''}<div class="small muted">Сообщений: ${u.posts}${u.since ? ' · с ' + day(u.since) : ''}</div></div>${colorTag(u.role)}</div>`).join('')}</div>` : emptyBox('Пока никого', 'Участники появятся после первого входа.')}</div>`);
+}
+
+/* ---------- выбор раздела для новой темы ---------- */
+async function viewPick() {
+  const { categories } = await get('/forum/categories');
+  setTitle('Новая тема'); setActive('home');
+  const open = categories.map(c => ({ ...c, sections: c.sections.filter(s => s.canCreate) })).filter(c => c.sections.length);
+  render(`${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Новая тема' }])}
+    <div class="panel"><h1>Где создать тему?</h1></div>
+    ${open.length ? open.map(c => `<section class="board"><h2>${esc(c.title)}</h2>${c.sections.map(s => `<a class="forum" href="#/new/${esc(s.id)}"><span class="ico" aria-hidden="true">${esc(s.icon)}</span><div><h3>${esc(s.title)}</h3><p>${esc(s.desc)}</p></div></a>`).join('')}</section>`).join('')
+      : `<div class="panel">${emptyBox('Нет доступных разделов', me ? 'Вы не можете создавать темы.' : '<a href="#/login">Войдите через Discord</a>.')}</div>`}`);
 }
 
 /* ---------- списки тем ---------- */
@@ -496,16 +546,14 @@ function setupDemo() {
   $$('[data-user]', box).forEach(b => b.onclick = () => { store.set('prpDemoUser', b.dataset.user); location.hash = '#/'; });
   $('#demoReset').onclick = () => { store.del('prpDemoDb'); store.del('prpDemoUser'); location.reload(); };
 }
-/* если logo.png ещё не положили в public/ — показываем буквенную заглушку */
-function logoFallback(img) {
-  const stub = 'data:image/svg+xml,' + enc('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 42"><rect width="42" height="42" fill="#16325c"/><text x="21" y="28" font-family="sans-serif" font-size="20" font-weight="700" text-anchor="middle" fill="#fff">P</text></svg>');
-  const swap = () => { img.onerror = null; img.src = stub; };
-  if (img.complete && !img.naturalWidth) swap(); else img.onerror = swap;
-}
-
 (function boot() {
-  logoFallback($('.logo'));
-  $('#discordLogin').onclick = () => { location.href = '/auth/discord'; };
+  $('#discordLogin').onclick = () => { session.set('prpBack', lastPage); location.href = '/auth/discord'; };
+  const root = document.documentElement;
+  $('#themeBtn').onclick = () => {
+    const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+    root.dataset.theme = next; store.set('prpTheme', next);
+  };
+  document.addEventListener('click', e => { const m = $('.menu[open]'); if (m && (!m.contains(e.target) || e.target.closest('a'))) m.open = false; });
   const q = new URLSearchParams(location.search), err = q.get('auth_error');
   if (err) {
     const box = $('#authError'); box.textContent = AUTH_ERRORS[err] || AUTH_ERRORS.failed; box.classList.remove('hidden');
