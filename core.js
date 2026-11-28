@@ -28,40 +28,21 @@
   const need = (cond, status, msg) => { if (!cond) throw new HttpError(status, msg); };
   const clamp = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
   const isColor = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
-  /** Роли, которым доступен режим технических работ. */
-  const MAINT_ROLES = ['owner', 'webdev'];
-  const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings'] };
-  const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
-  const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
-
-  /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
-  function migrate(db) {
-    if (db._mig >= 3) return db;
-    db.site = Object.assign({}, DEFAULT_SITE, db.site || {});
-    if (!db.roles.some(r => r.id === 'webdev')) db.roles.push(JSON.parse(JSON.stringify(WEBDEV_ROLE)));
-    // Официальные ссылки сообщества: заменяем старый инвайт и пустой Telegram.
-    if (!db.site.discordUrl || db.site.discordUrl === OLD_DISCORD) db.site.discordUrl = DEFAULT_SITE.discordUrl;
-    if (!db.site.telegramUrl) db.site.telegramUrl = DEFAULT_SITE.telegramUrl;
-    db._mig = 3;
-    return db;
-  }
 
   /* ---------- начальные данные ---------- */
   function seed(opts) {
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: 3, seq: 1000, users: {}, sessions: {}, topics: [], posts: [],
-      site: Object.assign({}, DEFAULT_SITE),
+      v: 1, seq: 1000, users: {}, sessions: {}, topics: [], posts: [],
       roles: [
-        { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
-        JSON.parse(JSON.stringify(WEBDEV_ROLE)),
-        { id: 'admin', name: 'Администратор', emoji: '🛡️', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users'] },
-        { id: 'moderator', name: 'Модератор', emoji: '⚔️', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
-        { id: 'helper', name: 'Хелпер', emoji: '✨', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
-        { id: 'leader', name: 'Лидер', emoji: '🏅', color: '#bc8cff', rank: 30, perms: [] },
-        { id: 'media', name: 'Создатель медиа', emoji: '🎥', color: '#ff7ab8', rank: 20, perms: [] },
-        { id: 'player', name: 'Игрок', emoji: '🎮', color: '#8b98a8', rank: 10, perms: [] }
+        { id: 'owner', name: 'Владелец', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
+        { id: 'admin', name: 'Администратор', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users'] },
+        { id: 'moderator', name: 'Модератор', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
+        { id: 'helper', name: 'Хелпер', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
+        { id: 'leader', name: 'Лидер', color: '#bc8cff', rank: 30, perms: [] },
+        { id: 'media', name: 'Создатель медиа', color: '#ff7ab8', rank: 20, perms: [] },
+        { id: 'player', name: 'Игрок', color: '#8b98a8', rank: 10, perms: [] }
       ],
       prefixes: [
         { id: 'question', name: 'Вопрос', color: '#4a9eff', staffOnly: false },
@@ -74,17 +55,14 @@
         { id: 'important', name: 'Важно', color: '#ff7b72', staffOnly: true }
       ],
       sections: [
-        { id: 'news', cat: 'Новости сервера', order: 10, icon: '📣', title: 'Объявления', desc: 'Важные новости Podolsk RP, планы команды и события, которые нельзя пропустить', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
-        { id: 'rules', cat: 'Новости сервера', order: 20, icon: '📜', title: 'Изменения правил', desc: 'Что изменилось в правилах, почему это важно и с какого момента действует', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
-        { id: 'talk', cat: 'Игровой мир', order: 30, icon: '💬', title: 'Общение игроков', desc: 'Знакомьтесь, собирайте компанию, делитесь историями и обсуждайте жизнь проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
-        { id: 'bio', cat: 'Игровой мир', order: 34, icon: '🪪', title: 'RP-биографии', desc: 'Истории персонажей: прошлое, характер, цели и место в жизни города', staffOnly: false, private: false, defaultPrefixId: '',
-          template: 'Имя и фамилия персонажа:\nВозраст:\nМесто рождения:\nХарактер:\nБиография:' },
-        { id: 'events', cat: 'Игровой мир', order: 38, icon: '🎬', title: 'События и сюжеты', desc: 'Сюжетные линии и ролевые события', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
-        { id: 'ideas', cat: 'Игровой мир', order: 46, icon: '💡', title: 'Предложения', desc: 'Идеи по развитию проекта', staffOnly: false, private: false, template: '', defaultPrefixId: 'idea' },
-        { id: 'help', cat: 'Игровой мир', order: 50, icon: '❓', title: 'Вопросы и помощь', desc: 'Не получается разобраться — спросите здесь', staffOnly: false, private: false, template: '', defaultPrefixId: 'question' },
+        { id: 'news', cat: 'Информация', order: 10, icon: '📰', title: 'Новости', desc: 'Обновления проекта и анонсы событий', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
+        { id: 'rules', cat: 'Информация', order: 20, icon: '📜', title: 'Изменения правил', desc: 'Объявления об обновлении правил сервера', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
+        { id: 'talk', cat: 'Игрокам', order: 30, icon: '💬', title: 'Общение', desc: 'Свободное обсуждение игры и города', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'ideas', cat: 'Игрокам', order: 40, icon: '💡', title: 'Предложения', desc: 'Идеи по развитию проекта', staffOnly: false, private: false, template: '', defaultPrefixId: 'idea' },
+        { id: 'help', cat: 'Игрокам', order: 50, icon: '❓', title: 'Вопросы и помощь', desc: 'Не получается разобраться — спросите здесь', staffOnly: false, private: false, template: '', defaultPrefixId: 'question' },
         { id: 'gov', cat: 'Организации', order: 60, icon: '🏛', title: 'Государственные структуры', desc: 'Набор, отчёты и объявления фракций', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
         { id: 'biz', cat: 'Организации', order: 70, icon: '🏪', title: 'Бизнес и сообщества', desc: 'Магазины, СТО, клубы и банды', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
-        { id: 'media', cat: 'Организации', order: 80, icon: '📷', title: 'Медиа и контент', desc: 'Видео, стримы и скриншоты с проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'media', cat: 'Организации', order: 80, icon: '🎬', title: 'Медиа и контент', desc: 'Видео, стримы и скриншоты с проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
         { id: 'rep', cat: 'Обращения', order: 90, icon: '🚨', title: 'Жалобы на игроков', desc: 'Нарушения правил со стороны игроков. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
           template: 'Ваш игровой ник:\nНик нарушителя:\nДата и время нарушения (МСК):\nПункт правил (например, 1.2):\nЧто произошло:\nДоказательства (ссылка на видео или скриншоты):' },
         { id: 'repadm', cat: 'Обращения', order: 100, icon: '🛡', title: 'Жалобы на администрацию', desc: 'Несогласны с действиями администратора. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
@@ -101,10 +79,10 @@
       db.topics.push(Object.assign({ id, sectionId, title, authorId: '0', createdAt: t - 2 * H, pinned: false, locked: false, views: 0, prefixId: '', postCount: 1, lastPostAt: t - 2 * H, lastAuthorId: '0' }, extra || {}));
       db.posts.push({ id: 'p' + (db.seq++), topicId: id, authorId: '0', content, createdAt: t - 2 * H, editedAt: null });
     };
-    mk('news', 'Добро пожаловать в Podolsk RP — начни свою историю', 'Рады видеть тебя на форуме Podolsk RP! Здесь рождаются игровые истории, собираются команды, обсуждаются события и публикуются важные новости проекта.\n\nС чего начать: загляни в правила, представься в игровом разделе и найди тех, с кем захочется разделить свою историю.\n\nОфициальные объявления публикует команда проекта. По личным обращениям используй профильные разделы — их содержимое доступно автору и администрации.', { pinned: true, prefixId: 'important' });
-    mk('rules', 'Важное обновление правил — ознакомьтесь с актуальной редакцией', 'Мы обновили формулировки и уточнили отдельные положения правил. Перед следующей игровой сессией загляните на страницу «Правила» и проверьте актуальную редакцию.\n\nЕсли заметили противоречие или хотите уточнить пункт — задайте вопрос в соответствующем разделе форума.', { pinned: true });
+    mk('news', 'Добро пожаловать на форум Podolsk RP', 'Здесь публикуются новости проекта, принимаются жалобы и заявки, а игроки общаются между собой.\n\nПеред игрой прочитайте раздел «Правила». Жалобы и заявки видит только автор и команда проекта.', { pinned: true, prefixId: 'important' });
+    mk('rules', 'Правила обновлены 28.11.2026', 'Актуальная версия правил — на странице «Правила» и в игре: Настройки → Правила.', { pinned: true });
     if (opts.demo) {
-      const demo = [['owner', 'Владелец'], ['webdev', 'Web Developer'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок']];
+      const demo = [['owner', 'Владелец'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок']];
       demo.forEach(([r, n]) => { db.users['demo-' + r] = { id: 'demo-' + r, username: 'demo_' + r, displayName: n + ' (демо)', avatar: null, roleId: r, createdAt: t - 5 * 24 * H }; });
     }
     return db;
@@ -112,48 +90,20 @@
 
   /* ---------- вспомогательное ---------- */
   const roleOf = (db, id) => db.roles.find(r => r.id === id) || db.roles.find(r => r.id === DEFAULT_ROLE);
-  /**
-   * Все роли участника: основная (u.roleId — всегда самая высокая по рангу) + дополнительные (u.extraRoles).
-   * Права складываются из всех ролей.
-   */
-  function rolesOf(db, u) {
-    const out = [roleOf(db, u.roleId)];
-    (u.extraRoles || []).forEach(id => { const r = db.roles.find(x => x.id === id); if (r && !out.includes(r)) out.push(r); });
-    return out.sort((a, b) => b.rank - a.rank);
-  }
-  const roleIdsOf = (db, u) => rolesOf(db, u).map(r => r.id);
-  /** Записывает набор ролей: самая высокая становится основной, остальные — дополнительными. */
-  function setRoles(u, ids, db) {
-    const list = [...new Set(ids)].map(id => db.roles.find(r => r.id === id)).filter(Boolean).sort((a, b) => b.rank - a.rank);
-    const clean = list.length > 1 ? list.filter(r => r.id !== DEFAULT_ROLE) : list;
-    u.roleId = clean.length ? clean[0].id : DEFAULT_ROLE;
-    u.extraRoles = clean.slice(1).map(r => r.id);
-  }
-  const permsOf = (db, u) => {
-    if (!u) return [];
-    const rs = rolesOf(db, u);
-    if (rs.some(r => r.id === OWNER)) return ALL.slice();
-    return ALL.filter(p => rs.some(r => (r.perms || []).includes(p)));
-  };
+  const permsOf = (db, u) => { if (!u) return []; const r = roleOf(db, u.roleId); return r.id === OWNER ? ALL.slice() : r.perms.filter(p => PERMS[p]); };
   const can = (db, u, p) => !!u && !u.banned && permsOf(db, u).includes(p);
   const isStaffRole = r => r.id === OWNER || r.perms.some(p => STAFF_PERMS.includes(p));
-  const isStaffUser = (db, u) => !!u && rolesOf(db, u).some(isStaffRole);
-  const pubRole = r => ({ id: r.id, name: r.name, emoji: r.emoji || '', color: r.color, rank: r.rank });
+  const pubRole = r => ({ id: r.id, name: r.name, color: r.color, rank: r.rank });
   const pubPrefix = p => p ? { id: p.id, name: p.name, color: p.color, staffOnly: !!p.staffOnly } : null;
   const prefixOf = (db, id) => pubPrefix(db.prefixes.find(p => p.id === id));
-  const nameOf = u => u.forumName || u.displayName || u.username || u.id;
-  const canMaint = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => MAINT_ROLES.includes(id));
+  const nameOf = u => u.displayName || u.username || u.id;
   function pubUser(db, u) {
-    const role = roleOf(db, u.roleId);
-    return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, role: pubRole(role), roles: rolesOf(db, u).map(pubRole), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length,
-      staff: !u.banned && isStaffUser(db, u), canMaintenance: canMaint(db, u) };
+    return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, role: pubRole(roleOf(db, u.roleId)), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length };
   }
-  const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: db.site.maintenanceMsg || '', maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
-  const isUrl = s => { try { const x = new URL(s); return x.protocol === 'https:' || x.protocol === 'http:'; } catch { return false; } };
   function brief(db, id) {
     const u = db.users[id];
-    if (!u) { const r = pubRole(roleOf(db, DEFAULT_ROLE)); return { id, name: 'Удалённый аккаунт', avatar: null, role: r, roles: [r] }; }
-    return { id: u.id, name: nameOf(u), avatar: u.avatar || null, role: pubRole(roleOf(db, u.roleId)), roles: rolesOf(db, u).map(pubRole) };
+    if (!u) return { id, name: 'Удалённый аккаунт', avatar: null, role: pubRole(roleOf(db, DEFAULT_ROLE)) };
+    return { id: u.id, name: nameOf(u), avatar: u.avatar || null, role: pubRole(roleOf(db, u.roleId)) };
   }
   const secOf = (db, id) => db.sections.find(s => s.id === id);
   const staffView = (db, me) => can(db, me, 'close') || can(db, me, 'delete');
@@ -192,34 +142,11 @@
     return s;
   }
 
-  /* ---------- кто сейчас на форуме ---------- */
-  const ONLINE_MS = 5 * 60e3;
-  const isOnline = u => !!u.lastSeenAt && Date.now() - u.lastSeenAt < ONLINE_MS;
-  const realUsers = db => Object.values(db.users).filter(u => !u.system && !u.pending);
-  const byRank = db => (a, b) => roleOf(db, b.roleId).rank - roleOf(db, a.roleId).rank || nameOf(a).localeCompare(nameOf(b), 'ru');
-  /** Персонал проекта (Владелец, Web Developer, администрация, модерация и т.д.), по убыванию ранга. */
-  const teamList = db => realUsers(db).filter(u => !u.banned && isStaffUser(db, u)).sort(byRank(db));
-  /** Темы, где за последние 7 дней было больше всего сообщений. */
-  function hotTopics(db, me, limit) {
-    const since = Date.now() - 7 * 864e5, recent = {};
-    db.posts.forEach(x => { if (x.createdAt >= since) recent[x.topicId] = (recent[x.topicId] || 0) + 1; });
-    return db.topics.filter(t => recent[t.id] && canSee(db, me, t))
-      .sort((a, b) => recent[b.id] - recent[a.id] || b.lastPostAt - a.lastPostAt)
-      .slice(0, limit).map(t => Object.assign(topicRow(db, t), { recent: recent[t.id] }));
-  }
-
   /* ---------- маршруты ---------- */
   function handle(db, me, method, url, body) {
     body = body || {};
     const parts = String(url).split('?');
     const q = Object.fromEntries(new URLSearchParams(parts[1] || ''));
-    migrate(db);
-    if (me && !me.banned) me.lastSeenAt = Date.now();
-    // Технические работы: обычным посетителям доступны только /meta и /me, персоналу — всё.
-    if (db.site.maintenance && parts[0] !== '/meta' && parts[0] !== '/me') {
-      const staff = !!me && !me.banned && isStaffUser(db, me);
-      if (!staff) return { status: 503, data: { error: 'На форуме идут технические работы. Пожалуйста, подождите.', maintenance: true } };
-    }
     try { return { status: 200, data: route(db, me, method, parts[0], body, q) }; }
     catch (e) { if (e instanceof HttpError) return { status: e.status, data: { error: e.message } }; throw e; }
   }
@@ -228,114 +155,19 @@
     let m;
     const GET = method === 'GET';
 
-    if (GET && p === '/meta') return { roles: db.roles.map(pubRole), prefixes: db.prefixes.map(pubPrefix), perms: PERMS, defaultRole: DEFAULT_ROLE, site: pubSite(db) };
+    if (GET && p === '/meta') return { roles: db.roles.map(pubRole), prefixes: db.prefixes.map(pubPrefix), perms: PERMS, defaultRole: DEFAULT_ROLE };
     if (GET && p === '/me') return { user: me ? pubUser(db, me) : null };
 
     /* --- обзор --- */
     if (GET && p === '/forum/overview') {
       const vis = db.topics.filter(t => canSee(db, me, t));
-      const online = realUsers(db).filter(u => !u.banned && isOnline(u)).sort(byRank(db));
+      const team = Object.values(db.users).filter(u => !u.system && !u.pending && !u.banned && isStaffRole(roleOf(db, u.roleId)))
+        .sort((a, b) => roleOf(db, b.roleId).rank - roleOf(db, a.roleId).rank).slice(0, 12).map(u => brief(db, u.id));
       return {
-        online: online.slice(0, 30).map(u => Object.assign(brief(db, u.id), { staff: isStaffUser(db, u) })),
-        stats: { online: online.length, topics: vis.length, posts: vis.reduce((n, t) => n + t.postCount, 0), users: Object.values(db.users).filter(u => !u.system && !u.pending).length },
+        stats: { topics: vis.length, posts: vis.reduce((n, t) => n + t.postCount, 0), users: Object.values(db.users).filter(u => !u.system && !u.pending).length },
         latest: vis.slice().sort((a, b) => b.lastPostAt - a.lastPostAt).slice(0, 6).map(t => topicRow(db, t)),
-        hot: hotTopics(db, me, 6),
-        team: teamList(db).slice(0, 8).map(u => Object.assign(brief(db, u.id), { online: isOnline(u) }))
+        team
       };
-    }
-
-    /* --- обсуждаемые темы: больше всего ответов за последние 7 дней --- */
-    if (GET && p === '/forum/hot') return { topics: hotTopics(db, me, 30) };
-
-    /* --- команда проекта, сгруппированная по ролям --- */
-    if (GET && p === '/forum/team') {
-      const groups = [];
-      // Участник с несколькими служебными ролями показывается в каждой из своих групп.
-      teamList(db).forEach(u => {
-        rolesOf(db, u).filter(isStaffRole).forEach(r => {
-          let g = groups.find(x => x.role.id === r.id);
-          if (!g) groups.push(g = { role: pubRole(r), members: [] });
-          g.members.push(Object.assign(brief(db, u.id), { online: isOnline(u), since: u.createdAt || null, status: u.status || '' }));
-        });
-      });
-      return { groups: groups.sort((a, b) => b.role.rank - a.role.rank) };
-    }
-
-    if (GET && p === '/forum/members') {
-      const count = {};
-      db.posts.forEach(x => { count[x.authorId] = (count[x.authorId] || 0) + 1; });
-      const s = clamp(q.q, 40).toLowerCase();
-      const all = realUsers(db).filter(u => !u.banned);
-      const found = all.filter(u => !s || (nameOf(u) + ' ' + (u.username || '') + ' ' + (u.displayName || '') + ' ' + (u.gameNick || '')).toLowerCase().includes(s));
-      const members = found.sort(byRank(db)).slice(0, 200)
-        .map(u => Object.assign(brief(db, u.id), { posts: count[u.id] || 0, since: u.createdAt || null, online: isOnline(u), status: u.status || '', gameNick: u.gameNick || '' }));
-      return { members, total: all.length, query: s };
-    }
-
-    /* --- свой профиль: чтение и редактирование --- */
-    if (GET && p === '/forum/profile') {
-      need(me, 401, 'Войдите через Discord, чтобы редактировать профиль');
-      return { profile: { forumName: me.forumName || '', discordName: me.displayName || me.username || '', status: me.status || '', about: me.about || '', gameNick: me.gameNick || '', accent: me.accent || '', avatar: me.avatar || null, role: pubRole(roleOf(db, me.roleId)), roles: rolesOf(db, me).map(pubRole) } };
-    }
-    if (method === 'PATCH' && p === '/forum/profile') {
-      checkWrite(db, me);
-      const forumName = clamp(body.forumName, 32);
-      need(!forumName || forumName.length >= 2, 400, 'Ник на форуме: минимум 2 символа');
-      need(!/[<>]/.test(forumName), 400, 'Ник содержит недопустимые символы');
-      if (forumName) {
-        const low = forumName.toLowerCase();
-        need(!Object.values(db.users).some(u => u.id !== me.id && nameOf(u).toLowerCase() === low), 400, 'Такой ник уже занят');
-        need(!/администрац|владел|модератор|admin|owner/i.test(forumName) || isStaffUser(db, me), 400, 'Этот ник зарезервирован для команды проекта');
-      }
-      const accent = String(body.accent || '');
-      need(!accent || isColor(accent), 400, 'Цвет должен быть в формате #rrggbb');
-      if (String(body.about || '').trim().length > 1000) throw new HttpError(400, 'О себе: максимум 1000 симв.');
-      me.forumName = forumName;
-      me.status = clamp(body.status, 80);
-      me.about = clamp(body.about, 1000);
-      me.gameNick = clamp(body.gameNick, 32);
-      me.accent = accent;
-      me.profileUpdatedAt = Date.now();
-      wrote(me);
-      return { ok: true, user: pubUser(db, me) };
-    }
-
-    /* --- технические работы и ссылки сообщества (Владелец и Web Developer) --- */
-    if (method === 'POST' && p === '/admin/maintenance') {
-      need(canMaint(db, me), 403, 'Режим технических работ доступен только Владельцу и Web Developer');
-      const on = !!body.enabled;
-      db.site.maintenance = on;
-      db.site.maintenanceMsg = clamp(body.message, 300);
-      db.site.maintenanceSince = on ? Date.now() : null;
-      db.site.maintenanceBy = on ? me.id : '';
-      return { ok: true, site: pubSite(db) };
-    }
-    if (method === 'POST' && p === '/admin/site') {
-      need(canMaint(db, me), 403, 'Нет доступа');
-      const d = clamp(body.discordUrl, 200), t = clamp(body.telegramUrl, 200);
-      need(!d || isUrl(d), 400, 'Ссылка Discord должна начинаться с https://');
-      need(!t || isUrl(t), 400, 'Ссылка Telegram должна начинаться с https://');
-      db.site.discordUrl = d; db.site.telegramUrl = t;
-      return { ok: true, site: pubSite(db) };
-    }
-
-    if (GET && (m = p.match(/^\/forum\/members\/([\w-]+)$/))) {
-      const u = db.users[m[1]];
-      need(u && !u.system && !u.pending && !u.banned, 404, 'Игрок не найден');
-      const role = roleOf(db, u.roleId);
-      const userPosts = db.posts.filter(x => x.authorId === u.id && db.topics.some(t => t.id === x.topicId && canSee(db, me, t)));
-      const visibleUserTopics = db.topics.filter(t => t.authorId === u.id && canSee(db, me, t));
-      const topicIds = new Set(visibleUserTopics.map(t => t.id));
-      const recentTopics = db.topics.filter(t => t.authorId === u.id && canSee(db, me, t))
-        .sort((a, b) => b.lastPostAt - a.lastPostAt).slice(0, 6).map(t => topicRow(db, t));
-      return { profile: {
-        id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null,
-        role: pubRole(role), roles: rolesOf(db, u).map(pubRole), since: u.createdAt || null, online: isOnline(u),
-        posts: userPosts.length, topics: topicIds.size,
-        staff: isStaffUser(db, u), recentTopics,
-        status: u.status || '', about: u.about || '', gameNick: u.gameNick || '', accent: u.accent || '',
-        discordName: u.username || '', isMe: !!me && me.id === u.id
-      }};
     }
 
     if (GET && p === '/forum/categories') {
@@ -470,43 +302,27 @@
       const s = (q.q || '').toLowerCase();
       const list = Object.values(db.users).filter(u => !u.system && (!s || (nameOf(u) + ' ' + u.username + ' ' + u.id).toLowerCase().includes(s)))
         .sort((a, b) => roleOf(db, b.roleId).rank - roleOf(db, a.roleId).rank || (b.lastLogin || 0) - (a.lastLogin || 0)).slice(0, 100)
-        .map(u => ({ id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, roleId: u.roleId, roleIds: roleIdsOf(db, u), banned: !!u.banned, pending: !!u.pending, lastLogin: u.lastLogin || null }));
+        .map(u => ({ id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, roleId: u.roleId, banned: !!u.banned, pending: !!u.pending, lastLogin: u.lastLogin || null }));
       return { users: list };
     }
 
-    /*
-     * Выдача ролей. Принимает roleIds: [...] (несколько ролей) или roleId (одна роль, по-старому).
-     * Выдавать/снимать можно только роли ниже своего ранга; более высокие роли участника сохраняются как есть.
-     * POST /admin/users            — по Discord ID; добавляет роли к уже имеющимся.
-     * POST /admin/users/:id/roles  — заменяет набор ролей участника.
-     * POST /admin/users/:id/role   — старый вариант: одна роль вместо управляемых вами.
-     */
-    if (method === 'POST' && (p === '/admin/users' || (m = p.match(/^\/admin\/users\/([\w-]+)\/roles?$/)))) {
+    if (method === 'POST' && (p === '/admin/users' || (m = p.match(/^\/admin\/users\/([\w-]+)\/role$/)))) {
       need(can(db, me, 'users'), 403, 'Нет доступа');
       const id = m ? m[1] : clamp(body.discordId, 32);
       need(/^[\w-]{3,32}$/.test(id), 400, 'Неверный Discord ID');
       let target = db.users[id];
       if (target) need(!target.system, 403, 'Системный аккаунт');
-      const wanted = Array.isArray(body.roleIds) ? body.roleIds.map(String) : [String(body.roleId || '')];
-      need(wanted.length <= 20, 400, 'Слишком много ролей');
-      const roles = wanted.map(x => db.roles.find(r => r.id === x));
-      need(roles.every(Boolean), 400, 'Такой роли нет');
+      const r = db.roles.find(x => x.id === body.roleId); need(r, 400, 'Такой роли нет');
       const mr = roleOf(db, me.roleId), isOwner = mr.id === OWNER;
-      const manageable = r => isOwner || r.rank < mr.rank;
-      need(roles.every(manageable), 403, 'Нельзя выдать роль не ниже вашей');
+      need(isOwner || r.rank < mr.rank, 403, 'Нельзя выдать роль не ниже вашей');
       if (target) {
-        need(isOwner || roleOf(db, target.roleId).rank < mr.rank, 403, 'Нельзя менять роли участника с рангом не ниже вашего');
-        const current = roleIdsOf(db, target);
-        // Роли, которыми вы не управляете, остаются у участника.
-        const kept = current.filter(x => !manageable(roleOf(db, x)));
-        const next = p === '/admin/users' ? current.concat(wanted) : kept.concat(wanted);
-        if (current.includes(OWNER) && !next.includes(OWNER)) need(Object.values(db.users).filter(u => u.roleId === OWNER && !u.system).length > 1, 400, 'Нельзя снять роль с последнего владельца. Сначала назначьте другого');
-        setRoles(target, next, db);
+        need(isOwner || roleOf(db, target.roleId).rank < mr.rank, 403, 'Нельзя менять роль участника с рангом не ниже вашего');
+        if (target.roleId === OWNER && r.id !== OWNER) need(Object.values(db.users).filter(u => u.roleId === OWNER && !u.system).length > 1, 400, 'Нельзя снять роль с последнего владельца. Сначала назначьте другого');
+        target.roleId = r.id;
       } else {
-        target = db.users[id] = { id, username: id, displayName: 'Ожидает первого входа', avatar: null, roleId: DEFAULT_ROLE, extraRoles: [], pending: true, createdAt: Date.now() };
-        setRoles(target, wanted, db);
+        target = db.users[id] = { id, username: id, displayName: 'Ожидает первого входа', avatar: null, roleId: r.id, pending: true, createdAt: Date.now() };
       }
-      return { ok: true, roleIds: roleIdsOf(db, target) };
+      return { ok: true };
     }
 
     if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/ban$/))) {
@@ -528,31 +344,24 @@
     if (method === 'POST' && p === '/admin/roles') {
       need(can(db, me, 'settings'), 403, 'Нет доступа');
       const name = text(body.name, 'Название роли', 2, 30);
-      const emoji = clamp(body.emoji || '', 8);
       need(isColor(body.color), 400, 'Цвет должен быть в формате #rrggbb');
-      need(!/[<>]/.test(emoji), 400, 'Некорректный значок роли');
       const mr = roleOf(db, me.roleId);
       let r = body.id && db.roles.find(x => x.id === body.id);
-      if (r && r.id === OWNER) { r.name = name; r.color = body.color; r.emoji = emoji; return { ok: true }; }
+      if (r && r.id === OWNER) { r.name = name; r.color = body.color; return { ok: true }; }
       const rank = parseInt(body.rank, 10);
       need(rank >= 1 && rank <= 99, 400, 'Ранг роли — число от 1 до 99');
       need(mr.id === OWNER || rank < mr.rank, 403, 'Нельзя создать роль не ниже вашей');
       const perms = (Array.isArray(body.perms) ? body.perms : []).filter(x => PERMS[x]);
-      if (!r) { r = { id: 'r' + (db.seq++), name, emoji, color: body.color, rank, perms }; db.roles.push(r); }
-      else { r.name = name; r.emoji = emoji; r.color = body.color; r.rank = rank; r.perms = perms; }
-      // Ранг мог измениться — основной ролью у каждого снова становится самая высокая.
-      Object.values(db.users).forEach(u => { if (u.extraRoles && u.extraRoles.length) setRoles(u, roleIdsOf(db, u), db); });
+      if (!r) { r = { id: 'r' + (db.seq++), name, color: body.color, rank, perms }; db.roles.push(r); }
+      else { r.name = name; r.color = body.color; r.rank = rank; r.perms = perms; }
       return { ok: true, id: r.id };
     }
     if (method === 'DELETE' && (m = p.match(/^\/admin\/roles\/([\w-]+)$/))) {
       need(can(db, me, 'settings'), 403, 'Нет доступа');
-      need(m[1] !== OWNER && m[1] !== DEFAULT_ROLE && m[1] !== 'webdev', 400, 'Эту роль нельзя удалить');
+      need(m[1] !== OWNER && m[1] !== DEFAULT_ROLE, 400, 'Эту роль нельзя удалить');
       need(db.roles.some(r => r.id === m[1]), 404, 'Роль не найдена');
       db.roles = db.roles.filter(r => r.id !== m[1]);
-      Object.values(db.users).forEach(u => {
-        if (u.roleId !== m[1] && !(u.extraRoles || []).includes(m[1])) return;
-        setRoles(u, [u.roleId].concat(u.extraRoles || []).filter(x => x !== m[1]), db);
-      });
+      Object.values(db.users).forEach(u => { if (u.roleId === m[1]) u.roleId = DEFAULT_ROLE; });
       return { ok: true };
     }
 
@@ -608,5 +417,5 @@
     return u;
   }
 
-  return { PERMS, seed, migrate, handle, upsertDiscordUser, HttpError };
+  return { PERMS, seed, handle, upsertDiscordUser, HttpError };
 });

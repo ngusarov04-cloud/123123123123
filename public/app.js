@@ -461,6 +461,10 @@ async function viewPanel() {
       <div class="muted small" style="margin-top:10px">Доступно только ролям «Владелец» и «Web Developer».</div>
     </div>
     <div class="panel">
+      <h2>💾 Хранилище данных</h2>
+      <div id="storageBox" class="muted small">${DEMO ? 'В демо-режиме данные хранятся только в этом браузере.' : 'Проверяем…'}</div>
+    </div>
+    <div class="panel">
       <h2>🔗 Ссылки сообщества</h2>
       <div class="muted small">Используются в кнопках внизу сайта и на странице технических работ.</div>
       <form id="siteForm" class="grid-form field">
@@ -469,6 +473,7 @@ async function viewPanel() {
         <div class="wide"><button type="submit" class="primary">Сохранить ссылки</button></div>
       </form>
     </div>` : ''}`);
+  if (me.canMaintenance && !DEMO) loadStorage();
   const tg = $('#mToggle');
   if (tg) tg.onclick = async () => {
     const on = !!tg.dataset.on;
@@ -479,6 +484,43 @@ async function viewPanel() {
   if (ms) ms.onclick = async () => { if (await act(ms, () => api('POST', '/admin/maintenance', { enabled: true, message: $('#mMsg').value }), 'Сообщение обновлено')) reload(); };
   const sf = $('#siteForm');
   if (sf) sf.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('POST', '/admin/site', { discordUrl: $('#sDs').value.trim(), telegramUrl: $('#sTg').value.trim() }), 'Ссылки сохранены')) reload(); };
+}
+
+/* Состояние базы: куда пишутся данные, когда было последнее сохранение, были ли ошибки. */
+async function loadStorage() {
+  const box = $('#storageBox'); if (!box) return;
+  let s;
+  try {
+    const r = await fetch('/api/admin/storage', { credentials: 'same-origin', cache: 'no-store' });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Ошибка ' + r.status); s = d.storage;
+  } catch (e) { box.innerHTML = `<div class="notice err">Не удалось получить состояние хранилища: ${esc(e.message)}</div>`; return; }
+  if (!$('#storageBox')) return;
+  const pg = s.kind === 'postgres';
+  const danger = !pg && s.onRailway;
+  const verdict = danger
+    ? `<div class="notice err"><b>Данные НЕ сохраняются надёжно.</b> На Railway не подключён PostgreSQL (нет переменной <code>DATABASE_URL</code>), поэтому форум пишет в файл внутри контейнера — Railway стирает его при каждом деплое и перезапуске. Отсюда пропадающие роли и правки.<br>Исправление: Railway → сервис форума → Variables → <b>New Variable</b> → <code>DATABASE_URL</code> = <code>\${{Postgres.DATABASE_URL}}</code> → Redeploy.</div>`
+    : s.lastError
+    ? `<div class="notice err"><b>Последнее сохранение не удалось</b> (${s.failures} попыт.): ${esc(s.lastError)}. Сервер повторяет попытки автоматически.</div>`
+    : `<div class="notice" style="border-left-color:var(--success);background:rgba(63,185,80,.1)">✅ ${pg ? 'Данные хранятся в PostgreSQL и сохраняются нормально.' : 'Данные сохраняются в локальный файл.'}</div>`;
+  box.className = '';
+  box.innerHTML = `${verdict}
+    <div class="profile-stats" style="margin-top:4px">
+      <div><b>${pg ? 'PostgreSQL' : 'Файл'}</b><span>хранилище</span></div>
+      <div><b>${s.lastSaveAt ? ago(s.lastSaveAt) : '—'}</b><span>последнее сохранение</span></div>
+      <div><b>${s.pending ? 'Да' : 'Нет'}</b><span>есть несохранённое</span></div>
+      <div><b>${s.users} / ${s.topics} / ${s.posts}</b><span>участники / темы / сообщения</span></div>
+      <div><b>${ago(s.startedAt)}</b><span>сервер запущен</span></div>
+      ${pg ? `<div><b>${s.rev}</b><span>версия данных</span></div>` : ''}
+    </div>
+    ${s.conflicts ? `<div class="notice">Обнаружено конфликтов записи: ${s.conflicts}. Скорее всего, в Railway запущено больше одной реплики сервиса форума — оставьте 1 (Settings → Deploy → Replicas).</div>` : ''}
+    <div class="btnrow"><button type="button" class="sm" id="stSave">💾 Сохранить сейчас</button><button type="button" class="sm ghost" id="stRefresh">Обновить</button></div>`;
+  $('#stRefresh').onclick = loadStorage;
+  $('#stSave').onclick = async e => {
+    if (await act(e.currentTarget, async () => {
+      const r = await fetch('/api/admin/storage/save', { method: 'POST', credentials: 'same-origin' });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Ошибка ' + r.status);
+    }, 'Данные сохранены')) loadStorage();
+  };
 }
 
 /* ---------- юридические документы ---------- */

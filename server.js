@@ -66,38 +66,84 @@ if (oldRulesPost) {
 }
 
 
-let saveTimer = null;
-let saveChain = Promise.resolve();
-async function saveNow() {
-  clearTimeout(saveTimer); saveTimer = null;
-  const snapshot = JSON.stringify(db);
-  if (pgPool) {
-    // Одна строка JSONB хранит всё состояние форума; UPDATE атомарен.
-    saveChain = saveChain.then(() => pgPool.query(
-      `INSERT INTO podolsk_forum_state (id, data, updated_at)
-       VALUES (1, $1::jsonb, NOW())
-       ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
-      [snapshot]
-    ));
-    await saveChain;
+/* ---------- сохранение ----------
+   Раньше: saveChain = saveChain.then(query). Если хоть один запрос к PostgreSQL падал
+   (обрыв соединения, символ \u0000 в тексте), цепочка оставалась «отклонённой» навсегда —
+   все следующие сохранения молча пропускались до перезапуска, а после перезапуска
+   загружалось старое состояние. Отсюда «слетающие» роли и правки.
+   Теперь: каждое сохранение изолировано, при ошибке — повтор через 5 секунд,
+   а версия строки (rev) не даёт устаревшему экземпляру сервера затереть новые данные. */
+const ON_RAILWAY = !!(env.RAILWAY_ENVIRONMENT || env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_PROJECT_ID);
+const storage = { kind: 'file', rev: 0, dirty: false, saving: false, lastSaveAt: null, lastError: '', lastErrorAt: null, failures: 0, conflicts: 0, startedAt: Date.now() };
+let saveTimer = null, retryTimer = null, savePromise = null;
+
+/** PostgreSQL JSONB не принимает символ \u0000 — вырезаем его из всех строк при сериализации. */
+const noNul = (k, v) => (typeof v === 'string' && v.indexOf('\u0000') !== -1 ? v.replace(/\u0000/g, '') : v);
+const serialize = data => JSON.stringify(data, noNul);
+
+async function writeOnce() {
+  const snapshot = serialize(db);
+  if (!pgPool) {
+    fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+    const tmp = DATA_FILE + '.tmp';
+    fs.writeFileSync(tmp, snapshot);
+    fs.renameSync(tmp, DATA_FILE);
     return;
   }
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, snapshot);
-  fs.renameSync(tmp, DATA_FILE);
+  const r = await pgPool.query(
+    'UPDATE podolsk_forum_state SET data = $1::jsonb, rev = rev + 1, updated_at = NOW() WHERE id = 1 AND rev = $2 RETURNING rev',
+    [snapshot, storage.rev]
+  );
+  if (r.rowCount) { storage.rev = Number(r.rows[0].rev); return; }
+  // Строку уже изменил другой экземпляр сервера (например, во время деплоя Railway).
+  // Не затираем чужие свежие данные: перечитываем актуальное состояние из базы.
+  storage.conflicts++;
+  const cur = await pgPool.query('SELECT data, rev FROM podolsk_forum_state WHERE id = 1');
+  if (!cur.rowCount) {   // строки нет — создаём заново
+    await pgPool.query('INSERT INTO podolsk_forum_state (id, data, rev, updated_at) VALUES (1, $1::jsonb, 1, NOW())', [snapshot]);
+    storage.rev = 1; return;
+  }
+  db = Core.migrate(cur.rows[0].data); db.sessions = db.sessions || {};
+  storage.rev = Number(cur.rows[0].rev);
+  console.error(`⚠ PostgreSQL: данные изменил другой экземпляр сервера (rev ${storage.rev}). Загружено актуальное состояние. Убедитесь, что в Railway запущена только 1 реплика.`);
+}
+
+/** Сохраняет текущее состояние. Никогда не «застревает»: ошибка одной записи не блокирует следующие. */
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  if (savePromise) { storage.dirty = true; return savePromise.then(() => storage.dirty ? saveNow() : undefined); }
+  storage.dirty = false; storage.saving = true;
+  savePromise = (async () => {
+    try {
+      await writeOnce();
+      storage.lastSaveAt = Date.now(); storage.failures = 0;
+      if (storage.lastError) { console.log('Сохранение базы восстановлено'); storage.lastError = ''; }
+    } catch (err) {
+      storage.dirty = true; storage.failures++;
+      storage.lastError = err.message; storage.lastErrorAt = Date.now();
+      console.error(`Ошибка сохранения базы (попытка ${storage.failures}):`, err.message);
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => { saveNow().catch(() => {}); }, Math.min(30000, 5000 * storage.failures));
+      throw err;
+    } finally { storage.saving = false; savePromise = null; }
+  })();
+  return savePromise;
 }
 const scheduleSave = () => {
-  if (!saveTimer) saveTimer = setTimeout(() => {
-    saveNow().catch(err => console.error('Ошибка сохранения базы:', err.message));
-  }, 400);
+  storage.dirty = true;
+  if (!saveTimer) saveTimer = setTimeout(() => { saveNow().catch(() => {}); }, 400);
 };
 async function initDatabase() {
   if (!DATABASE_URL) {
-    console.warn('DATABASE_URL не задан — используется локальный JSON-файл. На Railway подключите PostgreSQL через переменную DATABASE_URL.');
+    if (ON_RAILWAY) {
+      console.error('█████ ВНИМАНИЕ: DATABASE_URL НЕ ЗАДАН НА RAILWAY █████');
+      console.error('Форум пишет данные в файл внутри контейнера. Railway удаляет его при каждом деплое и перезапуске —');
+      console.error('роли, темы и правки будут пропадать. Добавьте в сервис форума переменную DATABASE_URL = ${{Postgres.DATABASE_URL}}.');
+    } else console.warn('DATABASE_URL не задан — используется локальный JSON-файл.');
     await saveNow();
     return;
   }
+  storage.kind = 'postgres';
   const { Pool } = require('pg');
   pgPool = new Pool({
     connectionString: DATABASE_URL,
@@ -113,15 +159,19 @@ async function initDatabase() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  const result = await pgPool.query('SELECT data FROM podolsk_forum_state WHERE id = 1');
+  // Номер версии строки — защита от перезаписи данных устаревшим экземпляром сервера.
+  await pgPool.query('ALTER TABLE podolsk_forum_state ADD COLUMN IF NOT EXISTS rev BIGINT NOT NULL DEFAULT 0');
+  pgPool.on('error', err => console.error('PostgreSQL: ошибка соединения в пуле:', err.message));
+  const result = await pgPool.query('SELECT data, rev FROM podolsk_forum_state WHERE id = 1');
   if (result.rowCount) {
     db = result.rows[0].data;
     db.sessions = db.sessions || {};
-    console.log('PostgreSQL: состояние форума загружено из podolsk_forum_state');
+    storage.rev = Number(result.rows[0].rev);
+    console.log(`PostgreSQL: состояние форума загружено (rev ${storage.rev}, участников: ${Object.keys(db.users || {}).length})`);
   } else {
     await pgPool.query(
-      'INSERT INTO podolsk_forum_state (id, data, updated_at) VALUES (1, $1::jsonb, NOW())',
-      [JSON.stringify(db)]
+      'INSERT INTO podolsk_forum_state (id, data, rev, updated_at) VALUES (1, $1::jsonb, 0, NOW())',
+      [serialize(db)]
     );
     console.log('PostgreSQL: создана таблица состояния; начальные данные импортированы');
   }
@@ -129,7 +179,12 @@ async function initDatabase() {
 }
 async function shutdown(signal) {
   console.log(`Получен ${signal}, сохраняю данные…`);
-  try { await saveNow(); } catch (e) { console.error('Не удалось сохранить базу:', e.message); }
+  clearTimeout(retryTimer);
+  // Перед выходом пытаемся сохраниться до 3 раз — ошибка не должна стоить последних изменений.
+  for (let i = 0; i < 3; i++) {
+    try { await saveNow(); break; }
+    catch (e) { console.error('Не удалось сохранить базу:', e.message); await new Promise(r => setTimeout(r, 1000)); }
+  }
   try { if (pgPool) await pgPool.end(); } catch {}
   process.exit(0);
 }
@@ -283,6 +338,23 @@ const server = http.createServer(async (req, res) => {
       let body = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
       const me = sessionUser(req);
+      /* ── состояние хранилища (только Владелец и Web Developer) ── */
+      if (p === '/api/admin/storage' && req.method === 'GET') {
+        const who = Core.handle(db, me, 'GET', '/me').data.user;
+        if (!who || !who.canMaintenance) return send(res, 403, { error: 'Нет доступа' });
+        return send(res, 200, { storage: {
+          kind: storage.kind, onRailway: ON_RAILWAY, rev: storage.rev, pending: storage.dirty || storage.saving,
+          lastSaveAt: storage.lastSaveAt, lastError: storage.lastError, lastErrorAt: storage.lastErrorAt,
+          failures: storage.failures, conflicts: storage.conflicts, startedAt: storage.startedAt,
+          users: Object.keys(db.users || {}).length, topics: (db.topics || []).length, posts: (db.posts || []).length
+        }});
+      }
+      if (p === '/api/admin/storage/save' && req.method === 'POST') {
+        const who = Core.handle(db, me, 'GET', '/me').data.user;
+        if (!who || !who.canMaintenance) return send(res, 403, { error: 'Нет доступа' });
+        try { await saveNow(); return send(res, 200, { ok: true, lastSaveAt: storage.lastSaveAt }); }
+        catch (e) { return send(res, 500, { error: 'Не удалось сохранить: ' + e.message }); }
+      }
       const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
       return send(res, r.status, r.data);
