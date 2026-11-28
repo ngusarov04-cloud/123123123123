@@ -110,7 +110,11 @@ const content = $('#content');
 let nav = 0;
 const STALE = Symbol('stale');
 async function get(path) { const n = nav; const d = await api('GET', path); if (n !== nav) throw STALE; return d; }
-function setTitle(t) { $('#pageTitle').textContent = t; document.title = t + ' · Podolsk RP'; }
+function setTitle(t) {
+  const title = $('#pageTitle');
+  if (title) title.textContent = t;
+  document.title = t + ' · Podolsk RP';
+}
 function setActive(key) {
   const top = key === 'rules' || key === 'members' ? key : 'home';
   $$('.mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === top));
@@ -142,8 +146,10 @@ function drawShell() {
 }
 function showAuth(on) {
   document.body.classList.toggle('auth-mode', on);
-  $('#auth').classList.toggle('hidden', !on);
-  $('#app').classList.toggle('hidden', on);
+  const auth = $('#auth');
+  const app = $('#app');
+  if (auth) auth.classList.toggle('hidden', !on);
+  if (app) app.classList.toggle('hidden', on);
 }
 
 async function route(keepScroll) {
