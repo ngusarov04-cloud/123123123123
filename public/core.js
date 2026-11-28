@@ -138,14 +138,26 @@
   const can = (db, u, p) => !!u && !u.banned && permsOf(db, u).includes(p);
   const isStaffRole = r => r.id === OWNER || r.perms.some(p => STAFF_PERMS.includes(p));
   const isStaffUser = (db, u) => !!u && rolesOf(db, u).some(isStaffRole);
-  const pubRole = r => ({ id: r.id, name: r.name, emoji: r.emoji || '', color: r.color, rank: r.rank });
+  const pubRole = r => ({ id: r.id, name: r.name, emoji: r.emoji || '', color: r.color, color2: r.color2 || '', anim: !!r.anim, rank: r.rank });
+  /**
+   * Цвет ника: свой цвет участника (один цвет или градиент, можно с переливанием),
+   * иначе — цвет основной роли, как в Discord. У обычных игроков ник без цвета.
+   */
+  function styleOf(db, u) {
+    if (u.nameColor) return { c: u.nameColor, c2: u.nameColor2 || '', anim: !!(u.nameColor2 && u.nameAnim) };
+    const r = roleOf(db, u.roleId);
+    if (r.id === DEFAULT_ROLE) return null;
+    return { c: r.color, c2: r.color2 || '', anim: !!(r.color2 && r.anim) };
+  }
+  /** Данные из Discord: украшение аватара, баннер, тег сервера, значки. */
+  const discordOf = u => ({ deco: u.dDeco || null, banner: u.dBanner || null, bannerColor: u.dAccent || '', badges: u.dBadges || [], nitro: !!u.dNitro, gtag: u.dTag || null, syncedAt: u.dSyncedAt || null });
   const pubPrefix = p => p ? { id: p.id, name: p.name, color: p.color, staffOnly: !!p.staffOnly } : null;
   const prefixOf = (db, id) => pubPrefix(db.prefixes.find(p => p.id === id));
   const nameOf = u => u.forumName || u.displayName || u.username || u.id;
   const canMaint = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => MAINT_ROLES.includes(id));
   function pubUser(db, u) {
     const role = roleOf(db, u.roleId);
-    return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, role: pubRole(role), roles: rolesOf(db, u).map(pubRole), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length,
+    return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, style: styleOf(db, u), deco: u.dDeco || null, gtag: u.dTag || null, role: pubRole(role), roles: rolesOf(db, u).map(pubRole), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length,
       staff: !u.banned && isStaffUser(db, u), canMaintenance: canMaint(db, u) };
   }
   const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: db.site.maintenanceMsg || '', maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
@@ -153,7 +165,8 @@
   function brief(db, id) {
     const u = db.users[id];
     if (!u) { const r = pubRole(roleOf(db, DEFAULT_ROLE)); return { id, name: 'Удалённый аккаунт', avatar: null, role: r, roles: [r] }; }
-    return { id: u.id, name: nameOf(u), avatar: u.avatar || null, role: pubRole(roleOf(db, u.roleId)), roles: rolesOf(db, u).map(pubRole) };
+    return { id: u.id, name: nameOf(u), avatar: u.avatar || null, role: pubRole(roleOf(db, u.roleId)), roles: rolesOf(db, u).map(pubRole),
+      style: styleOf(db, u), deco: u.dDeco || null, gtag: u.dTag || null };
   }
   const secOf = (db, id) => db.sections.find(s => s.id === id);
   const staffView = (db, me) => can(db, me, 'close') || can(db, me, 'delete');
@@ -275,7 +288,9 @@
     /* --- свой профиль: чтение и редактирование --- */
     if (GET && p === '/forum/profile') {
       need(me, 401, 'Войдите через Discord, чтобы редактировать профиль');
-      return { profile: { forumName: me.forumName || '', discordName: me.displayName || me.username || '', status: me.status || '', about: me.about || '', gameNick: me.gameNick || '', accent: me.accent || '', avatar: me.avatar || null, role: pubRole(roleOf(db, me.roleId)), roles: rolesOf(db, me).map(pubRole) } };
+      return { profile: { forumName: me.forumName || '', discordName: me.displayName || me.username || '', status: me.status || '', about: me.about || '', gameNick: me.gameNick || '', accent: me.accent || '', avatar: me.avatar || null, role: pubRole(roleOf(db, me.roleId)), roles: rolesOf(db, me).map(pubRole),
+        nameColor: me.nameColor || '', nameColor2: me.nameColor2 || '', nameAnim: !!me.nameAnim, roleStyle: styleOf(db, Object.assign({}, me, { nameColor: '' })),
+        discord: discordOf(me) } };
     }
     if (method === 'PATCH' && p === '/forum/profile') {
       checkWrite(db, me);
@@ -295,6 +310,11 @@
       me.about = clamp(body.about, 1000);
       me.gameNick = clamp(body.gameNick, 32);
       me.accent = accent;
+      // Цвет ника: пусто — как у роли; один цвет; два цвета — градиент; nameAnim — переливание.
+      const nc = String(body.nameColor || ''), nc2 = String(body.nameColor2 || '');
+      need(!nc || isColor(nc), 400, 'Цвет ника должен быть в формате #rrggbb');
+      need(!nc2 || isColor(nc2), 400, 'Второй цвет ника должен быть в формате #rrggbb');
+      me.nameColor = nc; me.nameColor2 = nc ? nc2 : ''; me.nameAnim = !!(nc && nc2 && body.nameAnim);
       me.profileUpdatedAt = Date.now();
       wrote(me);
       return { ok: true, user: pubUser(db, me) };
@@ -334,7 +354,8 @@
         posts: userPosts.length, topics: topicIds.size,
         staff: isStaffUser(db, u), recentTopics,
         status: u.status || '', about: u.about || '', gameNick: u.gameNick || '', accent: u.accent || '',
-        discordName: u.username || '', isMe: !!me && me.id === u.id
+        discordName: u.username || '', isMe: !!me && me.id === u.id,
+        style: styleOf(db, u), discord: discordOf(u)
       }};
     }
 
@@ -368,7 +389,8 @@
     if (GET && (m = p.match(/^\/forum\/topics\/([\w-]+)$/))) {
       const t = db.topics.find(x => x.id === m[1]); need(t, 404, 'Тема не найдена');
       if (!canSee(db, me, t)) throw new HttpError(me ? 403 : 401, me ? 'Эта тема доступна только автору и команде проекта' : 'Войдите через Discord, чтобы открыть эту тему');
-      if (!me || me.id !== t.authorId) t.views = (t.views || 0) + 1;
+      // ?live=1 — фоновая синхронизация, просмотр не засчитываем.
+      if (!q.live && (!me || me.id !== t.authorId)) t.views = (t.views || 0) + 1;
       const s = secOf(db, t.sectionId);
       const isAuthor = !!me && me.id === t.authorId;
       const posts = db.posts.filter(x => x.topicId === t.id);
@@ -531,15 +553,18 @@
       const emoji = clamp(body.emoji || '', 8);
       need(isColor(body.color), 400, 'Цвет должен быть в формате #rrggbb');
       need(!/[<>]/.test(emoji), 400, 'Некорректный значок роли');
+      const color2 = String(body.color2 || '');
+      need(!color2 || isColor(color2), 400, 'Второй цвет должен быть в формате #rrggbb');
+      const anim = !!(color2 && body.anim);
       const mr = roleOf(db, me.roleId);
       let r = body.id && db.roles.find(x => x.id === body.id);
-      if (r && r.id === OWNER) { r.name = name; r.color = body.color; r.emoji = emoji; return { ok: true }; }
+      if (r && r.id === OWNER) { r.name = name; r.color = body.color; r.color2 = color2; r.anim = anim; r.emoji = emoji; return { ok: true }; }
       const rank = parseInt(body.rank, 10);
       need(rank >= 1 && rank <= 99, 400, 'Ранг роли — число от 1 до 99');
       need(mr.id === OWNER || rank < mr.rank, 403, 'Нельзя создать роль не ниже вашей');
       const perms = (Array.isArray(body.perms) ? body.perms : []).filter(x => PERMS[x]);
-      if (!r) { r = { id: 'r' + (db.seq++), name, emoji, color: body.color, rank, perms }; db.roles.push(r); }
-      else { r.name = name; r.emoji = emoji; r.color = body.color; r.rank = rank; r.perms = perms; }
+      if (!r) { r = { id: 'r' + (db.seq++), name, emoji, color: body.color, color2, anim, rank, perms }; db.roles.push(r); }
+      else { r.name = name; r.emoji = emoji; r.color = body.color; r.color2 = color2; r.anim = anim; r.rank = rank; r.perms = perms; }
       // Ранг мог измениться — основной ролью у каждого снова становится самая высокая.
       Object.values(db.users).forEach(u => { if (u.extraRoles && u.extraRoles.length) setRoles(u, roleIdsOf(db, u), db); });
       return { ok: true, id: r.id };
@@ -604,9 +629,30 @@
     if (!u) u = db.users[profile.id] = { id: profile.id, roleId: profile.id === ownerId ? OWNER : DEFAULT_ROLE, createdAt: now };
     u.username = profile.username; u.displayName = profile.displayName || profile.username; u.avatar = profile.avatar || null;
     u.pending = false; u.lastLogin = now;
+    applyDiscord(u, profile);
     if (ownerId && profile.id === ownerId && !Object.values(db.users).some(x => x.roleId === OWNER && !x.system && x.id !== u.id)) u.roleId = OWNER;
     return u;
   }
 
-  return { PERMS, seed, migrate, handle, upsertDiscordUser, HttpError };
+  /**
+   * Обновляет у участника данные из Discord (вход через Discord или синхронизация ботом).
+   * Ссылки на картинки собирает сервер; здесь только сохраняем проверенные значения.
+   */
+  function applyDiscord(u, d) {
+    if (!d) return u;
+    const okUrl = s => typeof s === 'string' && /^https:\/\/cdn\.discordapp\.com\//.test(s) ? s : null;
+    if ('avatar' in d && d.avatar !== undefined) u.avatar = okUrl(d.avatar) || d.avatar || null;
+    if ('username' in d && d.username) u.username = String(d.username).slice(0, 40);
+    if ('displayName' in d && d.displayName) u.displayName = String(d.displayName).slice(0, 40);
+    if ('deco' in d) u.dDeco = okUrl(d.deco);
+    if ('banner' in d) u.dBanner = okUrl(d.banner);
+    if ('accent' in d) u.dAccent = isColor(d.accent) ? d.accent : '';
+    if ('badges' in d) u.dBadges = Array.isArray(d.badges) ? d.badges.filter(b => /^[a-z_]{2,32}$/.test(b)).slice(0, 16) : [];
+    if ('nitro' in d) u.dNitro = !!d.nitro;
+    if ('gtag' in d) u.dTag = d.gtag && d.gtag.tag ? { tag: String(d.gtag.tag).slice(0, 8), badge: okUrl(d.gtag.badge) } : null;
+    u.dSyncedAt = Date.now();
+    return u;
+  }
+
+  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, HttpError };
 });

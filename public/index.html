@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#181c27">
-<link rel="icon" type="image/png" href="logo.png">
-<link rel="apple-touch-icon" href="logo.png">
+<link rel="icon" href="favicon.ico?v=3" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=3">
+<link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png?v=3">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=3">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Unbounded:wght@700;800&display=swap">
 <title>Podolsk RP · Форум</title>
 <script>try { if (localStorage.getItem('prpTheme') === 'light') document.documentElement.dataset.theme = 'light'; } catch {}</script>
@@ -105,6 +107,9 @@ label { display: block; color: var(--text-muted); font-size: 12px; margin-bottom
 .menu-list a:hover { background: var(--surface-2); }
 .menu-list button { justify-content: flex-start; padding: 8px 10px; }
 
+/* сглаженные углы у всех картинок */
+img { border-radius: 12px; }
+.text img, .profile-about img { max-width: 100%; border-radius: 14px; }
 .avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; object-fit: cover; background: var(--surface-3); display: inline-grid; place-items: center; font-weight: 700; color: #fff; }
 .avatar.sm { width: 28px; height: 28px; font-size: 12px; }
 .avatar.lg { width: 56px; height: 56px; font-size: 20px; }
@@ -365,6 +370,53 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 .team-card:hover { transform: translateY(-2px); border-color: var(--role-color, var(--accent)); }
 .team-card .grow { min-width: 0; flex: 1; }
 .team-card .small { display: block; }
+/* ===== цветные и градиентные ники / роли (переливание как в Discord) ===== */
+.nick { font-weight: 800; }
+.grad { background: linear-gradient(90deg, var(--g1), var(--g2), var(--g1)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; -webkit-text-fill-color: transparent; }
+.grad.anim { animation: nickFlow 3.2s linear infinite; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--g1) 35%, transparent)); }
+@keyframes nickFlow { to { background-position: -200% 0; } }
+.pv-name { display: block; margin-top: 8px; overflow-wrap: anywhere; }
+
+/* ===== Discord: украшение аватара, баннер, тег сервера, значки ===== */
+.av-deco { position: relative; display: inline-grid; place-items: center; flex-shrink: 0; }
+.av-deco .deco { position: absolute; left: 50%; top: 50%; width: 120%; height: 120%; transform: translate(-50%, -50%); border-radius: 0; pointer-events: none; object-fit: contain; }
+.av-deco.xl .avatar.xl { border-radius: 50%; }
+.gtag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 4px; border-radius: 6px; background: var(--surface-3); color: var(--text); font: 800 11px var(--font); letter-spacing: .02em; vertical-align: middle; }
+.gtag img { width: 14px; height: 14px; border-radius: 3px; }
+h1 .gtag { font-size: 12px; }
+.profile-banner { height: 190px; border-radius: 16px 16px 0 0; background: var(--surface-2) center / cover no-repeat; border: 1px solid var(--border); border-bottom: 0; }
+.profile-hero.has-banner { border-top-left-radius: 0; border-top-right-radius: 0; overflow: visible; animation: none; }
+.profile-hero.has-banner::after { display: none; }
+.profile-hero.has-banner .profile-avatar { margin-top: -78px; position: relative; z-index: 2; }
+.profile-hero.has-banner .profile-avatar .avatar.xl { border-radius: 50%; box-shadow: 0 0 0 6px var(--surface); }
+@media (max-width: 560px) { .profile-banner { height: 120px; } .profile-hero.has-banner .profile-avatar { margin-top: -52px; } }
+.dbadges { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.dbadge { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); font-size: 15px; position: relative; cursor: default; }
+.dbadge em { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap; font: 700 11px var(--font); font-style: normal; padding: 4px 8px; border-radius: 7px; background: #0b0f19; color: #fff; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.dbadge:hover em { opacity: 1; }
+.post .author .av-deco { margin-bottom: 4px; }
+
+/* ===== живая синхронизация ===== */
+#content.quiet, #content.quiet * { animation: none !important; }
+.live-tag { display: inline-flex; align-items: center; gap: 6px; color: var(--success); border-color: rgba(63,185,80,.4); }
+.live-tag i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: blink 1.6s infinite; }
+.post.fresh { animation: freshIn .5s ease both !important; box-shadow: 0 0 0 2px var(--accent-bg); }
+@keyframes freshIn { from { opacity: 0; transform: translateY(10px); background: var(--accent-bg); } to { opacity: 1; transform: none; } }
+.new-posts { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 120; border-radius: 999px; padding: 10px 18px; box-shadow: 0 12px 30px rgba(37,99,235,.45); }
+.post.editing { border-color: var(--warning); }
+
+/* ===== выбор цвета ника ===== */
+.nc-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.nc-mode { padding: 7px 12px; font-size: 12.5px; }
+.nc-mode[aria-checked="true"] { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+.nc-colors { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 10px; }
+.nc-pick { display: grid; gap: 4px; margin: 0; }
+.nc-pick input { width: 64px; }
+.nc-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.nc-preset { width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 2px solid var(--border); }
+.nc-preset:hover { transform: translateY(-2px); }
+@media (prefers-reduced-motion: reduce) { .grad.anim, .live-tag i { animation: none !important; } }
+
 /* выдача нескольких ролей */
 .role-pop summary { list-style: none; }
 .role-pop summary::-webkit-details-marker { display: none; }

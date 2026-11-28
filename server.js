@@ -262,6 +262,72 @@ function avatarUrl(u) {
   try { return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`; } catch { return null; }
 }
 
+/* ---------- профиль из Discord: украшение аватара, баннер, тег сервера, значки ---------- */
+const CDN = 'https://cdn.discordapp.com';
+const FLAG_BADGES = [[1, 'staff'], [2, 'partner'], [4, 'hypesquad'], [8, 'bug_hunter'], [64, 'hs_bravery'], [128, 'hs_brilliance'],
+  [256, 'hs_balance'], [512, 'early_supporter'], [16384, 'bug_hunter_2'], [131072, 'verified_dev'], [262144, 'certified_mod'], [4194304, 'active_dev']];
+const okHash = h => typeof h === 'string' && /^(a_)?[0-9a-f]{6,64}$/i.test(h);
+/** Превращает объект пользователя Discord (OAuth или бот) в данные для форума. */
+function discordProfile(du) {
+  const out = { id: du.id, username: du.username, displayName: du.global_name || du.username, avatar: avatarUrl(du) };
+  const dec = du.avatar_decoration_data;
+  out.deco = dec && /^(a_)?[0-9a-f_]{6,80}$/i.test(String(dec.asset || '')) ? `${CDN}/avatar-decoration-presets/${dec.asset}.png?size=240&passthrough=true` : null;
+  out.banner = okHash(du.banner) ? `${CDN}/banners/${du.id}/${du.banner}.${du.banner.startsWith('a_') ? 'gif' : 'png'}?size=1024` : null;
+  out.accent = Number.isInteger(du.accent_color) ? '#' + du.accent_color.toString(16).padStart(6, '0') : '';
+  const flags = du.public_flags || 0;
+  out.badges = FLAG_BADGES.filter(([bit]) => flags & bit).map(([, k]) => k);
+  if ('premium_type' in du) out.nitro = du.premium_type > 0;   // приходит только при входе через OAuth
+  const pg = du.primary_guild || du.clan;
+  out.gtag = pg && pg.identity_enabled !== false && pg.tag
+    ? { tag: pg.tag, badge: okHash(pg.badge) && /^\d+$/.test(String(pg.identity_guild_id || '')) ? `${CDN}/guild-tag-badges/${pg.identity_guild_id}/${pg.badge}.png?size=32` : null }
+    : null;
+  return out;
+}
+
+/* ---------- Discord-бот: автоматическая синхронизация профилей ----------
+   Нужен DISCORD_BOT_TOKEN (Developer Portal → ваше приложение → Bot → Reset Token).
+   Каждые 5 минут бот обновляет тех, кто сейчас на форуме, и понемногу остальных. */
+const BOT_TOKEN = env.DISCORD_BOT_TOKEN || '';
+const SYNC_MINUTES = Math.max(2, +env.DISCORD_SYNC_MINUTES || 5);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function botFetchUser(id) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { return await discord('/users/' + encodeURIComponent(id), { headers: { Authorization: 'Bot ' + BOT_TOKEN } }); }
+    catch (e) {
+      if (e.message === 'Discord 429' && e.data && e.data.retry_after) { await sleep(Math.ceil(e.data.retry_after * 1000) + 250); continue; }
+      throw e;
+    }
+  }
+  throw new Error('Discord: превышен лимит запросов');
+}
+/** Обновляет одного участника из Discord. Возвращает true, если что-то изменилось. */
+async function syncFromDiscord(u) {
+  const before = JSON.stringify([u.avatar, u.dDeco, u.dBanner, u.dAccent, u.dBadges, u.dTag, u.displayName]);
+  const du = await botFetchUser(u.id);
+  Core.applyDiscord(u, discordProfile(du));
+  return before !== JSON.stringify([u.avatar, u.dDeco, u.dBanner, u.dAccent, u.dBadges, u.dTag, u.displayName]);
+}
+let botSyncRunning = false;
+async function botSyncRound() {
+  if (!BOT_TOKEN || botSyncRunning) return;
+  botSyncRunning = true;
+  try {
+    const now = Date.now();
+    const users = Object.values(db.users).filter(u => !u.system && /^\d{15,22}$/.test(u.id) && !u.banned);
+    const online = users.filter(u => u.lastSeenAt && now - u.lastSeenAt < 10 * 60e3);
+    const stale = users.filter(u => !online.includes(u) && (!u.dSyncedAt || now - u.dSyncedAt > 6 * 3600e3))
+      .sort((a, b) => (a.dSyncedAt || 0) - (b.dSyncedAt || 0)).slice(0, 40);
+    let changed = 0;
+    for (const u of online.concat(stale)) {
+      try { if (await syncFromDiscord(u)) changed++; }
+      catch (e) { if (e.message === 'Discord 401') { console.error('Discord-бот: неверный DISCORD_BOT_TOKEN'); break; } }
+      await sleep(1100);   // бережём лимиты Discord
+    }
+    if (changed) { scheduleSave(); broadcast('change'); console.log(`Discord-бот: обновлено профилей — ${changed}`); }
+  } finally { botSyncRunning = false; }
+}
+const syncAsked = new Map();
+
 async function authStart(req, res) {
   if (!CLIENT_ID || !CLIENT_SECRET) return redirect(res, '/?auth_error=config#/login');
   const state = crypto.randomBytes(16).toString('hex');
@@ -290,13 +356,42 @@ async function authCallback(req, res, u) {
       const guilds = await discord('/users/@me/guilds', auth);
       if (!guilds.some(g => g.id === gid)) return fail('not_in_guild');
     }
-    const user = Core.upsertDiscordUser(db, { id: me.id, username: me.username, displayName: me.global_name || me.username, avatar: avatarUrl(me) }, OWNER_ID);
+    const user = Core.upsertDiscordUser(db, discordProfile(me), OWNER_ID);
     if (user.banned) return fail('banned');
     createSession(res, user.id);
-    scheduleSave();
+    scheduleSave(); broadcast('change');
     redirect(res, '/#/');
   } catch (e) { console.error('Ошибка входа через Discord:', e.message, e.data || ''); fail('failed'); }
 }
+
+/* ---------- живые обновления (SSE) ---------- */
+const eventClients = new Set();
+const perIp = new Map();
+function openEvents(req, res, ip) {
+  if ((perIp.get(ip) || 0) >= 8) return send(res, 429, 'Слишком много подключений');   // защита от злоупотреблений
+  perIp.set(ip, (perIp.get(ip) || 0) + 1);
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no'   // прокси не должен копить события
+  });
+  res.write('retry: 3000\n\n');
+  eventClients.add(res);
+  req.on('close', () => { eventClients.delete(res); const n = (perIp.get(ip) || 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip); });
+}
+let broadcastTimer = null;
+/** Сообщает всем открытым вкладкам, что данные изменились (не чаще раза в 150 мс). */
+function broadcast(type) {
+  if (broadcastTimer) return;
+  broadcastTimer = setTimeout(() => {
+    broadcastTimer = null;
+    const msg = `data: ${JSON.stringify({ type, at: Date.now() })}\n\n`;
+    for (const c of eventClients) { try { c.write(msg); } catch { eventClients.delete(c); } }
+  }, 150);
+}
+// Пинг каждые 25 с: прокси Railway не закрывает «молчащие» соединения.
+setInterval(() => { for (const c of eventClients) { try { c.write(': ping\n\n'); } catch { eventClients.delete(c); } } }, 25e3).unref();
 
 /* ---------- статика ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
@@ -314,7 +409,9 @@ function serveStatic(req, res, pathname) {
 /* ---------- сервер ---------- */
 const server = http.createServer(async (req, res) => {
   try {
-    const ip = req.socket.remoteAddress || '';
+    // За прокси Railway у всех запросов один адрес сокета — настоящий IP берём из заголовка прокси.
+    const fwd = (ON_RAILWAY || env.TRUST_PROXY === 'true') ? String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+    const ip = fwd || req.socket.remoteAddress || '';
     const u = new URL(req.url, BASE_URL);
     const p = u.pathname;
 
@@ -329,6 +426,8 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) {
       /* ── health: сообщает клиенту уникальный ID запуска ── */
       if (p === '/api/health') return send(res, 200, { bootId: BOOT_ID, time: Date.now(), maintenance: !!(db.site && db.site.maintenance) });
+      /* ── живые обновления (Server-Sent Events): браузер держит соединение и получает «что-то изменилось» ── */
+      if (p === '/api/events' && req.method === 'GET') return openEvents(req, res, ip);
 
       if (limited(ip, 'r', 240)) return send(res, 429, { error: 'Слишком много запросов' });
       if (req.method !== 'GET') {
@@ -349,6 +448,16 @@ const server = http.createServer(async (req, res) => {
           users: Object.keys(db.users || {}).length, topics: (db.topics || []).length, posts: (db.posts || []).length
         }});
       }
+      /* ── «Обновить из Discord» в своём профиле ── */
+      if (p === '/api/forum/profile/sync' && req.method === 'POST') {
+        if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord' });
+        if (!BOT_TOKEN) return send(res, 400, { error: 'Бот Discord не подключён. Чтобы обновить аватар, украшение и баннер — выйдите и войдите через Discord заново.' });
+        const last = syncAsked.get(me.id) || 0;
+        if (Date.now() - last < 30e3) return send(res, 429, { error: 'Подождите полминуты перед следующим обновлением' });
+        syncAsked.set(me.id, Date.now());
+        try { await syncFromDiscord(me); scheduleSave(); broadcast('change'); return send(res, 200, { ok: true }); }
+        catch (e) { return send(res, 502, { error: 'Discord не ответил: ' + e.message }); }
+      }
       if (p === '/api/admin/storage/save' && req.method === 'POST') {
         const who = Core.handle(db, me, 'GET', '/me').data.user;
         if (!who || !who.canMaintenance) return send(res, 403, { error: 'Нет доступа' });
@@ -357,6 +466,7 @@ const server = http.createServer(async (req, res) => {
       }
       const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
+      if (req.method !== 'GET' && r.status < 400) broadcast('change');
       return send(res, r.status, r.data);
     }
 
@@ -379,6 +489,11 @@ const server = http.createServer(async (req, res) => {
       if (!CLIENT_ID || !CLIENT_SECRET) console.warn('⚠ DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET не заданы — вход через Discord не заработает (см. README).');
       if (!OWNER_ID) console.warn('⚠ OWNER_DISCORD_ID не задан — никто не станет владельцем при первом входе.');
       if (REQUIRE_GUILD) await resolveGuild();
+      if (BOT_TOKEN) {
+        console.log(`Discord-бот: синхронизация профилей каждые ${SYNC_MINUTES} мин`);
+        setTimeout(() => botSyncRound().catch(e => console.error('Discord-бот:', e.message)), 15e3);
+        setInterval(() => botSyncRound().catch(e => console.error('Discord-бот:', e.message)), SYNC_MINUTES * 60e3).unref();
+      } else console.log('Discord-бот не подключён (DISCORD_BOT_TOKEN) — профили обновляются при входе через Discord');
     });
   } catch (err) {
     console.error('Не удалось инициализировать базу данных:', err.message);
