@@ -1,0 +1,421 @@
+/* ============================================================
+   PODOLSK RP · ЯДРО ФОРУМА
+   Вся логика (роли, префиксы, права, темы, сообщения) в одном месте.
+   Её используют и сервер (server.js), и демо-режим в браузере.
+============================================================ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ForumCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* ---------- права ---------- */
+  const PERMS = {
+    close: 'Закрывать и открывать темы',
+    pin: 'Закреплять темы',
+    prefix: 'Менять префиксы (статусы) тем',
+    delete: 'Удалять темы и сообщения, править чужие',
+    staffPost: 'Создавать темы в служебных разделах',
+    users: 'Назначать роли и блокировать участников',
+    settings: 'Настройки форума: роли, префиксы, разделы'
+  };
+  const ALL = Object.keys(PERMS);
+  const OWNER = 'owner';
+  const DEFAULT_ROLE = 'player';
+  const STAFF_PERMS = ['close', 'pin', 'prefix', 'delete', 'users', 'settings'];
+
+  class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+  const need = (cond, status, msg) => { if (!cond) throw new HttpError(status, msg); };
+  const clamp = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+  const isColor = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
+
+  /* ---------- начальные данные ---------- */
+  function seed(opts) {
+    opts = opts || {};
+    const t = Date.now(), H = 3600e3;
+    const db = {
+      v: 1, seq: 1000, users: {}, sessions: {}, topics: [], posts: [],
+      roles: [
+        { id: 'owner', name: 'Владелец', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
+        { id: 'admin', name: 'Администратор', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users'] },
+        { id: 'moderator', name: 'Модератор', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
+        { id: 'helper', name: 'Хелпер', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
+        { id: 'leader', name: 'Лидер', color: '#bc8cff', rank: 30, perms: [] },
+        { id: 'media', name: 'Создатель медиа', color: '#ff7ab8', rank: 20, perms: [] },
+        { id: 'player', name: 'Игрок', color: '#8b98a8', rank: 10, perms: [] }
+      ],
+      prefixes: [
+        { id: 'question', name: 'Вопрос', color: '#4a9eff', staffOnly: false },
+        { id: 'idea', name: 'Предложение', color: '#3fb950', staffOnly: false },
+        { id: 'complaint', name: 'Жалоба', color: '#f0883e', staffOnly: false },
+        { id: 'review', name: 'На рассмотрении', color: '#d29922', staffOnly: true },
+        { id: 'approved', name: 'Одобрено', color: '#2ea043', staffOnly: true },
+        { id: 'denied', name: 'Отказано', color: '#f85149', staffOnly: true },
+        { id: 'resolved', name: 'Решено', color: '#2ea8a0', staffOnly: true },
+        { id: 'important', name: 'Важно', color: '#ff7b72', staffOnly: true }
+      ],
+      sections: [
+        { id: 'news', cat: 'Информация', order: 10, icon: '📰', title: 'Новости', desc: 'Обновления проекта и анонсы событий', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
+        { id: 'rules', cat: 'Информация', order: 20, icon: '📜', title: 'Изменения правил', desc: 'Объявления об обновлении правил сервера', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
+        { id: 'talk', cat: 'Игрокам', order: 30, icon: '💬', title: 'Общение', desc: 'Свободное обсуждение игры и города', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'ideas', cat: 'Игрокам', order: 40, icon: '💡', title: 'Предложения', desc: 'Идеи по развитию проекта', staffOnly: false, private: false, template: '', defaultPrefixId: 'idea' },
+        { id: 'help', cat: 'Игрокам', order: 50, icon: '❓', title: 'Вопросы и помощь', desc: 'Не получается разобраться — спросите здесь', staffOnly: false, private: false, template: '', defaultPrefixId: 'question' },
+        { id: 'gov', cat: 'Организации', order: 60, icon: '🏛', title: 'Государственные структуры', desc: 'Набор, отчёты и объявления фракций', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'biz', cat: 'Организации', order: 70, icon: '🏪', title: 'Бизнес и сообщества', desc: 'Магазины, СТО, клубы и банды', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'media', cat: 'Организации', order: 80, icon: '🎬', title: 'Медиа и контент', desc: 'Видео, стримы и скриншоты с проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'rep', cat: 'Обращения', order: 90, icon: '🚨', title: 'Жалобы на игроков', desc: 'Нарушения правил со стороны игроков. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
+          template: 'Ваш игровой ник:\nНик нарушителя:\nДата и время нарушения (МСК):\nПункт правил (например, 1.2):\nЧто произошло:\nДоказательства (ссылка на видео или скриншоты):' },
+        { id: 'repadm', cat: 'Обращения', order: 100, icon: '🛡', title: 'Жалобы на администрацию', desc: 'Несогласны с действиями администратора. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
+          template: 'Ваш игровой ник:\nНик администратора:\nДата и время (МСК):\nЧто произошло:\nДоказательства (ссылка на видео или скриншоты):' },
+        { id: 'appeal', cat: 'Обращения', order: 110, icon: '⚖', title: 'Обжалование наказаний', desc: 'Несогласны с наказанием — напишите здесь', staffOnly: false, private: true, defaultPrefixId: 'review',
+          template: 'Ваш игровой ник:\nВыданное наказание и срок:\nАдминистратор, выдавший наказание:\nДата наказания:\nПочему не согласны:\nДоказательства:' },
+        { id: 'apps', cat: 'Обращения', order: 120, icon: '📝', title: 'Заявки на модерацию', desc: 'Хотите помогать проекту? Подайте заявку. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
+          template: 'Игровой ник:\nРеальный возраст:\nDiscord:\nСколько времени играете на проекте:\nОпыт администрирования (где и кем):\nПочему хотите стать модератором:\nСколько часов в день готовы уделять:' }
+      ]
+    };
+    db.users['0'] = { id: '0', username: 'podolsk', displayName: 'Администрация', avatar: null, roleId: 'owner', system: true, createdAt: t };
+    const mk = (sectionId, title, content, extra) => {
+      const id = 't' + (db.seq++);
+      db.topics.push(Object.assign({ id, sectionId, title, authorId: '0', createdAt: t - 2 * H, pinned: false, locked: false, views: 0, prefixId: '', postCount: 1, lastPostAt: t - 2 * H, lastAuthorId: '0' }, extra || {}));
+      db.posts.push({ id: 'p' + (db.seq++), topicId: id, authorId: '0', content, createdAt: t - 2 * H, editedAt: null });
+    };
+    mk('news', 'Добро пожаловать на форум Podolsk RP', 'Здесь публикуются новости проекта, принимаются жалобы и заявки, а игроки общаются между собой.\n\nПеред игрой прочитайте раздел «Правила». Жалобы и заявки видит только автор и команда проекта.', { pinned: true, prefixId: 'important' });
+    mk('rules', 'Правила обновлены 28.11.2026', 'Актуальная версия правил — на странице «Правила» и в игре: Настройки → Правила.', { pinned: true });
+    if (opts.demo) {
+      const demo = [['owner', 'Владелец'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок']];
+      demo.forEach(([r, n]) => { db.users['demo-' + r] = { id: 'demo-' + r, username: 'demo_' + r, displayName: n + ' (демо)', avatar: null, roleId: r, createdAt: t - 5 * 24 * H }; });
+    }
+    return db;
+  }
+
+  /* ---------- вспомогательное ---------- */
+  const roleOf = (db, id) => db.roles.find(r => r.id === id) || db.roles.find(r => r.id === DEFAULT_ROLE);
+  const permsOf = (db, u) => { if (!u) return []; const r = roleOf(db, u.roleId); return r.id === OWNER ? ALL.slice() : r.perms.filter(p => PERMS[p]); };
+  const can = (db, u, p) => !!u && !u.banned && permsOf(db, u).includes(p);
+  const isStaffRole = r => r.id === OWNER || r.perms.some(p => STAFF_PERMS.includes(p));
+  const pubRole = r => ({ id: r.id, name: r.name, color: r.color, rank: r.rank });
+  const pubPrefix = p => p ? { id: p.id, name: p.name, color: p.color, staffOnly: !!p.staffOnly } : null;
+  const prefixOf = (db, id) => pubPrefix(db.prefixes.find(p => p.id === id));
+  const nameOf = u => u.displayName || u.username || u.id;
+  function pubUser(db, u) {
+    return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, role: pubRole(roleOf(db, u.roleId)), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length };
+  }
+  function brief(db, id) {
+    const u = db.users[id];
+    if (!u) return { id, name: 'Удалённый аккаунт', avatar: null, role: pubRole(roleOf(db, DEFAULT_ROLE)) };
+    return { id: u.id, name: nameOf(u), avatar: u.avatar || null, role: pubRole(roleOf(db, u.roleId)) };
+  }
+  const secOf = (db, id) => db.sections.find(s => s.id === id);
+  const staffView = (db, me) => can(db, me, 'close') || can(db, me, 'delete');
+  const canSee = (db, me, t) => { const s = secOf(db, t.sectionId); if (!s) return false; if (!s.private) return true; return !!me && (t.authorId === me.id || staffView(db, me)); };
+  const canCreate = (db, me, s) => !!me && !me.banned && (!s.staffOnly || can(db, me, 'staffPost'));
+  const nextId = (db, p) => p + (db.seq++);
+
+  function recalc(db, t) {
+    const ps = db.posts.filter(p => p.topicId === t.id);
+    t.postCount = ps.length;
+    const last = ps[ps.length - 1];
+    t.lastPostAt = last ? last.createdAt : t.createdAt;
+    t.lastAuthorId = last ? last.authorId : t.authorId;
+  }
+  function topicRow(db, t) {
+    const s = secOf(db, t.sectionId);
+    return { id: t.id, title: t.title, sectionId: t.sectionId, sectionTitle: s ? s.title : '', author: brief(db, t.authorId), createdAt: t.createdAt,
+      replies: Math.max(0, t.postCount - 1), views: t.views || 0, pinned: !!t.pinned, locked: !!t.locked, prefix: prefixOf(db, t.prefixId), lastAt: t.lastPostAt, lastAuthor: brief(db, t.lastAuthorId).name };
+  }
+  const sortTopics = (a, b) => (b.pinned - a.pinned) || (b.lastAt - a.lastAt);
+  function sectionObj(db, me, s) {
+    return { id: s.id, cat: s.cat, order: s.order, icon: s.icon, title: s.title, desc: s.desc, staffOnly: !!s.staffOnly, private: !!s.private, template: s.template || '', defaultPrefixId: s.defaultPrefixId || '', canCreate: canCreate(db, me, s) };
+  }
+  function checkWrite(db, me) {
+    need(me, 401, 'Войдите через Discord, чтобы писать на форуме');
+    need(!me.banned, 403, 'Доступ к форуму для вашего аккаунта ограничен');
+    if (!can(db, me, 'delete')) {
+      need(Date.now() - (me.lastWriteAt || 0) > 3000, 429, 'Слишком часто. Подождите пару секунд');
+    }
+  }
+  const wrote = u => { u.lastWriteAt = Date.now(); };
+  function text(v, field, min, max) {
+    const s = clamp(v, max);
+    need(s.length >= min, 400, field + ': минимум ' + min + ' симв.');
+    if (String(v == null ? '' : v).trim().length > max) throw new HttpError(400, field + ': максимум ' + max + ' симв.');
+    return s;
+  }
+
+  /* ---------- маршруты ---------- */
+  function handle(db, me, method, url, body) {
+    body = body || {};
+    const parts = String(url).split('?');
+    const q = Object.fromEntries(new URLSearchParams(parts[1] || ''));
+    try { return { status: 200, data: route(db, me, method, parts[0], body, q) }; }
+    catch (e) { if (e instanceof HttpError) return { status: e.status, data: { error: e.message } }; throw e; }
+  }
+
+  function route(db, me, method, p, body, q) {
+    let m;
+    const GET = method === 'GET';
+
+    if (GET && p === '/meta') return { roles: db.roles.map(pubRole), prefixes: db.prefixes.map(pubPrefix), perms: PERMS, defaultRole: DEFAULT_ROLE };
+    if (GET && p === '/me') return { user: me ? pubUser(db, me) : null };
+
+    /* --- обзор --- */
+    if (GET && p === '/forum/overview') {
+      const vis = db.topics.filter(t => canSee(db, me, t));
+      const team = Object.values(db.users).filter(u => !u.system && !u.pending && !u.banned && isStaffRole(roleOf(db, u.roleId)))
+        .sort((a, b) => roleOf(db, b.roleId).rank - roleOf(db, a.roleId).rank).slice(0, 12).map(u => brief(db, u.id));
+      return {
+        stats: { topics: vis.length, posts: vis.reduce((n, t) => n + t.postCount, 0), users: Object.values(db.users).filter(u => !u.system && !u.pending).length },
+        latest: vis.slice().sort((a, b) => b.lastPostAt - a.lastPostAt).slice(0, 6).map(t => topicRow(db, t)),
+        team
+      };
+    }
+
+    if (GET && p === '/forum/categories') {
+      const cats = [];
+      db.sections.slice().sort((a, b) => a.order - b.order).forEach(s => {
+        let c = cats.find(x => x.title === s.cat);
+        if (!c) cats.push(c = { title: s.cat, sections: [] });
+        const ts = db.topics.filter(t => t.sectionId === s.id && canSee(db, me, t));
+        const last = ts.slice().sort((a, b) => b.lastPostAt - a.lastPostAt)[0];
+        c.sections.push(Object.assign(sectionObj(db, me, s), {
+          topics: ts.length, posts: ts.reduce((n, t) => n + t.postCount, 0),
+          last: last ? { topicId: last.id, title: last.title, author: brief(db, last.lastAuthorId).name, at: last.lastPostAt } : null
+        }));
+      });
+      return { categories: cats };
+    }
+
+    if (GET && (m = p.match(/^\/forum\/sections\/([\w-]+)$/))) {
+      const s = secOf(db, m[1]); need(s, 404, 'Раздел не найден');
+      const topics = db.topics.filter(t => t.sectionId === s.id && canSee(db, me, t)).map(t => topicRow(db, t)).sort(sortTopics).slice(0, 300);
+      return { section: sectionObj(db, me, s), topics };
+    }
+
+    if (GET && p === '/forum/my') {
+      need(me, 401, 'Войдите через Discord, чтобы увидеть свои темы');
+      return { topics: db.topics.filter(t => t.authorId === me.id).map(t => topicRow(db, t)).sort((a, b) => b.lastAt - a.lastAt) };
+    }
+
+    /* --- тема --- */
+    if (GET && (m = p.match(/^\/forum\/topics\/([\w-]+)$/))) {
+      const t = db.topics.find(x => x.id === m[1]); need(t, 404, 'Тема не найдена');
+      if (!canSee(db, me, t)) throw new HttpError(me ? 403 : 401, me ? 'Эта тема доступна только автору и команде проекта' : 'Войдите через Discord, чтобы открыть эту тему');
+      if (!me || me.id !== t.authorId) t.views = (t.views || 0) + 1;
+      const s = secOf(db, t.sectionId);
+      const isAuthor = !!me && me.id === t.authorId;
+      const posts = db.posts.filter(x => x.topicId === t.id);
+      return {
+        topic: Object.assign(topicRow(db, t), { sectionIcon: s.icon,
+          can: { reply: !!me && !me.banned && (!t.locked || can(db, me, 'close')), close: can(db, me, 'close'), closeOwn: isAuthor && !t.locked, pin: can(db, me, 'pin'),
+            prefix: can(db, me, 'prefix'), prefixOwn: isAuthor, rename: isAuthor || can(db, me, 'delete'), delete: can(db, me, 'delete') || (isAuthor && t.postCount === 1) } }),
+        posts: posts.map((x, i) => {
+          const a = db.users[x.authorId];
+          return { id: x.id, author: brief(db, x.authorId), content: x.content, createdAt: x.createdAt, editedAt: x.editedAt || null,
+            authorPosts: db.posts.filter(y => y.authorId === x.authorId).length, authorSince: a ? a.createdAt : null,
+            canEdit: !!me && !me.banned && ((x.authorId === me.id && (!t.locked || can(db, me, 'close'))) || can(db, me, 'delete')),
+            canDelete: !!me && i > 0 && (can(db, me, 'delete') || (x.authorId === me.id && !t.locked)) };
+        })
+      };
+    }
+
+    if (method === 'POST' && p === '/forum/topics') {
+      checkWrite(db, me);
+      const s = secOf(db, body.sectionId); need(s, 404, 'Раздел не найден');
+      need(canCreate(db, me, s), 403, 'В этом разделе темы создаёт только команда проекта');
+      const title = text(body.title, 'Заголовок', 3, 120), content = text(body.content, 'Сообщение', 1, 8000);
+      let prefixId = s.defaultPrefixId || '';
+      if (body.prefixId) {
+        const pr = db.prefixes.find(x => x.id === body.prefixId); need(pr, 400, 'Такого префикса нет');
+        need(!pr.staffOnly || can(db, me, 'prefix'), 403, 'Этот префикс ставит только команда проекта');
+        prefixId = pr.id;
+      }
+      const now = Date.now(), id = nextId(db, 't');
+      db.topics.push({ id, sectionId: s.id, title, authorId: me.id, createdAt: now, pinned: false, locked: false, views: 0, prefixId, postCount: 1, lastPostAt: now, lastAuthorId: me.id });
+      db.posts.push({ id: nextId(db, 'p'), topicId: id, authorId: me.id, content, createdAt: now, editedAt: null });
+      wrote(me);
+      return { id };
+    }
+
+    if (method === 'POST' && (m = p.match(/^\/forum\/topics\/([\w-]+)\/posts$/))) {
+      checkWrite(db, me);
+      const t = db.topics.find(x => x.id === m[1]); need(t && canSee(db, me, t), 404, 'Тема не найдена');
+      need(!t.locked || can(db, me, 'close'), 403, 'Тема закрыта');
+      const content = text(body.content, 'Сообщение', 1, 8000), now = Date.now();
+      const id = nextId(db, 'p');
+      db.posts.push({ id, topicId: t.id, authorId: me.id, content, createdAt: now, editedAt: null });
+      recalc(db, t); wrote(me);
+      return { id };
+    }
+
+    if (method === 'PATCH' && (m = p.match(/^\/forum\/topics\/([\w-]+)$/))) {
+      need(me, 401, 'Войдите через Discord');
+      const t = db.topics.find(x => x.id === m[1]); need(t && canSee(db, me, t), 404, 'Тема не найдена');
+      const isAuthor = t.authorId === me.id;
+      if ('title' in body) { need(isAuthor || can(db, me, 'delete'), 403, 'Нельзя переименовать эту тему'); t.title = text(body.title, 'Заголовок', 3, 120); }
+      if ('locked' in body) {
+        const lock = !!body.locked;
+        need(can(db, me, 'close') || (lock && isAuthor), 403, lock ? 'Нет права закрывать темы' : 'Открыть тему может только команда проекта');
+        t.locked = lock;
+      }
+      if ('pinned' in body) { need(can(db, me, 'pin'), 403, 'Нет права закреплять темы'); t.pinned = !!body.pinned; }
+      if ('prefixId' in body) {
+        const id = body.prefixId || '';
+        if (id) {
+          const pr = db.prefixes.find(x => x.id === id); need(pr, 400, 'Такого префикса нет');
+          need(can(db, me, 'prefix') || (isAuthor && !pr.staffOnly), 403, 'Этот префикс ставит только команда проекта');
+        } else need(can(db, me, 'prefix') || isAuthor, 403, 'Нет права менять префикс');
+        t.prefixId = id;
+      }
+      return { ok: true };
+    }
+
+    if (method === 'DELETE' && (m = p.match(/^\/forum\/topics\/([\w-]+)$/))) {
+      need(me, 401, 'Войдите через Discord');
+      const t = db.topics.find(x => x.id === m[1]); need(t && canSee(db, me, t), 404, 'Тема не найдена');
+      need(can(db, me, 'delete') || (t.authorId === me.id && t.postCount === 1), 403, 'Нет права удалять эту тему');
+      db.topics = db.topics.filter(x => x.id !== t.id); db.posts = db.posts.filter(x => x.topicId !== t.id);
+      return { ok: true };
+    }
+
+    if (method === 'PATCH' && (m = p.match(/^\/forum\/posts\/([\w-]+)$/))) {
+      need(me && !me.banned, 401, 'Войдите через Discord');
+      const x = db.posts.find(y => y.id === m[1]); need(x, 404, 'Сообщение не найдено');
+      const t = db.topics.find(y => y.id === x.topicId); need(t && canSee(db, me, t), 404, 'Тема не найдена');
+      need(can(db, me, 'delete') || (x.authorId === me.id && (!t.locked || can(db, me, 'close'))), 403, 'Нельзя изменить это сообщение');
+      x.content = text(body.content, 'Сообщение', 1, 8000); x.editedAt = Date.now();
+      return { ok: true };
+    }
+
+    if (method === 'DELETE' && (m = p.match(/^\/forum\/posts\/([\w-]+)$/))) {
+      need(me, 401, 'Войдите через Discord');
+      const x = db.posts.find(y => y.id === m[1]); need(x, 404, 'Сообщение не найдено');
+      const t = db.topics.find(y => y.id === x.topicId); need(t && canSee(db, me, t), 404, 'Тема не найдена');
+      need(db.posts.find(y => y.topicId === t.id) !== x, 400, 'Первое сообщение удаляется вместе с темой');
+      need(can(db, me, 'delete') || (x.authorId === me.id && !t.locked), 403, 'Нельзя удалить это сообщение');
+      db.posts = db.posts.filter(y => y !== x); recalc(db, t);
+      return { ok: true };
+    }
+
+    /* --- управление: участники --- */
+    if (GET && p === '/admin/users') {
+      need(can(db, me, 'users'), 403, 'Нет доступа');
+      const s = (q.q || '').toLowerCase();
+      const list = Object.values(db.users).filter(u => !u.system && (!s || (nameOf(u) + ' ' + u.username + ' ' + u.id).toLowerCase().includes(s)))
+        .sort((a, b) => roleOf(db, b.roleId).rank - roleOf(db, a.roleId).rank || (b.lastLogin || 0) - (a.lastLogin || 0)).slice(0, 100)
+        .map(u => ({ id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, roleId: u.roleId, banned: !!u.banned, pending: !!u.pending, lastLogin: u.lastLogin || null }));
+      return { users: list };
+    }
+
+    if (method === 'POST' && (p === '/admin/users' || (m = p.match(/^\/admin\/users\/([\w-]+)\/role$/)))) {
+      need(can(db, me, 'users'), 403, 'Нет доступа');
+      const id = m ? m[1] : clamp(body.discordId, 32);
+      need(/^[\w-]{3,32}$/.test(id), 400, 'Неверный Discord ID');
+      let target = db.users[id];
+      if (target) need(!target.system, 403, 'Системный аккаунт');
+      const r = db.roles.find(x => x.id === body.roleId); need(r, 400, 'Такой роли нет');
+      const mr = roleOf(db, me.roleId), isOwner = mr.id === OWNER;
+      need(isOwner || r.rank < mr.rank, 403, 'Нельзя выдать роль не ниже вашей');
+      if (target) {
+        need(isOwner || roleOf(db, target.roleId).rank < mr.rank, 403, 'Нельзя менять роль участника с рангом не ниже вашего');
+        if (target.roleId === OWNER && r.id !== OWNER) need(Object.values(db.users).filter(u => u.roleId === OWNER && !u.system).length > 1, 400, 'Нельзя снять роль с последнего владельца. Сначала назначьте другого');
+        target.roleId = r.id;
+      } else {
+        target = db.users[id] = { id, username: id, displayName: 'Ожидает первого входа', avatar: null, roleId: r.id, pending: true, createdAt: Date.now() };
+      }
+      return { ok: true };
+    }
+
+    if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/ban$/))) {
+      need(can(db, me, 'users'), 403, 'Нет доступа');
+      const t = db.users[m[1]]; need(t && !t.system, 404, 'Участник не найден');
+      need(t.id !== me.id, 400, 'Нельзя заблокировать себя');
+      const mr = roleOf(db, me.roleId);
+      need(mr.id === OWNER || roleOf(db, t.roleId).rank < mr.rank, 403, 'Нельзя заблокировать участника с рангом не ниже вашего');
+      t.banned = !!body.banned;
+      return { ok: true };
+    }
+
+    /* --- управление: настройки форума --- */
+    if (GET && p === '/admin/config') {
+      need(can(db, me, 'settings'), 403, 'Нет доступа');
+      return { roles: db.roles, prefixes: db.prefixes, sections: db.sections.slice().sort((a, b) => a.order - b.order), perms: PERMS };
+    }
+
+    if (method === 'POST' && p === '/admin/roles') {
+      need(can(db, me, 'settings'), 403, 'Нет доступа');
+      const name = text(body.name, 'Название роли', 2, 30);
+      need(isColor(body.color), 400, 'Цвет должен быть в формате #rrggbb');
+      const mr = roleOf(db, me.roleId);
+      let r = body.id && db.roles.find(x => x.id === body.id);
+      if (r && r.id === OWNER) { r.name = name; r.color = body.color; return { ok: true }; }
+      const rank = parseInt(body.rank, 10);
+      need(rank >= 1 && rank <= 99, 400, 'Ранг роли — число от 1 до 99');
+      need(mr.id === OWNER || rank < mr.rank, 403, 'Нельзя создать роль не ниже вашей');
+      const perms = (Array.isArray(body.perms) ? body.perms : []).filter(x => PERMS[x]);
+      if (!r) { r = { id: 'r' + (db.seq++), name, color: body.color, rank, perms }; db.roles.push(r); }
+      else { r.name = name; r.color = body.color; r.rank = rank; r.perms = perms; }
+      return { ok: true, id: r.id };
+    }
+    if (method === 'DELETE' && (m = p.match(/^\/admin\/roles\/([\w-]+)$/))) {
+      need(can(db, me, 'settings'), 403, 'Нет доступа');
+      need(m[1] !== OWNER && m[1] !== DEFAULT_ROLE, 400, 'Эту роль нельзя удалить');
+      need(db.roles.some(r => r.id === m[1]), 404, 'Роль не найдена');
+      db.roles = db.roles.filter(r => r.id !== m[1]);
+      Object.values(db.users).forEach(u => { if (u.roleId === m[1]) u.roleId = DEFAULT_ROLE; });
+      return { ok: true };
+    }
+
+    if (method === 'POST' && p === '/admin/prefixes') {
+      need(can(db, me, 'settings'), 403, 'Нет доступа');
+      const name = text(body.name, 'Название префикса', 2, 24);
+      need(isColor(body.color), 400, 'Цвет должен быть в формате #rrggbb');
+      let x = body.id && db.prefixes.find(y => y.id === body.id);
+      if (!x) { x = { id: 'x' + (db.seq++) }; db.prefixes.push(x); }
+      x.name = name; x.color = body.color; x.staffOnly = !!body.staffOnly;
+      return { ok: true, id: x.id };
+    }
+    if (method === 'DELETE' && (m = p.match(/^\/admin\/prefixes\/([\w-]+)$/))) {
+      need(can(db, me, 'settings'), 403, 'Нет доступа');
+      need(db.prefixes.some(x => x.id === m[1]), 404, 'Префикс не найден');
+      db.prefixes = db.prefixes.filter(x => x.id !== m[1]);
+      db.topics.forEach(t => { if (t.prefixId === m[1]) t.prefixId = ''; });
+      db.sections.forEach(s => { if (s.defaultPrefixId === m[1]) s.defaultPrefixId = ''; });
+      return { ok: true };
+    }
+
+    if (method === 'POST' && p === '/admin/sections') {
+      need(can(db, me, 'settings'), 403, 'Нет доступа');
+      const title = text(body.title, 'Название раздела', 2, 60), cat = text(body.cat, 'Категория', 2, 40);
+      const desc = clamp(body.desc, 200), icon = clamp(body.icon, 4) || '💬', template = clamp(body.template, 2000);
+      const order = parseInt(body.order, 10); need(order >= 0 && order <= 9999, 400, 'Порядок — число от 0 до 9999');
+      const dp = body.defaultPrefixId || ''; need(!dp || db.prefixes.some(x => x.id === dp), 400, 'Такого префикса нет');
+      let s = body.id && secOf(db, body.id);
+      if (!s) { s = { id: 's' + (db.seq++) }; db.sections.push(s); }
+      Object.assign(s, { title, cat, desc, icon, template, order, staffOnly: !!body.staffOnly, private: !!body.private, defaultPrefixId: dp });
+      return { ok: true, id: s.id };
+    }
+    if (method === 'DELETE' && (m = p.match(/^\/admin\/sections\/([\w-]+)$/))) {
+      need(can(db, me, 'settings'), 403, 'Нет доступа');
+      need(secOf(db, m[1]), 404, 'Раздел не найден');
+      const ids = new Set(db.topics.filter(t => t.sectionId === m[1]).map(t => t.id));
+      db.topics = db.topics.filter(t => !ids.has(t.id)); db.posts = db.posts.filter(x => !ids.has(x.topicId));
+      db.sections = db.sections.filter(s => s.id !== m[1]);
+      return { ok: true };
+    }
+
+    throw new HttpError(404, 'Не найдено');
+  }
+
+  /* ---------- вход через Discord: создать или обновить участника ---------- */
+  function upsertDiscordUser(db, profile, ownerId) {
+    let u = db.users[profile.id];
+    const now = Date.now();
+    if (!u) u = db.users[profile.id] = { id: profile.id, roleId: profile.id === ownerId ? OWNER : DEFAULT_ROLE, createdAt: now };
+    u.username = profile.username; u.displayName = profile.displayName || profile.username; u.avatar = profile.avatar || null;
+    u.pending = false; u.lastLogin = now;
+    if (ownerId && profile.id === ownerId && !Object.values(db.users).some(x => x.roleId === OWNER && !x.system && x.id !== u.id)) u.roleId = OWNER;
+    return u;
+  }
+
+  return { PERMS, seed, handle, upsertDiscordUser, HttpError };
+});

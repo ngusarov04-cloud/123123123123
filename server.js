@@ -1,0 +1,215 @@
+'use strict';
+/* ============================================================
+   PODOLSK RP · СЕРВЕР ФОРУМА
+   Без зависимостей: нужен только Node.js 18+.   Запуск: node server.js
+   Настройки — в файле .env (образец: .env.example)
+============================================================ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const Core = require('./public/core.js');
+
+/* ---------- настройки ---------- */
+(function loadEnv() {
+  try {
+    fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split(/\r?\n/).forEach(line => {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+      if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    });
+  } catch { /* .env необязателен */ }
+})();
+const env = process.env;
+const PORT = +env.PORT || 3000;
+const BASE_URL = (env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const SECURE = BASE_URL.startsWith('https://');
+const CLIENT_ID = env.DISCORD_CLIENT_ID || '';
+const CLIENT_SECRET = env.DISCORD_CLIENT_SECRET || '';
+const OWNER_ID = env.OWNER_DISCORD_ID || '';
+const INVITE = env.DISCORD_INVITE || 'https://discord.gg/9m9kdRJjKe';
+const INVITE_CODE = INVITE.split('/').pop().split('?')[0];
+const REQUIRE_GUILD = env.REQUIRE_GUILD !== 'false';
+const DISCORD_API = (env.DISCORD_API || 'https://discord.com/api/v10').replace(/\/$/, '');
+const DISCORD_AUTH_URL = env.DISCORD_AUTH_URL || 'https://discord.com/oauth2/authorize';
+const DATA_FILE = path.resolve(__dirname, env.DATA_FILE || 'data/forum.json');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const SESSION_DAYS = 30;
+let GUILD_ID = env.GUILD_ID || '';
+
+/* ---------- база (JSON-файл, запись атомарная) ---------- */
+let db;
+try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); console.log('База загружена:', DATA_FILE); }
+catch { db = Core.seed(); console.log('Создана новая база'); }
+db.sessions = db.sessions || {};
+let saveTimer = null;
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
+  const tmp = DATA_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db));
+  fs.renameSync(tmp, DATA_FILE);
+}
+const scheduleSave = () => { if (!saveTimer) saveTimer = setTimeout(saveNow, 400); };
+['SIGINT', 'SIGTERM'].forEach(s => process.on(s, () => { try { saveNow(); } catch {} process.exit(0); }));
+saveNow();
+
+/* ---------- сессии ---------- */
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+function cookies(req) {
+  const out = {};
+  String(req.headers.cookie || '').split(';').forEach(p => { const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); });
+  return out;
+}
+function setCookie(res, name, value, maxAgeSec) {
+  const c = `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${SECURE ? '; Secure' : ''}`;
+  const prev = res.getHeader('Set-Cookie');
+  res.setHeader('Set-Cookie', prev ? [].concat(prev, c) : c);
+}
+function sessionUser(req) {
+  const sid = cookies(req).sid; if (!sid) return null;
+  const s = db.sessions[sha(sid)];
+  if (!s || s.exp < Date.now()) return null;
+  return db.users[s.userId] || null;
+}
+function createSession(res, userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  db.sessions[sha(token)] = { userId, exp: Date.now() + SESSION_DAYS * 864e5 };
+  setCookie(res, 'sid', token, SESSION_DAYS * 86400);
+  scheduleSave();
+}
+setInterval(() => { const n = Date.now(); Object.keys(db.sessions).forEach(k => { if (db.sessions[k].exp < n) delete db.sessions[k]; }); scheduleSave(); }, 3600e3).unref();
+
+/* ---------- ограничение частоты ---------- */
+const hits = new Map();
+function limited(ip, key, max) {
+  const k = key + ip, n = Date.now(), a = (hits.get(k) || []).filter(t => n - t < 60e3);
+  a.push(n); hits.set(k, a);
+  return a.length > max;
+}
+setInterval(() => hits.clear(), 600e3).unref();
+
+/* ---------- ответы ---------- */
+function send(res, status, data, headers) {
+  const body = typeof data === 'string' ? data : JSON.stringify(data);
+  res.writeHead(status, Object.assign({ 'Content-Type': typeof data === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers));
+  res.end(body);
+}
+const redirect = (res, to) => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > 100e3) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new Error('bad json')); } });
+    req.on('error', reject);
+  });
+}
+
+/* ---------- Discord ---------- */
+async function discord(pathname, opts) {
+  const r = await fetch(DISCORD_API + pathname, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error('Discord ' + r.status); e.data = data; throw e; }
+  return data;
+}
+async function resolveGuild() {
+  if (GUILD_ID) return GUILD_ID;
+  try {
+    const inv = await discord('/invites/' + encodeURIComponent(INVITE_CODE));
+    GUILD_ID = (inv.guild && inv.guild.id) || inv.guild_id || '';
+    if (GUILD_ID) console.log(`Discord-сервер найден по приглашению: ${(inv.guild && inv.guild.name) || ''} (${GUILD_ID})`);
+  } catch (e) { console.error('Не удалось определить Discord-сервер по приглашению. Укажите GUILD_ID в .env.', e.message); }
+  return GUILD_ID;
+}
+function avatarUrl(u) {
+  if (u.avatar) return `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.${u.avatar.startsWith('a_') ? 'gif' : 'png'}?size=128`;
+  try { return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`; } catch { return null; }
+}
+
+async function authStart(req, res) {
+  if (!CLIENT_ID || !CLIENT_SECRET) return redirect(res, '/?auth_error=config#/login');
+  const state = crypto.randomBytes(16).toString('hex');
+  setCookie(res, 'oauth_state', state, 600);
+  const url = new URL(DISCORD_AUTH_URL);
+  url.search = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: BASE_URL + '/auth/discord/callback', response_type: 'code', scope: 'identify guilds', state, prompt: 'none' }).toString();
+  redirect(res, url.toString());
+}
+
+async function authCallback(req, res, u) {
+  const fail = code => redirect(res, `/?auth_error=${code}#/login`);
+  const state = u.searchParams.get('state'), code = u.searchParams.get('code');
+  if (u.searchParams.get('error')) return fail('denied');
+  if (!code || !state || state !== cookies(req).oauth_state) return fail('failed');
+  setCookie(res, 'oauth_state', '', 0);
+  try {
+    const tok = await discord('/oauth2/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: 'authorization_code', code, redirect_uri: BASE_URL + '/auth/discord/callback' })
+    });
+    const auth = { headers: { Authorization: 'Bearer ' + tok.access_token } };
+    const me = await discord('/users/@me', auth);
+    if (REQUIRE_GUILD) {
+      const gid = await resolveGuild();
+      if (!gid) return fail('failed');
+      const guilds = await discord('/users/@me/guilds', auth);
+      if (!guilds.some(g => g.id === gid)) return fail('not_in_guild');
+    }
+    const user = Core.upsertDiscordUser(db, { id: me.id, username: me.username, displayName: me.global_name || me.username, avatar: avatarUrl(me) }, OWNER_ID);
+    if (user.banned) return fail('banned');
+    createSession(res, user.id);
+    scheduleSave();
+    redirect(res, '/#/');
+  } catch (e) { console.error('Ошибка входа через Discord:', e.message, e.data || ''); fail('failed'); }
+}
+
+/* ---------- статические файлы ---------- */
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+function serveStatic(req, res, pathname) {
+  let rel = decodeURIComponent(pathname); if (rel === '/') rel = '/index.html';
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep) || path.basename(file).startsWith('.')) return send(res, 404, 'Not found');
+  fs.readFile(file, (err, buf) => {
+    if (err) return send(res, 404, 'Not found');
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
+    res.end(buf);
+  });
+}
+
+/* ---------- сервер ---------- */
+const server = http.createServer(async (req, res) => {
+  try {
+    const ip = req.socket.remoteAddress || '';
+    const u = new URL(req.url, BASE_URL);
+    const p = u.pathname;
+
+    if (p === '/auth/discord' && req.method === 'GET') { if (limited(ip, 'a', 20)) return send(res, 429, 'Слишком много попыток'); return authStart(req, res); }
+    if (p === '/auth/discord/callback' && req.method === 'GET') { if (limited(ip, 'a', 20)) return send(res, 429, 'Слишком много попыток'); return authCallback(req, res, u); }
+    if (p === '/auth/logout' && req.method === 'POST') {
+      const sid = cookies(req).sid; if (sid) { delete db.sessions[sha(sid)]; scheduleSave(); }
+      setCookie(res, 'sid', '', 0); return send(res, 200, { ok: true });
+    }
+
+    if (p.startsWith('/api/')) {
+      if (limited(ip, 'r', 240)) return send(res, 429, { error: 'Слишком много запросов' });
+      if (req.method !== 'GET') {
+        const origin = req.headers.origin;
+        if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'Запрещено' });
+      }
+      let body = {};
+      if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
+      const me = sessionUser(req);
+      const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
+      if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
+      return send(res, r.status, r.data);
+    }
+
+    if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, p);
+    send(res, 405, 'Method not allowed');
+  } catch (e) { console.error(e); try { send(res, 500, { error: 'Внутренняя ошибка сервера' }); } catch {} }
+});
+
+server.listen(PORT, async () => {
+  console.log(`Форум Podolsk RP: ${BASE_URL}  (порт ${PORT})`);
+  if (!CLIENT_ID || !CLIENT_SECRET) console.warn('⚠ DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET не заданы — вход через Discord не заработает (см. README).');
+  if (!OWNER_ID) console.warn('⚠ OWNER_DISCORD_ID не задан — никто не станет владельцем при первом входе.');
+  if (REQUIRE_GUILD) await resolveGuild();
+});
