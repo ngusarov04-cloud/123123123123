@@ -24,7 +24,7 @@ const SECURE = BASE_URL.startsWith('https://');
 const CLIENT_ID = env.DISCORD_CLIENT_ID || '';
 const CLIENT_SECRET = env.DISCORD_CLIENT_SECRET || '';
 const OWNER_ID = env.OWNER_DISCORD_ID || '';
-const INVITE = env.DISCORD_INVITE || 'https://discord.gg/9m9kdRJjKe';
+const INVITE = env.DISCORD_INVITE || 'https://discord.gg/ZqnjHgFE4A';
 const INVITE_CODE = INVITE.split('/').pop().split('?')[0];
 const REQUIRE_GUILD = env.REQUIRE_GUILD !== 'false';
 const DISCORD_API = (env.DISCORD_API || 'https://discord.com/api/v10').replace(/\/$/, '');
@@ -273,7 +273,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p.startsWith('/api/')) {
       /* ── health: сообщает клиенту уникальный ID запуска ── */
-      if (p === '/api/health') return send(res, 200, { bootId: BOOT_ID, time: Date.now() });
+      if (p === '/api/health') return send(res, 200, { bootId: BOOT_ID, time: Date.now(), maintenance: !!(db.site && db.site.maintenance) });
 
       if (limited(ip, 'r', 240)) return send(res, 429, { error: 'Слишком много запросов' });
       if (req.method !== 'GET') {
@@ -296,6 +296,11 @@ const server = http.createServer(async (req, res) => {
 (async () => {
   try {
     await initDatabase();
+    // Новые поля (режим техработ, ссылки сообщества, роль Web Developer) для уже существующих баз.
+    Core.migrate(db);
+    if (env.TELEGRAM_URL && !db.site.telegramUrl) db.site.telegramUrl = env.TELEGRAM_URL;
+    if (db.site.maintenance) console.log('⚙ Включён режим технических работ — посетители видят страницу ожидания');
+    await saveNow();
     server.listen(PORT, async () => {
       console.log(`Форум Podolsk RP: ${BASE_URL}  (порт ${PORT})`);
       if (pgPool) console.log('Хранилище: Railway PostgreSQL');

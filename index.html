@@ -308,19 +308,230 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
   .profile-info h1 { font-size: 20px; }
   .restart-banner { top: auto; bottom: 16px; padding: 9px 14px; font-size: 12px; }
 }
+
+/* Подсветка ролей и аккуратная анимация правил */
+.role-tag { display:inline-flex; align-items:center; gap:5px; font-weight:800; letter-spacing:.01em; box-shadow:inset 0 0 14px rgba(255,255,255,.025); }
+.emoji-picks { display:flex; flex-wrap:wrap; align-items:center; gap:7px; }
+.emoji-pick { min-width:36px; min-height:34px; padding:5px 8px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); font-size:18px; cursor:pointer; transition:transform .18s ease,border-color .18s ease,background .18s ease; }
+.emoji-pick:hover { transform:translateY(-2px) scale(1.06); border-color:var(--accent); background:var(--accent-bg); }
+.rsec { animation:ruleRise .42s both; transform-origin:50% 0; }
+.rsec:nth-child(2) { animation-delay:.035s; } .rsec:nth-child(3) { animation-delay:.07s; } .rsec:nth-child(4) { animation-delay:.105s; }
+.rsec h2 { display:flex; align-items:center; gap:9px; }
+.rsec h2 em { display:inline-grid; place-items:center; min-width:30px; height:30px; border-radius:9px; background:var(--accent-bg); color:var(--accent); font-style:normal; font-size:.78em; }
+.rule { transition:background .2s ease,transform .2s ease,border-color .2s ease; border-radius:10px; }
+.rule:hover { background:var(--surface-2); transform:translateX(3px); }
+.rule .rn { color:var(--accent); font-weight:800; font-variant-numeric:tabular-nums; }
+.term { transition:transform .2s ease,border-color .2s ease,background .2s ease; }
+.term:hover { transform:translateY(-2px); border-color:var(--accent); background:var(--surface-2); }
+.toc button { transition:transform .18s ease,border-color .18s ease,background .18s ease; }
+.toc button:hover { transform:translateY(-1px); border-color:var(--accent); }
+.rules-search input:focus { box-shadow:0 0 0 3px var(--accent-bg); }
+@keyframes ruleRise { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+@media (prefers-reduced-motion:reduce) {
+  .rsec { animation:none; }
+  .emoji-pick,.rule,.term,.toc button { transition:none; }
+}
+
+/* ===== шапка: значок официального форума и поиск ===== */
+.brand-logo { position: relative; display: inline-flex; }
+.brand-logo img { box-shadow: 0 0 0 2px var(--accent-bg), 0 6px 16px rgba(37,99,235,.28); }
+.brand-badge { position: absolute; right: -5px; bottom: -4px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--header); }
+.brand-badge svg { width: 12px; height: 12px; fill: var(--accent-ink); }
+.brand-text { display: grid; line-height: 1.1; }
+.brand-text small { font: 700 9.5px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); margin-top: 3px; }
+.top-search input { width: 170px; padding: 8px 12px 8px 32px; border-radius: 10px; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f7a93' stroke-width='2.4'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") 10px center / 15px no-repeat; transition: width .2s, border-color .15s; }
+.top-search input:focus { width: 210px; border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-bg); }
+.maint-bar { position: sticky; top: 0; z-index: 101; padding: 8px 16px; text-align: center; font-size: 12.5px; font-weight: 700; color: #1b1200; background: repeating-linear-gradient(-45deg,#f5b400 0 18px,#ffc935 18px 36px); }
+.maint-bar a { color: #1b1200; text-decoration: underline; }
+
+/* ===== поиск игроков / команда / обсуждаемое ===== */
+.search-box { position: relative; margin-top: 14px; }
+.search-box input { padding-left: 38px; font-size: 15px; }
+.search-box::before { content: ""; position: absolute; left: 13px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f7a93' stroke-width='2.4'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") center / contain no-repeat; }
+.member-status { display: block; font-size: 12px; color: var(--text-muted); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.team-mini { display: flex; align-items: center; gap: 10px; padding: 8px 0; color: var(--text); border-bottom: 1px solid var(--border); }
+.team-mini:last-of-type { border-bottom: 0; }
+.team-mini .grow { flex: 1; min-width: 0; }
+.team-mini b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-mini:hover b { color: var(--accent); }
+.av-wrap { position: relative; display: inline-flex; }
+.av-wrap .dot { position: absolute; right: -1px; bottom: -1px; box-shadow: 0 0 0 2px var(--surface); }
+.panel-link { display: block; margin-top: 10px; font-size: 12px; font-weight: 700; }
+.team-group { margin-top: 16px; }
+.team-group-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.team-group-head h2 { margin: 0; font-size: 15px; }
+.team-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(220px,1fr)); gap: 10px; }
+.team-card { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--border); border-left: 3px solid var(--role-color, var(--accent)); border-radius: 12px; background: var(--surface-2); color: var(--text); transition: transform .18s, border-color .18s; }
+.team-card:hover { transform: translateY(-2px); border-color: var(--role-color, var(--accent)); }
+.team-card .grow { min-width: 0; flex: 1; }
+.team-card .small { display: block; }
+/* выдача нескольких ролей */
+.role-pop summary { list-style: none; }
+.role-pop summary::-webkit-details-marker { display: none; }
+.role-pop[open] { order: 10; flex-basis: 100%; }
+.role-pop[open] summary { margin-bottom: 8px; border-color: var(--accent); color: var(--accent); }
+.role-pop-body { padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.role-pop-body .btnrow { margin-top: 10px; }
+.role-checks { display: flex; flex-wrap: wrap; gap: 6px; }
+.role-check { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; cursor: pointer; color: var(--text); font-size: 12.5px; font-weight: 700; transition: border-color .15s, background .15s; }
+.role-check input { width: auto; margin: 0; accent-color: var(--rc); }
+.role-check:has(input:checked) { border-color: var(--rc); background: color-mix(in srgb, var(--rc) 14%, transparent); color: var(--rc); }
+.role-check.locked { opacity: .55; cursor: not-allowed; }
+.user-row .tags { margin-top: 6px; }
+.user-row:has(.role-pop[open]) { transform: none; border-color: var(--accent); }
+.team-card b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hot-n { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 800; color: #ff8a4c; }
+.hot-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); color: var(--text); }
+.hot-row:last-of-type { border-bottom: 0; }
+.hot-row .grow { min-width: 0; flex: 1; }
+.hot-row b { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.hot-row:hover b { color: var(--accent); }
+.hot-row span.small { color: var(--text-dim); font-size: 11px; }
+.hot-rank { flex-shrink: 0; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; font: 800 11px var(--display); background: rgba(255,138,76,.14); color: #ff8a4c; }
+
+/* ===== профиль: статус, о себе, редактирование ===== */
+.profile-hero.accented { background: radial-gradient(ellipse at 85% 15%, color-mix(in srgb, var(--accent-c) 26%, transparent), transparent 50%), var(--surface); border-top: 3px solid var(--accent-c); }
+.profile-status { margin: 2px 0 0; color: var(--text-muted); font-style: italic; overflow-wrap: anywhere; }
+.profile-about { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; margin: 0; }
+.profile-facts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.profile-actions { margin-left: auto; align-self: flex-start; }
+.edit-grid { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 20px; align-items: start; }
+.edit-preview { position: sticky; top: 84px; }
+.preview-card { border-radius: 14px; border: 1px solid var(--border); overflow: hidden; background: var(--surface-2); }
+.preview-card .pc-top { height: 64px; background: linear-gradient(120deg, var(--accent-c, #6ea8ff), transparent); }
+.preview-card .pc-body { padding: 0 16px 16px; margin-top: -30px; }
+.preview-card .avatar { box-shadow: 0 0 0 4px var(--surface-2); }
+.color-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+.swatch[aria-pressed="true"] { border-color: var(--text); }
+.hint { font-size: 11px; color: var(--text-dim); margin-top: 4px; }
+
+/* ===== панель управления ===== */
+.cp-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(200px,1fr)); gap: 10px; margin-top: 12px; }
+.cp-tile { display: grid; gap: 4px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); color: var(--text); transition: transform .18s, border-color .18s; }
+.cp-tile:hover { transform: translateY(-2px); border-color: var(--accent); }
+.cp-tile span:first-child { font-size: 22px; }
+.cp-tile small { color: var(--text-muted); }
+.maint-ctl { border: 1px solid var(--border); border-radius: 14px; padding: 18px; background: var(--surface-2); }
+.maint-ctl.on { border-color: #f5b400; background: rgba(245,180,0,.08); }
+.state-pill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 800; background: rgba(63,185,80,.14); color: var(--success); }
+.state-pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.maint-ctl.on .state-pill { background: rgba(245,180,0,.18); color: #f5b400; }
+.maint-ctl.on .state-pill i { animation: blink 1.2s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+button.big { padding: 13px 22px; font-size: 15px; }
+button.maint-on { background: #f5b400; border-color: #f5b400; color: #1b1200; }
+button.maint-on:hover:not(:disabled) { background: #ffc935; border-color: #ffd866; }
+button.maint-off { background: var(--success); border-color: var(--success); color: #04140a; }
+button.maint-off:hover:not(:disabled) { background: #4fd062; border-color: #8ce59a; }
+
+/* ===== юридические страницы ===== */
+.legal-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 0; }
+.legal-tabs a { padding: 7px 13px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-muted); font-weight: 700; font-size: 12px; }
+.legal-tabs a.active, .legal-tabs a:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+.legal-doc { counter-reset: lsec; }
+.legal-doc section { counter-increment: lsec; padding: 16px 0; border-top: 1px solid var(--border); }
+.legal-doc section:first-child { border-top: 0; }
+.legal-doc h2 { display: flex; gap: 10px; align-items: baseline; font-size: 15px; margin: 0 0 8px; }
+.legal-doc h2::before { content: counter(lsec) "."; color: var(--accent); }
+.legal-doc p { margin: 6px 0; color: var(--text-muted); max-width: 78ch; line-height: 1.7; }
+.legal-stamp { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 10px; border: 1px dashed var(--border); font-size: 12px; color: var(--text-muted); }
+
+/* ===== футер ===== */
+.site-footer { position: relative; overflow: hidden; margin-top: 40px; border-top: 1px solid var(--border); background: var(--header); }
+.foot-glow { position: absolute; left: 50%; top: -160px; width: 760px; height: 300px; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(110,168,255,.16), transparent); pointer-events: none; }
+.foot-in { position: relative; max-width: 1064px; margin: 0 auto; padding: 36px 16px 24px; display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr); gap: 32px; }
+.foot-col h3 { margin: 0 0 12px; font: 800 11px var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--text-dim); }
+.foot-col a { display: block; padding: 4px 0; color: var(--text-muted); font-weight: 600; }
+.foot-col a:hover { color: var(--accent); }
+.foot-brand p { margin: 12px 0 16px; max-width: 46ch; }
+.primerp { font: 800 clamp(26px, 5vw, 46px)/1 var(--display); letter-spacing: .05em; max-width: 100%; }
+.primerp span { position: relative; display: inline-block; background: linear-gradient(100deg, #6ea8ff 0%, #c4b5fd 30%, #ffffff 50%, #c4b5fd 70%, #6ea8ff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 6s linear infinite; filter: drop-shadow(0 4px 18px rgba(110,168,255,.35)); }
+.primerp span::after { content: attr(data-t); position: absolute; inset: 0; color: transparent; -webkit-text-stroke: 1px rgba(110,168,255,.35); transform: translate(4px, 4px); z-index: -1; }
+:root[data-theme="light"] .primerp span { background-image: linear-gradient(100deg, #1f5fd6 0%, #7c3aed 30%, #0ea5e9 50%, #7c3aed 70%, #1f5fd6 100%); }
+@keyframes shine { to { background-position: -220% 0; } }
+.primerp-sub { display: flex; align-items: center; gap: 10px; margin-top: 10px; font: 700 10.5px var(--font); letter-spacing: .2em; text-transform: uppercase; color: var(--text-dim); }
+.primerp-sub i { flex: 0 0 26px; height: 1px; background: linear-gradient(90deg, transparent, var(--accent)); }
+.primerp-sub i:last-child { background: linear-gradient(90deg, var(--accent), transparent); }
+.social { display: flex; flex-wrap: wrap; gap: 10px; }
+.social a { display: inline-flex; align-items: center; gap: 9px; padding: 10px 16px; border-radius: 12px; color: #fff; font-weight: 800; transition: transform .18s, box-shadow .18s, filter .18s; }
+.social a:hover { transform: translateY(-2px); filter: brightness(1.08); }
+.social svg { width: 20px; height: 20px; fill: currentColor; }
+.social .ds { background: #5865f2; box-shadow: 0 8px 22px rgba(88,101,242,.35); }
+.social .tg { background: #229ed9; box-shadow: 0 8px 22px rgba(34,158,217,.35); }
+.social a.off { background: var(--surface-3); box-shadow: none; color: var(--text-dim); cursor: default; }
+.foot-bottom { position: relative; max-width: 1064px; margin: 0 auto; padding: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
+.foot-bottom span:first-child { font-weight: 700; color: var(--text); }
+.cookie-bar { position: fixed; left: 16px; bottom: 16px; z-index: 150; display: flex; align-items: center; gap: 14px; max-width: min(520px, calc(100vw - 32px)); padding: 12px 14px 12px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 14px 40px rgba(0,0,0,.35); font-size: 13px; }
+
+/* ===== страница технических работ ===== */
+.maint { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; overflow-y: auto; background: radial-gradient(ellipse at 50% 0%, rgba(37,99,235,.35), transparent 60%), #0b0f19; color: #eef2fb; }
+.maint::before { content: ""; position: absolute; inset: 0; background: url("cover.jpg") center / cover; filter: grayscale(1) brightness(.5); opacity: .12; pointer-events: none; }
+.maint-card { position: relative; width: min(560px, 100%); text-align: center; padding: 40px 28px; border: 1px solid rgba(255,255,255,.08); border-radius: 24px; background: rgba(20,26,40,.78); backdrop-filter: blur(10px); box-shadow: 0 30px 80px rgba(0,0,0,.5); animation: cardIn .5s ease both; }
+.maint-gears { position: relative; width: 132px; height: 110px; margin: 0 auto 18px; }
+.maint-gears svg { position: absolute; fill: #6ea8ff; opacity: .9; }
+.maint-gears .g1 { width: 84px; left: 0; top: 0; animation: spin 7s linear infinite; }
+.maint-gears .g2 { width: 56px; right: 2px; bottom: 0; fill: #f5b400; animation: spin 5s linear infinite reverse; }
+.maint-gears img { position: absolute; left: 22px; top: 22px; width: 40px; height: 40px; border-radius: 50%; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.maint-kicker { font: 800 10.5px var(--font); letter-spacing: .22em; color: #6ea8ff; }
+.maint h1 { margin: 10px 0 8px; font-size: clamp(26px, 5vw, 34px); }
+.maint-lead { margin: 0 auto; max-width: 40ch; color: #c9d5ef; font-size: 15px; }
+.maint-msg { margin: 16px auto 0; padding: 12px 14px; max-width: 46ch; border-radius: 12px; background: rgba(245,180,0,.1); border: 1px solid rgba(245,180,0,.35); color: #ffd866; white-space: pre-wrap; overflow-wrap: anywhere; }
+.maint-progress { height: 6px; margin: 22px auto 14px; max-width: 320px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+.maint-progress span { display: block; width: 40%; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #2563eb, #6ea8ff, #c4b5fd); animation: prog 1.8s ease-in-out infinite; }
+@keyframes prog { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+.maint-note { margin: 0 auto; max-width: 46ch; font-size: 12.5px; color: #8e9ab5; }
+.maint-links { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.maint-links a { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 12px; color: #fff; font-weight: 800; }
+.maint-links svg { width: 18px; height: 18px; fill: currentColor; }
+.maint-links .ds { background: #5865f2; } .maint-links .tg { background: #229ed9; }
+.maint-links a.off { background: rgba(255,255,255,.08); color: #8e9ab5; cursor: default; }
+#createBtn { white-space: nowrap; }
+.maint-staff { display: inline-block; margin-top: 18px; font-size: 12px; color: #8e9ab5; text-decoration: underline; }
+body.maint-mode { overflow: hidden; }
+body.maint-mode .top, body.maint-mode #app, body.maint-mode .site-footer, body.maint-mode .cookie-bar { display: none !important; }
+body.auth-mode .site-footer { margin-top: 20px; }
+@media (prefers-reduced-motion: reduce) {
+  .maint-gears svg, .maint-progress span, .primerp span { animation: none !important; }
+}
+
+@media (max-width: 860px) {
+  .foot-in { grid-template-columns: 1fr 1fr; }
+  .foot-brand { grid-column: 1 / -1; }
+  .edit-grid { grid-template-columns: 1fr; }
+  .edit-preview { position: static; order: -1; }
+  .top-search input, .top-search input:focus { width: 150px; }
+}
+@media (max-width: 560px) {
+  .top-search { display: none; }
+  .brand-text small { display: none; }
+  .foot-in { grid-template-columns: 1fr; gap: 22px; }
+  .cookie-bar { flex-direction: column; align-items: stretch; }
+  .profile-actions { margin-left: 0; width: 100%; }
+}
+
 </style>
 </head>
 <body>
 
+<div id="maintBar" class="maint-bar hidden" role="status">⚙️ Включён режим технических работ — посетители видят страницу ожидания. <a href="#/admin/panel">Панель управления →</a></div>
+
 <header class="top">
   <div class="top-in">
-    <a class="brand" href="#/"><img src="logo.png" alt=""><span>Podolsk <em>RP</em></span></a>
+    <a class="brand" href="#/" aria-label="Podolsk RP — официальный форум">
+      <span class="brand-logo"><img src="logo.png" alt=""><i class="brand-badge" title="Официальный форум проекта" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.9-4.9 1.4 1.4-6.3 6.3Z"/></svg></i></span>
+      <span class="brand-text"><span>Podolsk <em>RP</em></span><small>Официальный форум</small></span>
+    </a>
     <nav class="mainnav" aria-label="Основная навигация">
       <a href="#/" data-nav="home">Форум</a>
+      <a href="#/hot" data-nav="hot">Обсуждаемое</a>
       <a href="#/rules" data-nav="rules">Правила</a>
       <a href="#/members" data-nav="members">Игроки</a>
+      <a href="#/team" data-nav="team">Команда</a>
     </nav>
     <div class="actions">
+      <form id="topSearch" class="top-search" role="search"><input id="topSearchQ" type="search" placeholder="Поиск игроков…" aria-label="Поиск игроков" maxlength="40" autocomplete="off"></form>
       <button id="createBtn" class="primary" type="button">＋ Тема</button>
       <div id="userbar"></div>
       <button id="themeBtn" type="button" aria-label="Сменить тему">◐</button>
@@ -330,7 +541,7 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 
 <div id="restartBanner" class="restart-banner hidden" role="status">⚙️ Форум был обновлён — данные сохранены</div>
 
-<main class="wrap">
+<main id="app" class="wrap">
   <div id="content"></div>
 </main>
 
@@ -349,9 +560,57 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
   </div>
 </section>
 
+<section id="maint" class="maint hidden" aria-live="polite">
+  <div class="maint-card">
+    <div class="maint-gears" aria-hidden="true">
+      <svg class="g1" viewBox="0 0 100 100"><path d="M43 4h14l2 12 8 3 10-7 10 10-7 10 3 8 12 2v14l-12 2-3 8 7 10-10 10-10-7-8 3-2 12H43l-2-12-8-3-10 7-10-10 7-10-3-8-12-2V43l12-2 3-8-7-10 10-10 10 7 8-3 2-12Zm7 30a16 16 0 1 0 0 32 16 16 0 0 0 0-32Z"/></svg>
+      <svg class="g2" viewBox="0 0 100 100"><path d="M43 4h14l2 12 8 3 10-7 10 10-7 10 3 8 12 2v14l-12 2-3 8 7 10-10 10-10-7-8 3-2 12H43l-2-12-8-3-10 7-10-10 7-10-3-8-12-2V43l12-2 3-8-7-10 10-10 10 7 8-3 2-12Zm7 30a16 16 0 1 0 0 32 16 16 0 0 0 0-32Z"/></svg>
+      <img src="logo.png" alt="">
+    </div>
+    <div class="maint-kicker">PODOLSK RP · ОБСЛУЖИВАНИЕ</div>
+    <h1>Технические работы</h1>
+    <p class="maint-lead">Пожалуйста, подождите. Мы обновляем форум, чтобы он стал ещё лучше.</p>
+    <p id="maintMsg" class="maint-msg hidden"></p>
+    <div class="maint-progress" aria-hidden="true"><span></span></div>
+    <p class="maint-note">Все темы, сообщения и аккаунты сохранены. Страница обновится сама, как только работы завершатся. <span id="maintSince"></span></p>
+    <div class="maint-links" id="maintLinks"></div>
+    <a class="maint-staff" href="#/login" id="maintLogin">Вход для персонала</a>
+  </div>
+</section>
+
+<footer id="siteFooter" class="site-footer">
+  <div class="foot-glow" aria-hidden="true"></div>
+  <div class="foot-in">
+    <div class="foot-brand">
+      <div class="primerp" aria-label="PODOLSKRP"><span data-t="PODOLSKRP">PODOLSKRP</span></div>
+      <div class="primerp-sub"><i></i>Создано сообществом · для сообщества<i></i></div>
+      <p class="muted small">Podolsk RP — официальный форум ролевого проекта. Новости, правила, обращения и истории персонажей в одном месте.</p>
+      <div class="social" id="socialLinks"></div>
+    </div>
+    <nav class="foot-col" aria-label="Форум">
+      <h3>Форум</h3>
+      <a href="#/">Главная</a><a href="#/hot">Обсуждаемое</a><a href="#/members">Игроки</a><a href="#/team">Команда проекта</a><a href="#/rules">Правила сервера</a>
+    </nav>
+    <nav class="foot-col" aria-label="Документы">
+      <h3>Документы</h3>
+      <a href="#/legal/terms">Пользовательское соглашение</a><a href="#/legal/privacy">Политика конфиденциальности</a><a href="#/legal/cookies">Политика cookie</a>
+    </nav>
+  </div>
+  <div class="foot-bottom">
+    <span>© 2026 Lunar Comrades. Все права защищены.</span>
+    <span class="muted">Используя форум, вы принимаете <a href="#/legal/terms">Соглашение</a> и <a href="#/legal/privacy">Политику конфиденциальности</a>.</span>
+  </div>
+</footer>
+
+<div id="cookieBar" class="cookie-bar hidden" role="region" aria-label="Уведомление о cookie">
+  <span>🍪 Мы используем только необходимые cookie, чтобы вы могли входить на форум. <a href="#/legal/cookies">Подробнее</a></span>
+  <button type="button" class="primary sm" id="cookieOk">Понятно</button>
+</div>
+
 <canvas id="snow" aria-hidden="true"></canvas>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<script src="legal.js"></script>
 <script src="rules.js"></script>
 <script src="core.js"></script>
 <script src="app.js"></script>

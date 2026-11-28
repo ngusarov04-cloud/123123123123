@@ -32,7 +32,17 @@ function formatMessage(value) {
   return html + esc(text.slice(last));
 }
 const enc = encodeURIComponent;
-let me = null, meta = { roles: [], prefixes: [], perms: {} };
+let me = null, meta = { roles: [], prefixes: [], perms: {}, site: {} };
+const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
+const ICON_TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 2.9c.9-.3 1.7.2 1.4 1.4Z"/></svg>';
+/** Кнопки Discord и Telegram: ссылки берутся из настроек сайта (Панель управления). */
+function socialButtons() {
+  const s = meta.site || {};
+  const b = (url, cls, icon, label) => url
+    ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${icon}<span>${label}</span></a>`
+    : `<a class="${cls} off" aria-disabled="true" title="Ссылка ещё не указана">${icon}<span>${label}</span></a>`;
+  return b(s.discordUrl, 'ds', ICON_DS, 'Discord') + b(s.telegramUrl, 'tg', ICON_TG, 'Telegram');
+}
 const can = p => !!me && !me.banned && me.perms.includes(p);
 
 function ago(ts) {
@@ -50,8 +60,10 @@ function avatar(name, url, cls = '') {
   const hue = [...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
   return `<span class="avatar ${cls}" style="background:hsl(${hue} 45% 38%)">${esc(String(name).trim().charAt(0).toUpperCase() || '?')}</span>`;
 }
-const ROLE_ICONS = { owner:'👑', admin:'🛡️', moderator:'⚔️', helper:'✨', leader:'🏅', media:'🎥', player:'🎮' };
+const ROLE_ICONS = { owner:'👑', webdev:'💻', admin:'🛡️', moderator:'⚔️', helper:'✨', leader:'🏅', media:'🎥', player:'🎮' };
 const colorTag = x => x ? `<span class="tag ${x.emoji || ROLE_ICONS[x.id] ? 'role-tag' : ''}" style="color:${esc(x.color)};border-color:${esc(x.color)}66;background:${esc(x.color)}22">${esc(x.emoji || ROLE_ICONS[x.id] || '')}${(x.emoji || ROLE_ICONS[x.id]) ? ' ' : ''}${esc(x.name)}</span>` : '';
+/** Все роли участника (основная первой). */
+const roleTags = x => (x && x.roles && x.roles.length ? x.roles : [x && x.role]).filter(Boolean).map(colorTag).join(' ');
 const flags = t => (t.pinned ? '<span class="tag pin">Закреплено</span>' : '') + (t.locked ? '<span class="tag lock">Закрыто</span>' : '') + colorTag(t.prefix);
 const options = (list, selected) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(t)}</option>`).join('');
 let toastT;
@@ -94,7 +106,7 @@ async function api(method, path, body) {
     status = r.status; data = await r.json().catch(() => null);
     if (data === null) throw Object.assign(new Error('Сервер вернул непонятный ответ (' + status + ')'), { status: status === 200 ? 502 : status });
   }
-  if (status >= 400) throw Object.assign(new Error(data.error || 'Ошибка ' + status), { status });
+  if (status >= 400) throw Object.assign(new Error(data.error || 'Ошибка ' + status), { status, maintenance: !!data.maintenance });
   return data;
 }
 /* действие по кнопке: запрос → сообщение → обновление страницы */
@@ -116,7 +128,7 @@ function setTitle(t) {
   document.title = t + ' · Podolsk RP';
 }
 function setActive(key) {
-  const top = key === 'rules' || key === 'members' ? key : 'home';
+  const top = ['rules', 'members', 'team', 'hot'].includes(key) ? key : key === '' || key === 'none' ? '' : 'home';
   $$('.mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === top));
 }
 function render(html, keepScroll) {
@@ -129,12 +141,17 @@ function render(html, keepScroll) {
 const crumbs = list => `<nav class="crumbs">${list.map(c => c.href ? `<a href="${esc(c.href)}">${esc(c.t)}</a>` : `<span>${esc(c.t)}</span>`).join('<i>/</i>')}</nav>`;
 const emptyBox = (title, text) => `<div class="empty"><b>${esc(title)}</b>${text}</div>`;
 
+const hasPanel = () => !!me && !me.banned && (me.canMaintenance || can('users') || can('settings'));
 function drawShell() {
-  const links = [me && ['my', 'Мои темы'], can('users') && ['admin/users', 'Участники'], can('settings') && ['admin/roles', 'Роли'],
+  const links = [me && ['player/' + enc(me.id), '👤 Мой профиль'], me && !me.banned && ['settings/profile', '✏️ Редактировать профиль'], me && ['my', '🗂 Мои темы'],
+    hasPanel() && ['admin/panel', '🧭 Панель управления'],
+    can('users') && ['admin/users', 'Участники'], can('settings') && ['admin/roles', 'Роли'],
     can('settings') && ['admin/prefixes', 'Префиксы'], can('settings') && ['admin/sections', 'Разделы']].filter(Boolean);
+  $('#socialLinks').innerHTML = socialButtons();
+  $('#maintBar').classList.toggle('hidden', !(meta.site && meta.site.maintenance && me && me.staff));
   $('#userbar').innerHTML = me
     ? `<details class="menu"><summary aria-label="Меню аккаунта">${avatar(me.name, me.avatar, 'sm')}<span>${esc(me.name)}</span></summary>
-        <div class="menu-list"><div class="menu-head"><b>${esc(me.name)}</b>${colorTag(me.role)}</div>
+        <div class="menu-list"><div class="menu-head"><b>${esc(me.name)}</b><span class="tags" style="margin:0">${roleTags(me)}</span></div>
         ${links.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('')}<button type="button" class="ghost" id="logoutBtn">Выход</button></div></details>`
     : `<a class="btn discord" href="#/login">${$('#discordIcon').innerHTML}<span>Войти</span></a>`;
   const out = $('#logoutBtn'); if (out) out.onclick = logout;
@@ -143,6 +160,24 @@ function drawShell() {
     if (!me) location.hash = '#/login';
     else location.hash = page === 'section' && id ? '#/new/' + id : '#/new';
   };
+}
+/** Разбор адреса вида #/page/id?q=... */
+function parseHash() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  const [path, qs] = raw.split('?');
+  const [page, id] = path.split('/');
+  return { page, id: id ? decodeURIComponent(id) : id, query: Object.fromEntries(new URLSearchParams(qs || '')) };
+}
+function showMaintenance(on) {
+  document.body.classList.toggle('maint-mode', on);
+  $('#maint').classList.toggle('hidden', !on);
+  if (!on) return;
+  const s = meta.site || {};
+  setTitle('Технические работы');
+  const msg = $('#maintMsg'); msg.textContent = s.maintenanceMsg || ''; msg.classList.toggle('hidden', !s.maintenanceMsg);
+  $('#maintSince').textContent = s.maintenanceSince ? 'Работы начаты ' + fullDate(s.maintenanceSince) + '.' : '';
+  $('#maintLinks').innerHTML = socialButtons();
+  $('#maintLogin').classList.toggle('hidden', !!me);
 }
 function showAuth(on) {
   document.body.classList.toggle('auth-mode', on);
@@ -155,26 +190,35 @@ function showAuth(on) {
 async function route(keepScroll) {
   keepScroll = keepScroll === true;
   const n = ++nav;
-  const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
+  const { page, id, query } = parseHash();
   if (page !== 'login') lastPage = location.hash || '#/';
   try {
     const [m, u] = await Promise.all([api('GET', '/meta'), api('GET', '/me')]);
     if (n !== nav) return;
     meta = m; me = u.user; drawShell();
     if (page === 'login') {
+      showMaintenance(false);
       if (me) return location.replace('#/');
       setTitle('Вход'); return showAuth(true);
     }
+    // Технические работы: персонал работает как обычно, остальные видят страницу ожидания.
+    if (meta.site && meta.site.maintenance && !(me && me.staff)) { showAuth(false); return showMaintenance(true); }
+    showMaintenance(false);
     if (me && !DEMO) {   // после входа возвращаем туда, откуда нажали «Войти»
       const back = session.take('prpBack');
       if (back && back !== location.hash) return location.replace(back);
     }
     showAuth(false);
-    if (page === 'section' && id) await viewSection(id);
+    if (page === 'members') await viewMembers(query.q || '');
+    else if (page === 'hot') await viewHot();
+    else if (page === 'team') await viewTeam();
+    else if (page === 'legal') viewLegal(id);
+    else if (page === 'settings' && id === 'profile') await viewEditProfile();
+    else if (page === 'admin' && id === 'panel') await viewPanel();
+    else if (page === 'section' && id) await viewSection(id);
     else if (page === 'topic' && id) await viewTopic(id, keepScroll);
     else if (page === 'new' && id) await viewNew(id);
     else if (page === 'new') await viewPick();
-    else if (page === 'members') await viewMembers();
     else if (page === 'player' && id) await viewPlayer(id);
     else if (page === 'my') await viewMy();
     else if (page === 'rules') viewRules();
@@ -183,6 +227,7 @@ async function route(keepScroll) {
     else await viewHome();
   } catch (e) {
     if (e === STALE || n !== nav) return;
+    if (e.maintenance) { meta.site = Object.assign({}, meta.site, { maintenance: true }); showAuth(false); return showMaintenance(true); }
     showAuth(false); setTitle('Ошибка'); setActive('');
     render(`<div class="panel">${emptyBox(e.message || 'Сервер недоступен', e.status === 401 ? '<a href="#/login">Войти через Discord</a>' : 'Проверьте ссылку или вернитесь на <a href="#/">главную</a>.')}</div>`);
   }
@@ -219,35 +264,103 @@ async function viewHome() {
           ${o.online.length ? `<div class="chips">${o.online.map(u => `<a class="chip player-chip ${u.staff ? 'staff' : ''}" href="#/player/${esc(u.id)}" title="Открыть профиль · ${esc(u.role.name)}">${esc(u.name)}</a>`).join('')}</div>` : '<div class="muted small">Из участников сейчас никого нет.</div>'}
         </div>
         <div class="panel">
+          <h2>🔥 Обсуждают сейчас</h2>
+          ${o.hot && o.hot.length ? o.hot.map((t, i) => `<a class="hot-row" href="#/topic/${esc(t.id)}"><span class="hot-rank">${i + 1}</span><div class="grow"><b>${esc(t.title)}</b><span class="small">${esc(t.sectionTitle)} · <span class="hot-n">💬 ${t.recent} за неделю</span></span></div></a>`).join('') + '<a class="panel-link" href="#/hot">Все обсуждаемые темы →</a>' : '<div class="muted small">За последнюю неделю обсуждений не было.</div>'}
+        </div>
+        <div class="panel">
           <h2>Последние темы</h2>
-          ${o.latest.length ? o.latest.map(t => `<div class="recent"><a href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b></a><span><a class="ulink" href="#/player/${esc(t.author.id)}">${esc(t.author.name)}</a> · ${when(t.createdAt)}</span></div>`).join('') : '<div class="muted small">Тем пока нет.</div>'}
+          ${o.latest.length ? o.latest.map(t => `<div class="recent"><a href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b></a><span><a class="ulink" href="#/player/${esc(t.author.id)}">${esc(t.author.name)}</a> · ${when(t.lastAt)}</span></div>`).join('') : '<div class="muted small">Тем пока нет.</div>'}
+        </div>
+        <div class="panel">
+          <h2>🛡 Команда проекта</h2>
+          ${o.team && o.team.length ? o.team.map(u => `<a class="team-mini" href="#/player/${esc(u.id)}"><span class="av-wrap">${avatar(u.name, u.avatar, 'sm')}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span><div class="grow"><b>${esc(u.name)}</b></div>${colorTag(u.role)}${u.roles && u.roles.length > 1 ? `<span class="small muted" title="${esc(u.roles.slice(1).map(r => r.name).join(', '))}">+${u.roles.length - 1}</span>` : ''}</a>`).join('') + '<a class="panel-link" href="#/team">Вся команда →</a>' : '<div class="muted small">Состав команды появится после первого входа персонала.</div>'}
         </div>
       </aside>
     </div>`);
 }
 
 /* ---------- игроки ---------- */
-async function viewMembers() {
-  const { members } = await get('/forum/members');
+const memberCards = members => members.map(u => `<a href="#/player/${esc(u.id)}" class="card user-row member-link">${avatar(u.name, u.avatar)}<div class="grow"><b>${esc(u.name)}</b> ${u.online ? '<i class="dot" title="На форуме"></i>' : ''}${u.status ? `<span class="member-status">«${esc(u.status)}»</span>` : ''}<div class="small muted">Сообщений: ${u.posts}${u.since ? ' · с ' + day(u.since) : ''}${u.gameNick ? ' · в игре: ' + esc(u.gameNick) : ''}</div></div><span class="tags" style="margin:0;justify-content:flex-end">${roleTags(u)}</span></a>`).join('');
+async function viewMembers(query = '') {
+  const first = await get('/forum/members?q=' + enc(query));
   setTitle('Игроки'); setActive('members');
-  render(`<div class="panel"><h1>Игроки</h1><div class="muted small">Участники форума: ${members.length}</div>
-    ${members.length ? `<div class="members">${members.map(u => `<a href="#/player/${esc(u.id)}" class="card user-row member-link">${avatar(u.name, u.avatar)}<div class="grow"><b>${esc(u.name)}</b> ${u.online ? '<i class="dot" title="На форуме"></i>' : ''}<div class="small muted">Сообщений: ${u.posts}${u.since ? ' · с ' + day(u.since) : ''}</div></div>${colorTag(u.role)}</a>`).join('')}</div>` : emptyBox('Пока никого', 'Участники появятся после первого входа.')}</div>`);
+  render(`<div class="panel"><div class="toolbar"><div><h1>Игроки</h1><div class="muted small">Участники форума: ${first.total}</div></div><a href="#/team" class="btn">🛡 Команда проекта</a></div>
+    <div class="search-box"><input id="mq" type="search" value="${esc(query)}" placeholder="Поиск по нику на форуме, Discord или игровому нику…" maxlength="40" autocomplete="off" aria-label="Поиск пользователей"></div>
+    <div id="mres" class="members"></div></div>`);
+  const box = $('#mres'), input = $('#mq');
+  const draw = (r, q) => {
+    box.innerHTML = (q ? `<div class="muted small" style="margin-bottom:6px">Найдено: ${r.members.length}</div>` : '') +
+      (r.members.length ? memberCards(r.members) : q ? emptyBox('Никого не нашлось', `По запросу «${esc(q)}» участников нет. Проверьте написание ника.`) : emptyBox('Пока никого', 'Участники появятся после первого входа.'));
+  };
+  draw(first, query);
+  let t, seq = 0;
+  input.oninput = () => {
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      const q = input.value.trim(), mine = ++seq;
+      history.replaceState(null, '', '#/members' + (q ? '?q=' + enc(q) : ''));
+      try { const r = await api('GET', '/forum/members?q=' + enc(q)); if (mine === seq) draw(r, q); } catch (e) { toast(e.message, 'err'); }
+    }, 220);
+  };
+  if (query) { input.focus(); input.setSelectionRange(query.length, query.length); }
+}
+
+/* ---------- обсуждаемые темы ---------- */
+async function viewHot() {
+  const { topics } = await get('/forum/hot');
+  setTitle('Обсуждаемые темы'); setActive('hot');
+  render(`${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Обсуждаемое' }])}
+    <div class="panel"><div class="toolbar"><div><h1>🔥 Обсуждаемые темы</h1><div class="muted small">Темы с наибольшим числом сообщений за последние 7 дней</div></div></div>
+    ${topics.length ? topics.map((t, i) => `
+      <a class="row topic" href="#/topic/${esc(t.id)}">
+        <div><div class="title"><span class="hot-rank">${i + 1}</span>${flags(t)}<h3 style="margin:0">${esc(t.title)}</h3></div>
+        <p>${esc(t.author.name)} · ${esc(t.sectionTitle)} · <span class="hot-n">💬 ${t.recent} за неделю</span></p></div>
+        <div class="num"><b>${t.replies}</b><span>ответов</span></div>
+        <div class="num views"><b>${t.views}</b><span>просмотров</span></div>
+        <div class="last"><b>${esc(t.lastAuthor)}</b>${ago(t.lastAt)}</div>
+      </a>`).join('') : emptyBox('Пока тихо', 'За последнюю неделю обсуждений не было — начните первым!')}
+    </div>`);
+}
+
+/* ---------- команда проекта ---------- */
+const ROLE_DESC = { owner: 'Руководство проекта', webdev: 'Разработка и поддержка сайта', admin: 'Администрация сервера', moderator: 'Модерация форума и игры', helper: 'Помощь новичкам' };
+async function viewTeam() {
+  const { groups } = await get('/forum/team');
+  setTitle('Команда проекта'); setActive('team');
+  const total = groups.reduce((n, g) => n + g.members.length, 0);
+  render(`${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Команда проекта' }])}
+    <div class="panel"><h1>🛡 Команда проекта</h1><div class="muted small">Владельцы, разработчики, администрация и модерация Podolsk RP · ${total} чел.</div>
+      <div class="notice">Команда проекта никогда не просит пароли, коды и данные от аккаунтов. По вопросам наказаний пишите в раздел «Обжалование наказаний».</div>
+    </div>
+    ${groups.length ? groups.map(g => `
+      <section class="panel team-group">
+        <div class="team-group-head">${colorTag(g.role)}<h2>${esc(ROLE_DESC[g.role.id] || g.role.name)}</h2><span class="small muted">${g.members.length}</span></div>
+        <div class="team-grid">${g.members.map(u => `
+          <a class="team-card" href="#/player/${esc(u.id)}" style="--role-color:${esc(g.role.color)}">
+            <span class="av-wrap">${avatar(u.name, u.avatar, 'lg')}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span>
+            <div class="grow"><b>${esc(u.name)}</b>${u.status ? `<span class="member-status">«${esc(u.status)}»</span>` : ''}<span class="small muted">${u.online ? 'Сейчас на форуме' : u.since ? 'С нами с ' + day(u.since) : ''}</span></div>
+          </a>`).join('')}</div>
+      </section>`).join('') : `<div class="panel">${emptyBox('Состав пока не указан', 'Участники команды появятся после первого входа.')}</div>`}`);
 }
 
 /* ---------- профиль игрока ---------- */
 async function viewPlayer(id) {
   const { profile: u } = await get('/forum/members/' + enc(id));
   setTitle('Профиль · ' + u.name); setActive('members');
-  const roleIcons = { owner: '👑', admin: '🛡️', moderator: '⚔️', helper: '✨', leader: '🏅', media: '🎥', player: '🎮' };
-  const roleNames = { owner: 'Команда проекта', admin: 'Администрация', moderator: 'Модерация', helper: 'Поддержка', leader: 'Лидер организации', media: 'Медиа-команда', player: 'Игрок проекта' };
+  const roleIcons = ROLE_ICONS;
+  const roleNames = { owner: 'Команда проекта', webdev: 'Разработка сайта', admin: 'Администрация', moderator: 'Модерация', helper: 'Поддержка', leader: 'Лидер организации', media: 'Медиа-команда', player: 'Игрок проекта' };
+  const accent = /^#[0-9a-f]{6}$/i.test(u.accent || '') ? u.accent : '';
   render(`
     ${crumbs([{ t: 'Игроки', href: '#/members' }, { t: u.name }])}
-    <section class="panel profile-head profile-hero">
+    <section class="panel profile-head profile-hero ${accent ? 'accented' : ''}" ${accent ? `style="--accent-c:${accent}"` : ''}>
       <div class="profile-avatar">${avatar(u.name, u.avatar, 'xl')}</div>
       <div class="profile-info">
         <div class="profile-kicker">ЛИЧНОЕ ДЕЛО ИГРОКА</div>
         <h1>${esc(u.name)} ${u.online ? '<i class="dot" title="Сейчас на форуме"></i>' : ''}</h1>
+        ${u.status ? `<p class="profile-status">«${esc(u.status)}»</p>` : ''}
+        <div class="profile-facts">${u.gameNick ? `<span class="tag">🎮 Игровой ник: ${esc(u.gameNick)}</span>` : ''}${u.discordName ? `<span class="tag">Discord: @${esc(u.discordName)}</span>` : ''}</div>
         <div class="profile-role" style="--role-color:${esc(u.role.color)}"><span>${esc(u.role.emoji || roleIcons[u.role.id] || '🎮')}</span><div><b>${esc(u.role.name)}</b><small>${roleNames[u.role.id] || 'Участник сообщества'}</small></div></div>
+        ${u.roles && u.roles.length > 1 ? `<div class="tags" style="margin-top:8px"><span class="small muted" style="align-self:center">Также:</span>${u.roles.slice(1).map(colorTag).join('')}</div>` : ''}
         <div class="profile-stats">
           <div><b>${u.posts}</b><span>сообщений</span></div>
           <div><b>${u.topics}</b><span>создано тем</span></div>
@@ -255,10 +368,133 @@ async function viewPlayer(id) {
           <div><b>${u.online ? 'В сети' : 'Не в сети'}</b><span>статус</span></div>
         </div>
       </div>
+      ${u.isMe && !me.banned ? '<div class="profile-actions"><a class="btn" href="#/settings/profile">✏️ Редактировать профиль</a></div>' : ''}
     </section>
+    ${u.about ? `<section class="panel profile-activity"><h2>О себе</h2><p class="profile-about">${formatMessage(u.about)}</p></section>` : u.isMe ? `<section class="panel profile-activity">${emptyBox('Расскажите о себе', '<a href="#/settings/profile">Заполните профиль</a> — добавьте статус, игровой ник и пару слов о себе.')}</section>` : ''}
     <section class="panel profile-activity"><div class="toolbar"><h2>Последние темы игрока</h2><span class="tag">${u.topics} всего</span></div>
       ${u.recentTopics.length ? u.recentTopics.map(t => `<a class="recent profile-topic" href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.sectionTitle)} · ${ago(t.createdAt)} · ${t.replies} ответов</span></a>`).join('') : emptyBox('Пока без тем', 'Когда игрок создаст свою первую тему, она появится здесь.')}
     </section>`);
+}
+
+/* ---------- редактирование своего профиля ---------- */
+const ACCENTS = ['#6ea8ff', '#22d3ee', '#3fb950', '#d4af37', '#f0883e', '#f85149', '#ff7ab8', '#bc8cff'];
+async function viewEditProfile() {
+  if (!me) { session.set('prpBack', '#/settings/profile'); return location.replace('#/login'); }
+  const { profile: p } = await get('/forum/profile');
+  setTitle('Редактировать профиль'); setActive('members');
+  render(`${crumbs([{ t: 'Игроки', href: '#/members' }, { t: me.name, href: '#/player/' + me.id }, { t: 'Редактирование' }])}
+    <div class="edit-grid">
+      <div class="panel">
+        <h1>✏️ Редактировать профиль</h1>
+        <div class="muted small">Аватар и имя Discord обновляются автоматически при каждом входе. Остальное — на ваше усмотрение.</div>
+        <form id="profForm">
+          <div class="field"><label for="pfName">Ник на форуме</label><input id="pfName" name="forumName" maxlength="32" value="${esc(p.forumName)}" placeholder="${esc(p.discordName)}"><div class="hint">Пусто — будет использоваться имя из Discord (${esc(p.discordName)}). 2–32 символа.</div></div>
+          <div class="field"><label for="pfStatus">Статус</label><input id="pfStatus" name="status" maxlength="80" value="${esc(p.status)}" placeholder="Например: Ищу напарника для работы такси"><div class="counter"><span id="pfStatusC">${p.status.length}</span> / 80</div></div>
+          <div class="field"><label for="pfGame">Игровой ник</label><input id="pfGame" name="gameNick" maxlength="32" value="${esc(p.gameNick)}" placeholder="Имя_Фамилия"></div>
+          <div class="field"><label for="pfAbout">О себе</label><textarea id="pfAbout" name="about" maxlength="1000" rows="6" placeholder="Пара слов о себе, своём персонаже или организации">${esc(p.about)}</textarea><div class="counter"><span id="pfAboutC">${p.about.length}</span> / 1000</div></div>
+          <div class="field"><label>Цвет оформления профиля</label>
+            <div class="color-row" id="pfColors">
+              <button type="button" class="swatch" data-c="" aria-label="Без цвета" aria-pressed="${!p.accent}" style="background:var(--surface-3)"></button>
+              ${ACCENTS.map(c => `<button type="button" class="swatch" data-c="${c}" aria-label="Цвет ${c}" aria-pressed="${p.accent === c}" style="background:${c}"></button>`).join('')}
+              <input type="color" id="pfColor" value="${esc(p.accent || '#6ea8ff')}" aria-label="Свой цвет" style="width:54px">
+            </div>
+          </div>
+          <div class="btnrow"><button type="submit" class="primary">Сохранить изменения</button><a class="btn" href="#/player/${esc(me.id)}">Отмена</a></div>
+        </form>
+      </div>
+      <aside class="edit-preview">
+        <div class="panel"><h2>Предпросмотр</h2><div id="pfPreview"></div></div>
+      </aside>
+    </div>`);
+  let accent = p.accent || '';
+  const f = $('#profForm');
+  const preview = () => {
+    const name = $('#pfName').value.trim() || p.discordName, status = $('#pfStatus').value.trim(), game = $('#pfGame').value.trim();
+    $('#pfPreview').innerHTML = `<div class="preview-card" style="--accent-c:${accent || '#6ea8ff'}"><div class="pc-top"></div><div class="pc-body">${avatar(name, p.avatar, 'lg')}
+      <b style="display:block;margin-top:8px;overflow-wrap:anywhere">${esc(name)}</b>${status ? `<span class="member-status">«${esc(status)}»</span>` : ''}
+      <div class="tags">${roleTags(p)}${game ? `<span class="tag">🎮 ${esc(game)}</span>` : ''}</div></div></div>`;
+    $('#pfStatusC').textContent = $('#pfStatus').value.length; $('#pfAboutC').textContent = $('#pfAbout').value.length;
+  };
+  const pick = c => { accent = c; $$('.swatch', f).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === c))); preview(); };
+  $$('.swatch', f).forEach(b => b.onclick = () => pick(b.dataset.c));
+  $('#pfColor').oninput = e => pick(e.target.value);
+  f.oninput = preview; preview();
+  f.onsubmit = e => {
+    e.preventDefault();
+    act(e.submitter, async () => {
+      await api('PATCH', '/forum/profile', { forumName: $('#pfName').value, status: $('#pfStatus').value, gameNick: $('#pfGame').value, about: $('#pfAbout').value, accent });
+      location.hash = '#/player/' + enc(me.id);
+    }, 'Профиль сохранён');
+  };
+}
+
+/* ---------- панель управления ---------- */
+async function viewPanel() {
+  if (!hasPanel()) return render(`<div class="panel">${emptyBox('Нет доступа', 'Панель управления доступна только команде проекта.')}</div>`);
+  const s = meta.site || {};
+  setTitle('Панель управления'); setActive('none');
+  const tiles = [
+    can('users') && ['admin/users', '👥', 'Участники', 'Роли и блокировки'],
+    can('settings') && ['admin/roles', '🎖', 'Роли', 'Названия, цвета, права'],
+    can('settings') && ['admin/prefixes', '🏷', 'Префиксы', 'Статусы тем'],
+    can('settings') && ['admin/sections', '🗂', 'Разделы', 'Структура форума'],
+    ['team', '🛡', 'Команда', 'Публичный список персонала']
+  ].filter(Boolean);
+  render(`${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Панель управления' }])}
+    <div class="panel"><h1>🧭 Панель управления</h1><div class="muted small">Вы вошли как ${esc(me.name)} · <span class="tags" style="margin:0">${roleTags(me)}</span></div>
+      <div class="cp-grid">${tiles.map(([h, i, t, d]) => `<a class="cp-tile" href="#/${h}"><span>${i}</span><b>${t}</b><small>${d}</small></a>`).join('')}</div>
+    </div>
+    ${me.canMaintenance ? `
+    <div class="panel">
+      <h2>⚙️ Технические работы</h2>
+      <div class="maint-ctl ${s.maintenance ? 'on' : ''}">
+        <div class="toolbar"><span class="state-pill"><i></i>${s.maintenance ? 'Режим технических работ ВКЛЮЧЁН' : 'Форум работает в обычном режиме'}</span>
+          ${s.maintenance && s.maintenanceSince ? `<span class="small muted">с ${fullDate(s.maintenanceSince)}</span>` : ''}</div>
+        <p class="muted small" style="margin:0 0 12px">${s.maintenance
+          ? 'Обычные посетители видят страницу «Технические работы. Пожалуйста, подождите». Персонал проекта продолжает пользоваться форумом.'
+          : 'После включения все обычные посетители увидят страницу ожидания. У персонала останется полный доступ. Состояние сохраняется в базе и переживает перезапуск сервера.'}</p>
+        <div class="field"><label for="mMsg">Сообщение для посетителей (необязательно)</label><textarea id="mMsg" maxlength="300" rows="3" placeholder="Например: Обновляем систему жалоб. Ориентировочно до 18:00 МСК.">${esc(s.maintenanceMsg)}</textarea></div>
+        <div class="btnrow">${s.maintenance
+          ? '<button type="button" class="big maint-off" id="mToggle" data-on="">✅ Отключить технические работы</button><button type="button" class="sm" id="mSave">Обновить сообщение</button>'
+          : '<button type="button" class="big maint-on" id="mToggle" data-on="1">🛠 Включить технические работы</button>'}</div>
+      </div>
+      <div class="muted small" style="margin-top:10px">Доступно только ролям «Владелец» и «Web Developer».</div>
+    </div>
+    <div class="panel">
+      <h2>🔗 Ссылки сообщества</h2>
+      <div class="muted small">Используются в кнопках внизу сайта и на странице технических работ.</div>
+      <form id="siteForm" class="grid-form field">
+        <div><label for="sDs">Discord</label><input id="sDs" type="url" maxlength="200" value="${esc(s.discordUrl)}" placeholder="https://discord.gg/..."></div>
+        <div><label for="sTg">Telegram</label><input id="sTg" type="url" maxlength="200" value="${esc(s.telegramUrl)}" placeholder="https://t.me/..."></div>
+        <div class="wide"><button type="submit" class="primary">Сохранить ссылки</button></div>
+      </form>
+    </div>` : ''}`);
+  const tg = $('#mToggle');
+  if (tg) tg.onclick = async () => {
+    const on = !!tg.dataset.on;
+    if (on && !confirm('Включить технические работы? Все обычные посетители увидят страницу ожидания.')) return;
+    if (await act(tg, () => api('POST', '/admin/maintenance', { enabled: on, message: $('#mMsg').value }), on ? 'Технические работы включены' : 'Технические работы отключены')) reload();
+  };
+  const ms = $('#mSave');
+  if (ms) ms.onclick = async () => { if (await act(ms, () => api('POST', '/admin/maintenance', { enabled: true, message: $('#mMsg').value }), 'Сообщение обновлено')) reload(); };
+  const sf = $('#siteForm');
+  if (sf) sf.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('POST', '/admin/site', { discordUrl: $('#sDs').value.trim(), telegramUrl: $('#sTg').value.trim() }), 'Ссылки сохранены')) reload(); };
+}
+
+/* ---------- юридические документы ---------- */
+function viewLegal(kind) {
+  const L = window.LEGAL;
+  if (!L) return render(`<div class="panel">${emptyBox('Документ не загружен', 'Проверьте, что файл legal.js лежит рядом с index.html.')}</div>`);
+  const key = L.docs[kind] ? kind : 'terms', d = L.docs[key];
+  setTitle(d.title); setActive('none');
+  render(`${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Документы' }, { t: d.title }])}
+    <div class="panel">
+      <div class="rules-head"><div><h1>${esc(d.title)}</h1><div class="muted small">${esc(L.project)} · ${esc(L.owner)}</div></div><span class="legal-stamp">📄 Редакция от ${esc(L.updated)}</span></div>
+      <p class="muted" style="max-width:78ch">${esc(d.intro)}</p>
+      <nav class="legal-tabs">${Object.entries(L.docs).map(([k, x]) => `<a href="#/legal/${k}" class="${k === key ? 'active' : ''}">${esc(x.title)}</a>`).join('')}</nav>
+    </div>
+    <div class="panel legal-doc">${d.sections.map(s => `<section><h2>${esc(s.h)}</h2>${s.p.map(t => `<p>${esc(t)}</p>`).join('')}</section>`).join('')}</div>
+    <p class="muted small" style="text-align:center;margin-top:16px">© 2026 ${esc(L.owner)}. Все права защищены.</p>`);
 }
 
 /* ---------- выбор раздела для новой темы ---------- */
@@ -364,7 +600,7 @@ async function viewTopic(id, keepScroll) {
       </div>
       ${posts.map((p, i) => `
         <article class="post ${i === 0 ? 'first' : ''}" data-id="${esc(p.id)}">
-          <div class="author"><a class="profile-author" href="#/player/${esc(p.author.id)}">${avatar(p.author.name, p.author.avatar, 'lg')}<b>${esc(p.author.name)}</b></a>${colorTag(p.author.role)}<span class="small muted">Сообщений: ${p.authorPosts}${p.authorSince ? `<br>С нами с ${day(p.authorSince)}` : ''}</span></div>
+          <div class="author"><a class="profile-author" href="#/player/${esc(p.author.id)}">${avatar(p.author.name, p.author.avatar, 'lg')}<b>${esc(p.author.name)}</b></a><span class="tags" style="justify-content:center;margin:0">${roleTags(p.author)}</span><span class="small muted">Сообщений: ${p.authorPosts}${p.authorSince ? `<br>С нами с ${day(p.authorSince)}` : ''}</span></div>
           <div class="body">
             <div class="meta"><span>${i === 0 ? 'Автор темы' : 'Ответ #' + i}</span><span title="${esc(fullDate(p.createdAt))}">${ago(p.createdAt)}${p.editedAt ? ' · изменено ' + ago(p.editedAt) : ''}</span></div>
             <div class="text">${formatMessage(p.content)}</div>
@@ -422,37 +658,57 @@ async function viewUsers(query = '') {
   const { users } = await get('/admin/users?q=' + enc(query));
   setTitle('Участники'); setActive('admin/users');
   const mine = me.role, isOwner = mine.id === 'owner';
-  const grant = meta.roles.filter(r => isOwner || r.rank < mine.rank);
-  const roleList = grant.map(r => [r.id, r.name]);
+  const byRankDesc = meta.roles.slice().sort((a, b) => b.rank - a.rank);
+  const grantable = r => isOwner || r.rank < mine.rank;
   const rankOf = id => (meta.roles.find(r => r.id === id) || { rank: 0 }).rank;
+  const roleById = id => meta.roles.find(r => r.id === id);
+  // Галочки ролей: роли выше вашего ранга видны, но недоступны для изменения.
+  const roleChecks = (selected, name) => `<div class="role-checks">${byRankDesc.map(r => `<label class="role-check ${grantable(r) ? '' : 'locked'}" style="--rc:${esc(r.color)}">
+      <input type="checkbox" name="${name}" value="${esc(r.id)}" ${selected.includes(r.id) ? 'checked' : ''} ${grantable(r) ? '' : 'disabled'}>
+      <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}</span></label>`).join('')}</div>`;
   render(`
     <div class="panel">
       <h1>Участники</h1>
+      <div class="muted small">Одному участнику можно выдать несколько ролей — права складываются. Основной (первой) показывается самая высокая роль.</div>
       <form id="search" class="grid-form field"><div class="wide"><label for="uq">Поиск по имени или Discord ID (Enter)</label><input id="uq" type="search" value="${esc(query)}"></div></form>
       ${users.length ? users.map(u => {
+        const ids = u.roleIds || [u.roleId];
         const editable = isOwner || rankOf(u.roleId) < mine.rank;
         return `<div class="card user-row" data-id="${esc(u.id)}">
           ${avatar(u.name, u.avatar)}
-          <div class="grow"><b>${esc(u.name)}</b> ${u.banned ? '<span class="tag p-ban">Заблокирован</span>' : ''} ${u.pending ? '<span class="tag pin">Ждёт входа</span>' : ''}<div class="small muted">${esc(u.username)} · ${esc(u.id)}${u.lastLogin ? ' · вход ' + ago(u.lastLogin) : ''}</div></div>
-          ${editable ? `<select aria-label="Роль">${options(roleList, u.roleId)}</select>` : colorTag(meta.roles.find(r => r.id === u.roleId))}
+          <div class="grow"><b>${esc(u.name)}</b> ${u.banned ? '<span class="tag p-ban">Заблокирован</span>' : ''} ${u.pending ? '<span class="tag pin">Ждёт входа</span>' : ''}<div class="small muted">${esc(u.username)} · ${esc(u.id)}${u.lastLogin ? ' · вход ' + ago(u.lastLogin) : ''}</div>
+            <div class="tags">${ids.map(id => colorTag(roleById(id))).join('')}</div></div>
+          ${editable ? `<details class="role-pop"><summary class="btn sm">🎖 Роли</summary><form class="role-pop-body">${roleChecks(ids, 'r')}<div class="btnrow flush"><button type="submit" class="primary sm">Сохранить роли</button></div></form></details>` : ''}
           ${editable && u.id !== me.id ? `<button class="sm ${u.banned ? '' : 'danger'}" data-ban="${u.banned ? '' : '1'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
         </div>`; }).join('') : emptyBox('Никого не нашлось', 'Измените запрос.')}
     </div>
     <div class="panel">
-      <h2>Выдать роль по Discord ID</h2>
-      <form id="addUser" class="grid-form">
-        <div><label for="aid">Discord ID</label><input id="aid" required pattern="\\d{15,22}" inputmode="numeric" placeholder="Например, 123456789012345678"></div>
-        <div><label for="arole">Роль</label><select id="arole">${options(roleList, 'player')}</select></div>
+      <h2>Выдать роли по Discord ID</h2>
+      <div class="muted small">Если участник уже есть на форуме, выбранные роли добавятся к его текущим.</div>
+      <form id="addUser" class="grid-form field">
+        <div class="wide"><label for="aid">Discord ID</label><input id="aid" required pattern="\\d{15,22}" inputmode="numeric" placeholder="Например, 123456789012345678"></div>
+        <div class="wide"><label>Роли</label>${roleChecks([], 'ar')}</div>
         <div class="wide"><button type="submit" class="primary">Назначить</button></div>
       </form>
     </div>`);
   const again = () => viewUsers(query).catch(() => {});
+  const checked = (form, name) => $$(`input[name="${name}"]:checked`, form).map(i => i.value);
   $('#search').onsubmit = e => { e.preventDefault(); viewUsers($('#uq').value.trim()).catch(err => { if (err !== STALE) toast(err.message, 'err'); }); };
-  $('#addUser').onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('POST', '/admin/users', { discordId: $('#aid').value.trim(), roleId: $('#arole').value }), 'Роль назначена')) again(); };
+  $('#addUser').onsubmit = async e => {
+    e.preventDefault();
+    const roleIds = checked(e.target, 'ar').filter(id => grantable(roleById(id)));
+    if (!roleIds.length) return toast('Отметьте хотя бы одну роль', 'err');
+    if (await act(e.submitter, () => api('POST', '/admin/users', { discordId: $('#aid').value.trim(), roleIds }), 'Роли назначены')) again();
+  };
   $$('.user-row', content).forEach(row => {
     const url = '/admin/users/' + enc(row.dataset.id);
-    const sel = $('select', row), ban = $('[data-ban]', row);
-    if (sel) sel.onchange = async () => { await act(sel, () => api('POST', url + '/role', { roleId: sel.value }), 'Роль изменена'); route(true); };
+    const pop = $('.role-pop form', row), ban = $('[data-ban]', row);
+    if (pop) pop.onsubmit = async e => {
+      e.preventDefault();
+      // Отправляем только роли, которыми вы управляете; более высокие сервер сохранит сам.
+      const roleIds = checked(pop, 'r').filter(id => grantable(roleById(id)));
+      if (await act(e.submitter, () => api('POST', url + '/roles', { roleIds }), 'Роли обновлены')) route(true);
+    };
     if (ban) ban.onclick = async () => { if (await act(ban, () => api('POST', url + '/ban', { banned: !!ban.dataset.ban }), 'Сохранено')) again(); };
   });
 }
@@ -636,6 +892,8 @@ async function watchServerBoot() {
     try {
       const r = await fetch('/api/health', { cache:'no-store', credentials:'same-origin' }); if (!r.ok) return;
       const data = await r.json(); if (!data.bootId) return;
+      // Включили или выключили технические работы — перерисовываем страницу.
+      if (typeof data.maintenance === 'boolean' && meta.site && data.maintenance !== !!meta.site.maintenance) route(true);
       const previous = store.get(key);
       if (previous && previous !== data.bootId) {
         banner.textContent = '⚙️ Технический рестарт завершён · форум снова в сети';
@@ -655,6 +913,16 @@ async function watchServerBoot() {
     const next = root.dataset.theme === 'light' ? 'dark' : 'light';
     root.dataset.theme = next; store.set('prpTheme', next);
   };
+  $('#topSearch').onsubmit = e => {
+    e.preventDefault();
+    const q = $('#topSearchQ').value.trim();
+    $('#topSearchQ').value = ''; $('#topSearchQ').blur();
+    location.hash = '#/members' + (q ? '?q=' + enc(q) : '');
+  };
+  if (!store.get('prpCookieOk')) {
+    $('#cookieBar').classList.remove('hidden');
+    $('#cookieOk').onclick = () => { store.set('prpCookieOk', '1'); $('#cookieBar').classList.add('hidden'); };
+  }
   document.addEventListener('click', e => { const m = $('.menu[open]'); if (m && (!m.contains(e.target) || e.target.closest('a'))) m.open = false; });
   const q = new URLSearchParams(location.search), err = q.get('auth_error');
   if (err) {
