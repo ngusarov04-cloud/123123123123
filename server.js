@@ -2,7 +2,6 @@
 /* ============================================================
    PODOLSK RP · СЕРВЕР ФОРУМА
    Без зависимостей: нужен только Node.js 18+.   Запуск: node server.js
-   Настройки — в файле .env (образец: .env.example)
 ============================================================ */
 const http = require('http');
 const fs = require('fs');
@@ -10,7 +9,6 @@ const path = require('path');
 const crypto = require('crypto');
 const Core = require('./public/core.js');
 
-/* ---------- настройки ---------- */
 (function loadEnv() {
   try {
     fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split(/\r?\n/).forEach(line => {
@@ -34,13 +32,38 @@ const DISCORD_AUTH_URL = env.DISCORD_AUTH_URL || 'https://discord.com/oauth2/aut
 const DATA_FILE = path.resolve(__dirname, env.DATA_FILE || 'data/forum.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SESSION_DAYS = 30;
+/** Уникальный ID запуска — клиент по нему понимает, что сервер перезапустили. */
+const BOOT_ID = crypto.randomBytes(8).toString('hex');
 let GUILD_ID = env.GUILD_ID || '';
 
-/* ---------- база (JSON-файл, запись атомарная) ---------- */
+/* ---------- база ---------- */
 let db;
 try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); console.log('База загружена:', DATA_FILE); }
 catch { db = Core.seed(); console.log('Создана новая база'); }
 db.sessions = db.sessions || {};
+// Небольшая миграция текстов стандартных разделов для уже существующих баз.
+const sectionCopy = {
+  news: 'Важные новости Podolsk RP, планы команды и события, которые нельзя пропустить',
+  rules: 'Что изменилось в правилах, почему это важно и с какого момента действует',
+  talk: 'Знакомьтесь, собирайте компанию, делитесь историями и обсуждайте жизнь проекта',
+  bio: 'Истории персонажей: прошлое, характер, цели и место в жизни города'
+};
+for (const section of (db.sections || [])) if (sectionCopy[section.id]) section.desc = sectionCopy[section.id];
+const welcome = (db.topics || []).find(t => t.authorId === '0' && t.sectionId === 'news' && t.title === 'Добро пожаловать на форум Podolsk RP');
+if (welcome) {
+  welcome.title = 'Добро пожаловать в Podolsk RP — начни свою историю';
+  const firstPost = (db.posts || []).find(post => post.topicId === welcome.id);
+  if (firstPost && firstPost.authorId === '0') firstPost.content = 'Рады видеть тебя на форуме Podolsk RP! Здесь рождаются игровые истории, собираются команды, обсуждаются события и публикуются важные новости проекта.\n\nС чего начать: загляни в правила, представься в игровом разделе и найди тех, с кем захочется разделить свою историю.\n\nОфициальные объявления публикует команда проекта. По личным обращениям используй профильные разделы — их содержимое доступно автору и администрации.';
+}
+
+const oldRulesPost = (db.topics || []).find(t => t.authorId === '0' && t.sectionId === 'rules' && t.title === 'Правила обновлены 28.11.2026');
+if (oldRulesPost) {
+  oldRulesPost.title = 'Важное обновление правил — ознакомьтесь с актуальной редакцией';
+  const firstPost = (db.posts || []).find(post => post.topicId === oldRulesPost.id);
+  if (firstPost && firstPost.authorId === '0') firstPost.content = 'Мы обновили формулировки и уточнили отдельные положения правил. Перед следующей игровой сессией загляните на страницу «Правила» и проверьте актуальную редакцию.\n\nЕсли заметили противоречие или хотите уточнить пункт — задайте вопрос в соответствующем разделе форума.';
+}
+
+
 let saveTimer = null;
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
@@ -161,7 +184,7 @@ async function authCallback(req, res, u) {
   } catch (e) { console.error('Ошибка входа через Discord:', e.message, e.data || ''); fail('failed'); }
 }
 
-/* ---------- статические файлы ---------- */
+/* ---------- статика ---------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname); if (rel === '/') rel = '/index.html';
@@ -190,6 +213,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p.startsWith('/api/')) {
+      /* ── health: сообщает клиенту уникальный ID запуска ── */
+      if (p === '/api/health') return send(res, 200, { bootId: BOOT_ID, time: Date.now() });
+
       if (limited(ip, 'r', 240)) return send(res, 429, { error: 'Слишком много запросов' });
       if (req.method !== 'GET') {
         const origin = req.headers.origin;

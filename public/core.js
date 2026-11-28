@@ -55,10 +55,10 @@
         { id: 'important', name: 'Важно', color: '#ff7b72', staffOnly: true }
       ],
       sections: [
-        { id: 'news', cat: 'Новости сервера', order: 10, icon: '📣', title: 'Объявления', desc: 'Обновления проекта и анонсы событий', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
-        { id: 'rules', cat: 'Новости сервера', order: 20, icon: '📜', title: 'Изменения правил', desc: 'Объявления об обновлении правил сервера', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
-        { id: 'talk', cat: 'Игровой мир', order: 30, icon: '💬', title: 'Общение игроков', desc: 'Знакомства, обсуждения, поиск компании', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
-        { id: 'bio', cat: 'Игровой мир', order: 34, icon: '🪪', title: 'RP-биографии', desc: 'Анкеты ваших персонажей', staffOnly: false, private: false, defaultPrefixId: '',
+        { id: 'news', cat: 'Новости сервера', order: 10, icon: '📣', title: 'Объявления', desc: 'Важные новости Podolsk RP, планы команды и события, которые нельзя пропустить', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
+        { id: 'rules', cat: 'Новости сервера', order: 20, icon: '📜', title: 'Изменения правил', desc: 'Что изменилось в правилах, почему это важно и с какого момента действует', staffOnly: true, private: false, template: '', defaultPrefixId: '' },
+        { id: 'talk', cat: 'Игровой мир', order: 30, icon: '💬', title: 'Общение игроков', desc: 'Знакомьтесь, собирайте компанию, делитесь историями и обсуждайте жизнь проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        { id: 'bio', cat: 'Игровой мир', order: 34, icon: '🪪', title: 'RP-биографии', desc: 'Истории персонажей: прошлое, характер, цели и место в жизни города', staffOnly: false, private: false, defaultPrefixId: '',
           template: 'Имя и фамилия персонажа:\nВозраст:\nМесто рождения:\nХарактер:\nБиография:' },
         { id: 'events', cat: 'Игровой мир', order: 38, icon: '🎬', title: 'События и сюжеты', desc: 'Сюжетные линии и ролевые события', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
         { id: 'ideas', cat: 'Игровой мир', order: 46, icon: '💡', title: 'Предложения', desc: 'Идеи по развитию проекта', staffOnly: false, private: false, template: '', defaultPrefixId: 'idea' },
@@ -82,8 +82,8 @@
       db.topics.push(Object.assign({ id, sectionId, title, authorId: '0', createdAt: t - 2 * H, pinned: false, locked: false, views: 0, prefixId: '', postCount: 1, lastPostAt: t - 2 * H, lastAuthorId: '0' }, extra || {}));
       db.posts.push({ id: 'p' + (db.seq++), topicId: id, authorId: '0', content, createdAt: t - 2 * H, editedAt: null });
     };
-    mk('news', 'Добро пожаловать на форум Podolsk RP', 'Здесь публикуются новости проекта, принимаются жалобы и заявки, а игроки общаются между собой.\n\nПеред игрой прочитайте раздел «Правила». Жалобы и заявки видит только автор и команда проекта.', { pinned: true, prefixId: 'important' });
-    mk('rules', 'Правила обновлены 28.11.2026', 'Актуальная версия правил — на странице «Правила» и в игре: Настройки → Правила.', { pinned: true });
+    mk('news', 'Добро пожаловать в Podolsk RP — начни свою историю', 'Рады видеть тебя на форуме Podolsk RP! Здесь рождаются игровые истории, собираются команды, обсуждаются события и публикуются важные новости проекта.\n\nС чего начать: загляни в правила, представься в игровом разделе и найди тех, с кем захочется разделить свою историю.\n\nОфициальные объявления публикует команда проекта. По личным обращениям используй профильные разделы — их содержимое доступно автору и администрации.', { pinned: true, prefixId: 'important' });
+    mk('rules', 'Важное обновление правил — ознакомьтесь с актуальной редакцией', 'Мы обновили формулировки и уточнили отдельные положения правил. Перед следующей игровой сессией загляните на страницу «Правила» и проверьте актуальную редакцию.\n\nЕсли заметили противоречие или хотите уточнить пункт — задайте вопрос в соответствующем разделе форума.', { pinned: true });
     if (opts.demo) {
       const demo = [['owner', 'Владелец'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок']];
       demo.forEach(([r, n]) => { db.users['demo-' + r] = { id: 'demo-' + r, username: 'demo_' + r, displayName: n + ' (демо)', avatar: null, roleId: r, createdAt: t - 5 * 24 * H }; });
@@ -188,6 +188,23 @@
       const members = realUsers(db).filter(u => !u.banned).sort(byRank(db)).slice(0, 200)
         .map(u => Object.assign(brief(db, u.id), { posts: count[u.id] || 0, since: u.createdAt || null, online: isOnline(u) }));
       return { members };
+    }
+
+    if (GET && (m = p.match(/^\/forum\/members\/([\w-]+)$/))) {
+      const u = db.users[m[1]];
+      need(u && !u.system && !u.pending && !u.banned, 404, 'Игрок не найден');
+      const role = roleOf(db, u.roleId);
+      const userPosts = db.posts.filter(x => x.authorId === u.id && db.topics.some(t => t.id === x.topicId && canSee(db, me, t)));
+      const visibleUserTopics = db.topics.filter(t => t.authorId === u.id && canSee(db, me, t));
+      const topicIds = new Set(visibleUserTopics.map(t => t.id));
+      const recentTopics = db.topics.filter(t => t.authorId === u.id && canSee(db, me, t))
+        .sort((a, b) => b.lastPostAt - a.lastPostAt).slice(0, 6).map(topicRow);
+      return { profile: {
+        id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null,
+        role: pubRole(role), since: u.createdAt || null, online: isOnline(u),
+        posts: userPosts.length, topics: topicIds.size,
+        staff: isStaffRole(role), recentTopics
+      }};
     }
 
     if (GET && p === '/forum/categories') {

@@ -29,7 +29,8 @@ function avatar(name, url, cls = '') {
   const hue = [...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
   return `<span class="avatar ${cls}" style="background:hsl(${hue} 45% 38%)">${esc(String(name).trim().charAt(0).toUpperCase() || '?')}</span>`;
 }
-const colorTag = x => x ? `<span class="tag" style="color:${esc(x.color)};border-color:${esc(x.color)}66;background:${esc(x.color)}22">${esc(x.name)}</span>` : '';
+const ROLE_ICONS = { owner:'👑', admin:'🛡️', moderator:'⚔️', helper:'✨', leader:'🏅', media:'🎥', player:'🎮' };
+const colorTag = x => x ? `<span class="tag ${ROLE_ICONS[x.id] ? 'role-tag' : ''}" style="color:${esc(x.color)};border-color:${esc(x.color)}66;background:${esc(x.color)}22">${ROLE_ICONS[x.id] ? ROLE_ICONS[x.id] + ' ' : ''}${esc(x.name)}</span>` : '';
 const flags = t => (t.pinned ? '<span class="tag pin">Закреплено</span>' : '') + (t.locked ? '<span class="tag lock">Закрыто</span>' : '') + colorTag(t.prefix);
 const options = (list, selected) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(t)}</option>`).join('');
 let toastT;
@@ -147,6 +148,7 @@ async function route(keepScroll) {
     else if (page === 'new' && id) await viewNew(id);
     else if (page === 'new') await viewPick();
     else if (page === 'members') await viewMembers();
+    else if (page === 'player' && id) await viewPlayer(id);
     else if (page === 'my') await viewMy();
     else if (page === 'rules') viewRules();
     else if (page === 'admin' && id === 'users') await viewUsers();
@@ -187,11 +189,11 @@ async function viewHome() {
       <aside>
         <div class="panel">
           <h2>Сейчас на форуме</h2>
-          ${o.online.length ? `<div class="chips">${o.online.map(u => `<span class="chip ${u.staff ? 'staff' : ''}" title="${esc(u.role.name)}">${esc(u.name)}</span>`).join('')}</div>` : '<div class="muted small">Из участников сейчас никого нет.</div>'}
+          ${o.online.length ? `<div class="chips">${o.online.map(u => `<a class="chip player-chip ${u.staff ? 'staff' : ''}" href="#/player/${esc(u.id)}" title="Открыть профиль · ${esc(u.role.name)}">${esc(u.name)}</a>`).join('')}</div>` : '<div class="muted small">Из участников сейчас никого нет.</div>'}
         </div>
         <div class="panel">
           <h2>Последние темы</h2>
-          ${o.latest.length ? o.latest.map(t => `<a class="recent" href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.author.name)}, ${when(t.createdAt)}</span></a>`).join('') : '<div class="muted small">Тем пока нет.</div>'}
+          ${o.latest.length ? o.latest.map(t => `<div class="recent"><a href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b></a><span><a class="ulink" href="#/player/${esc(t.author.id)}">${esc(t.author.name)}</a> · ${when(t.createdAt)}</span></div>`).join('') : '<div class="muted small">Тем пока нет.</div>'}
         </div>
       </aside>
     </div>`);
@@ -202,7 +204,34 @@ async function viewMembers() {
   const { members } = await get('/forum/members');
   setTitle('Игроки'); setActive('members');
   render(`<div class="panel"><h1>Игроки</h1><div class="muted small">Участники форума: ${members.length}</div>
-    ${members.length ? `<div class="members">${members.map(u => `<div class="card user-row">${avatar(u.name, u.avatar)}<div class="grow"><b>${esc(u.name)}</b> ${u.online ? '<i class="dot" title="На форуме"></i>' : ''}<div class="small muted">Сообщений: ${u.posts}${u.since ? ' · с ' + day(u.since) : ''}</div></div>${colorTag(u.role)}</div>`).join('')}</div>` : emptyBox('Пока никого', 'Участники появятся после первого входа.')}</div>`);
+    ${members.length ? `<div class="members">${members.map(u => `<a href="#/player/${esc(u.id)}" class="card user-row member-link">${avatar(u.name, u.avatar)}<div class="grow"><b>${esc(u.name)}</b> ${u.online ? '<i class="dot" title="На форуме"></i>' : ''}<div class="small muted">Сообщений: ${u.posts}${u.since ? ' · с ' + day(u.since) : ''}</div></div>${colorTag(u.role)}</a>`).join('')}</div>` : emptyBox('Пока никого', 'Участники появятся после первого входа.')}</div>`);
+}
+
+/* ---------- профиль игрока ---------- */
+async function viewPlayer(id) {
+  const { profile: u } = await get('/forum/members/' + enc(id));
+  setTitle('Профиль · ' + u.name); setActive('members');
+  const roleIcons = { owner: '👑', admin: '🛡️', moderator: '⚔️', helper: '✨', leader: '🏅', media: '🎥', player: '🎮' };
+  const roleNames = { owner: 'Команда проекта', admin: 'Администрация', moderator: 'Модерация', helper: 'Поддержка', leader: 'Лидер организации', media: 'Медиа-команда', player: 'Игрок проекта' };
+  render(`
+    ${crumbs([{ t: 'Игроки', href: '#/members' }, { t: u.name }])}
+    <section class="panel profile-head profile-hero">
+      <div class="profile-avatar">${avatar(u.name, u.avatar, 'xl')}</div>
+      <div class="profile-info">
+        <div class="profile-kicker">ЛИЧНОЕ ДЕЛО ИГРОКА</div>
+        <h1>${esc(u.name)} ${u.online ? '<i class="dot" title="Сейчас на форуме"></i>' : ''}</h1>
+        <div class="profile-role" style="--role-color:${esc(u.role.color)}"><span>${roleIcons[u.role.id] || '🎮'}</span><div><b>${esc(u.role.name)}</b><small>${roleNames[u.role.id] || 'Участник сообщества'}</small></div></div>
+        <div class="profile-stats">
+          <div><b>${u.posts}</b><span>сообщений</span></div>
+          <div><b>${u.topics}</b><span>создано тем</span></div>
+          <div><b>${u.since ? day(u.since) : '—'}</b><span>на форуме с</span></div>
+          <div><b>${u.online ? 'В сети' : 'Не в сети'}</b><span>статус</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="panel profile-activity"><div class="toolbar"><h2>Последние темы игрока</h2><span class="tag">${u.topics} всего</span></div>
+      ${u.recentTopics.length ? u.recentTopics.map(t => `<a class="recent profile-topic" href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.sectionTitle)} · ${ago(t.createdAt)} · ${t.replies} ответов</span></a>`).join('') : emptyBox('Пока без тем', 'Когда игрок создаст свою первую тему, она появится здесь.')}
+    </section>`);
 }
 
 /* ---------- выбор раздела для новой темы ---------- */
@@ -308,7 +337,7 @@ async function viewTopic(id, keepScroll) {
       </div>
       ${posts.map((p, i) => `
         <article class="post ${i === 0 ? 'first' : ''}" data-id="${esc(p.id)}">
-          <div class="author">${avatar(p.author.name, p.author.avatar, 'lg')}<b>${esc(p.author.name)}</b>${colorTag(p.author.role)}<span class="small muted">Сообщений: ${p.authorPosts}${p.authorSince ? `<br>С нами с ${day(p.authorSince)}` : ''}</span></div>
+          <div class="author"><a class="profile-author" href="#/player/${esc(p.author.id)}">${avatar(p.author.name, p.author.avatar, 'lg')}<b>${esc(p.author.name)}</b></a>${colorTag(p.author.role)}<span class="small muted">Сообщений: ${p.authorPosts}${p.authorSince ? `<br>С нами с ${day(p.authorSince)}` : ''}</span></div>
           <div class="body">
             <div class="meta"><span>${i === 0 ? 'Автор темы' : 'Ответ #' + i}</span><span title="${esc(fullDate(p.createdAt))}">${ago(p.createdAt)}${p.editedAt ? ' · изменено ' + ago(p.editedAt) : ''}</span></div>
             <div class="text">${esc(p.content)}</div>
@@ -546,6 +575,51 @@ function setupDemo() {
   $$('[data-user]', box).forEach(b => b.onclick = () => { store.set('prpDemoUser', b.dataset.user); location.hash = '#/'; });
   $('#demoReset').onclick = () => { store.del('prpDemoDb'); store.del('prpDemoUser'); location.reload(); };
 }
+/* ---------- лёгкий снег: canvas, ограничение частоты и пауза в фоне ---------- */
+function startSnow() {
+  const canvas = $('#snow'); if (!canvas || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const ctx = canvas.getContext('2d', { alpha: true }); if (!ctx) return;
+  let w = 0, h = 0, flakes = [], raf = 0, last = 0;
+  const resize = () => {
+    const dpr = Math.min(devicePixelRatio || 1, 1.5);
+    w = innerWidth; h = innerHeight; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const count = Math.min(64, Math.max(18, Math.round(w * h / 26000)));
+    flakes = Array.from({ length: count }, () => ({ x: Math.random()*w, y: Math.random()*h, r: .7+Math.random()*1.7, v: .25+Math.random()*.55, drift: -.22+Math.random()*.44, a: .22+Math.random()*.42 }));
+  };
+  const draw = now => {
+    raf = 0; if (document.hidden) return;
+    if (now - last < 32) { raf = requestAnimationFrame(draw); return; } last = now;
+    ctx.clearRect(0,0,w,h);
+    for (const f of flakes) { f.y += f.v; f.x += f.drift + Math.sin((now/1800)+f.y/90)*.12; if (f.y > h+4) { f.y=-4; f.x=Math.random()*w; } if (f.x < -5) f.x=w+5; if (f.x>w+5) f.x=-5; ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,Math.PI*2); ctx.fillStyle=`rgba(225,237,255,${f.a})`; ctx.fill(); }
+    raf = requestAnimationFrame(draw);
+  };
+  const resume = () => { if (!document.hidden && !raf) raf = requestAnimationFrame(draw); };
+  addEventListener('resize', resize, { passive:true }); document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf=0; } else resume(); });
+  resize(); resume();
+}
+
+/* ---------- обнаружение смены процесса после рестарта/deploy ---------- */
+async function watchServerBoot() {
+  if (DEMO) return;
+  const key = 'prpServerBootId';
+  const banner = $('#restartBanner');
+  const check = async () => {
+    try {
+      const r = await fetch('/api/health', { cache:'no-store', credentials:'same-origin' }); if (!r.ok) return;
+      const data = await r.json(); if (!data.bootId) return;
+      const previous = store.get(key);
+      if (previous && previous !== data.bootId) {
+        banner.textContent = '⚙️ Технический рестарт завершён · форум снова в сети';
+        banner.classList.remove('hidden'); requestAnimationFrame(() => banner.classList.add('show'));
+        setTimeout(() => { banner.classList.remove('show'); setTimeout(() => banner.classList.add('hidden'), 350); }, 6500);
+      }
+      store.set(key, data.bootId);
+    } catch { /* временная недоступность во время деплоя */ }
+  };
+  await check(); setInterval(check, 12000);
+}
+
 (function boot() {
   $('#discordLogin').onclick = () => { session.set('prpBack', lastPage); location.href = '/auth/discord'; };
   const root = document.documentElement;
@@ -561,7 +635,8 @@ function setupDemo() {
     history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
   }
   if (DEMO) setupDemo();
-  else api('GET', '/me').then(() => setStatus('on', 'Сервер доступен'), () => setStatus('off', 'Сервер недоступен'));
+  else { api('GET', '/me').then(() => setStatus('on', 'Сервер доступен'), () => setStatus('off', 'Сервер недоступен')); watchServerBoot(); }
   addEventListener('hashchange', () => route());
+  startSnow();
   route();
 })();

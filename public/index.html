@@ -37,8 +37,20 @@ a { color: var(--accent); text-decoration: none; }
 h1, h2 { font-family: var(--display); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); padding: 9px 16px; font-weight: 700; transition: background .15s, border-color .15s; }
+/* анимация появления контента */
+@keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+#content { animation: viewIn .22s ease; }
+.board,.panel,.row,.post,.card,.rule { animation: cardIn .32s ease both; }
+@keyframes cardIn { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:translateY(0); } }
+.forum,.row,.card,button,.btn,.tag { transition-duration:.18s; }
+@media (prefers-reduced-motion: reduce) {
+  #content,.board,.panel,.row,.post,.card,.rule { animation: none !important; }
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); padding: 9px 16px; font-weight: 700; transition: background .15s, border-color .15s, transform .12s; }
 button:hover:not(:disabled), .btn:hover { background: var(--surface-3); border-color: var(--accent); }
+button:active:not(:disabled) { transform: scale(.98); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
 button.primary:hover:not(:disabled) { background: #1d4ed8; border-color: #60a5fa; }
@@ -56,6 +68,21 @@ input, textarea, select { width: 100%; background: var(--bg); color: var(--text)
 textarea { min-height: 120px; resize: vertical; }
 label { display: block; color: var(--text-muted); font-size: 12px; margin-bottom: 6px; font-weight: 600; }
 
+/* снег */
+#snow { position: fixed; inset: 0; z-index: 40; pointer-events: none; contain:strict; }
+
+/* баннер рестарта */
+.restart-banner {
+  position: fixed; left: 50%; top: 74px; z-index: 160;
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 18px; border-radius: 12px; font-weight: 700; font-size: 13px;
+  background: linear-gradient(135deg, #1e3a8a, #2563eb);
+  color: #fff; box-shadow: 0 10px 30px rgba(37,99,235,.45);
+  opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(-16px);
+  transition: opacity .3s ease, transform .3s ease;
+}
+.restart-banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
 /* шапка */
 .top { position: sticky; top: 0; z-index: 100; background: var(--header); border-bottom: 1px solid var(--border); }
 .top-in { max-width: 1064px; min-height: 62px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; gap: 16px; }
@@ -63,7 +90,7 @@ label { display: block; color: var(--text-muted); font-size: 12px; margin-bottom
 .brand img { width: 38px; height: 38px; border-radius: 10px; }
 .brand em { font-style: normal; color: var(--accent); }
 .mainnav { display: flex; gap: 4px; margin-left: 14px; }
-.mainnav a { padding: 9px 12px; border-radius: 10px; color: var(--text-muted); font-weight: 600; }
+.mainnav a { padding: 9px 12px; border-radius: 10px; color: var(--text-muted); font-weight: 600; transition: color .15s, background .15s; }
 .mainnav a:hover { color: var(--text); background: var(--surface-2); }
 .mainnav a.active { background: var(--accent-bg); color: var(--accent); }
 .actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
@@ -81,8 +108,8 @@ label { display: block; color: var(--text-muted); font-size: 12px; margin-bottom
 .avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; object-fit: cover; background: var(--surface-3); display: inline-grid; place-items: center; font-weight: 700; color: #fff; }
 .avatar.sm { width: 28px; height: 28px; font-size: 12px; }
 .avatar.lg { width: 56px; height: 56px; font-size: 20px; }
+.avatar.xl { width: 96px; height: 96px; font-size: 34px; border-radius: 20px; }
 
-/* фон: скриншот из игры, приглушённый в синий */
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: url("cover.jpg") center / cover; filter: grayscale(1) brightness(.8); opacity: .09; }
 :root[data-theme="light"] body::before { opacity: .05; }
 
@@ -92,8 +119,8 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .panel h2 { font-size: 14px; margin: 0 0 12px; }
 .panel + .panel, .panel + .board, .board + .board { margin-top: 16px; }
 
-/* баннер */
-.hero { position: relative; overflow: hidden; border-radius: 18px; padding: 34px 30px; margin-bottom: 22px; color: #fff; isolation: isolate; background: #0b1f4d; box-shadow: 0 14px 40px rgba(0,0,0,.28); }
+.hero { position: relative; overflow: hidden; border-radius: 18px; padding: 34px 30px; margin-bottom: 22px; color: #fff; isolation: isolate; background: #0b1f4d; box-shadow: 0 14px 40px rgba(0,0,0,.28); transition: box-shadow .3s; }
+.hero:hover { box-shadow: 0 18px 50px rgba(37,99,235,.25); }
 .hero::before { content: ""; position: absolute; inset: 0; z-index: -2; background: url("cover.jpg") center 55% / cover; filter: grayscale(1) brightness(1.15); }
 .hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg,rgba(14,27,60,.96) 0%,rgba(21,52,122,.84) 50%,rgba(37,99,235,.55) 100%); }
 .hero h2 { margin: 0; max-width: 580px; font-size: 36px; line-height: 1.15; }
@@ -106,8 +133,11 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .board { overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; }
 .board > h2 { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 18px; font-size: 14px; background: var(--surface-2); }
 .board > h2::before { content: ""; width: 6px; height: 16px; border-radius: 3px; background: var(--accent); transform: skewX(-8deg); }
-.forum { display: flex; align-items: center; gap: 14px; padding: 15px 18px; border-top: 1px solid var(--border); color: var(--text); }
+.forum { display: flex; align-items: center; gap: 14px; padding: 15px 18px; border-top: 1px solid var(--border); color: var(--text); transition: background .15s; }
 .forum:hover, .recent:hover b { color: var(--accent); }
+.forum { position:relative; overflow:hidden; }
+.forum::after { content:''; position:absolute; inset:0; background:linear-gradient(100deg,transparent,rgba(110,168,255,.055),transparent); transform:translateX(-110%); transition:transform .55s ease; pointer-events:none; }
+.forum:hover::after { transform:translateX(110%); }
 .forum:hover { background: var(--surface-2); }
 .forum > div:nth-child(2) { flex: 1; min-width: 0; }
 .forum h3 { margin: 0; font-size: 14px; }
@@ -137,7 +167,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .tag.p-mute { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }
 .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 
-.row { display: grid; grid-template-columns: minmax(0,1fr) 80px 90px 180px; gap: 14px; align-items: center; padding: 13px 14px; margin: 8px 0; border: 1px solid var(--border); border-radius: 12px; color: var(--text); }
+.row { display: grid; grid-template-columns: minmax(0,1fr) 80px 90px 180px; gap: 14px; align-items: center; padding: 13px 14px; margin: 8px 0; border: 1px solid var(--border); border-radius: 12px; color: var(--text); transition: border-color .15s, background .15s; }
 .row:hover { border-color: var(--accent); background: var(--surface-2); }
 .row.pinned { border-color: rgba(210,153,34,.5); }
 .row h3 { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
@@ -169,9 +199,15 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .counter { text-align: right; font-size: 11px; color: var(--text-dim); margin-top: 4px; }
 .inline-select { width: auto; padding: 5px 10px; font-size: 12px; }
 .card { padding: 14px; margin: 8px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
-.user-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.user-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--text); transition: border-color .15s, background .15s; }
+.user-row:hover { border-color: var(--accent); transform:translateY(-2px); background:var(--surface-2); }
+.member-link { text-decoration:none; transition:transform .18s ease,border-color .18s,background .18s; }
+.player-chip { text-decoration:none; transition:transform .16s ease,background .16s; }
+.player-chip:hover { transform:translateY(-2px); }
 .user-row .grow { flex: 1; min-width: 160px; overflow-wrap: anywhere; }
 .user-row select { width: 220px; }
+.ulink { color: inherit; }
+.ulink:hover { color: var(--accent); }
 .grid-form { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; }
 .grid-form .wide { grid-column: 1/-1; }
 .checks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }
@@ -180,6 +216,24 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 input[type=color] { height: 42px; padding: 4px; }
 details.card summary { cursor: pointer; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 details.card[open] summary { margin-bottom: 12px; }
+
+/* профиль */
+.profile-head { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; padding: 24px; }
+.profile-avatar { flex-shrink: 0; }
+.profile-info { flex: 1; min-width: 220px; }
+.profile-info h1 { margin: 0 0 6px; font-size: 24px; overflow-wrap: anywhere; }
+.profile-stats { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.profile-stats > div { min-width: 80px; }
+.profile-stats b { display: block; font: 700 18px var(--display); color: var(--text); }
+.profile-stats span { font-size: 11px; color: var(--text-dim); }
+
+.profile-hero { position:relative; overflow:hidden; background:radial-gradient(ellipse at 85% 15%,rgba(110,168,255,.13),transparent 42%),var(--surface); }
+.profile-hero::after { content:''; position:absolute; width:240px; height:240px; right:-100px; bottom:-150px; border:1px solid var(--border); border-radius:50%; box-shadow:0 0 0 24px rgba(110,168,255,.025),0 0 0 48px rgba(110,168,255,.02); pointer-events:none; }
+.role-tag { font-weight:800; letter-spacing:.01em; }
+.profile-kicker { color:var(--accent); font-size:10px; font-weight:800; letter-spacing:.16em; margin-bottom:8px; }
+.profile-role { display:inline-flex; align-items:center; gap:10px; margin-top:8px; padding:8px 13px; border:1px solid color-mix(in srgb,var(--role-color),transparent 48%); background:color-mix(in srgb,var(--role-color),transparent 90%); border-radius:12px; color:var(--role-color); }
+.profile-role > span { font-size:22px; }.profile-role b,.profile-role small { display:block; }.profile-role small { color:var(--text-muted); font-size:10px; margin-top:1px; }
+.profile-activity { margin-top:16px; }.profile-topic { padding:13px 10px; border-radius:9px; }.profile-author { display:grid; justify-items:center; gap:6px; color:inherit; }.profile-author:hover { color:var(--accent); }
 
 /* правила */
 .rules-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; }
@@ -191,7 +245,8 @@ details.card[open] summary { margin-bottom: 12px; }
 .rsec { scroll-margin-top: 80px; }
 .rsec > h2 em { font-style: normal; color: var(--accent); }
 .rsec > .sub { margin: -6px 0 12px; font-size: 12px; color: var(--text-muted); }
-.rule { display: grid; grid-template-columns: 46px minmax(0,1fr) auto; gap: 12px; align-items: start; padding: 11px 12px; margin: 6px 0; border: 1px solid var(--border); border-radius: 10px; }
+.rule { display: grid; grid-template-columns: 46px minmax(0,1fr) auto; gap: 12px; align-items: start; padding: 11px 12px; margin: 6px 0; border: 1px solid var(--border); border-radius: 10px; transition: border-color .15s; }
+.rule:hover { border-color: var(--accent); }
 .rule .rn { font: 700 12px var(--mono); color: var(--accent); padding-top: 2px; }
 .rule .rt { overflow-wrap: anywhere; }
 .terms { display: grid; grid-template-columns: repeat(auto-fill,minmax(260px,1fr)); gap: 10px; }
@@ -216,85 +271,87 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 .auth-status.off i { background: var(--danger); }
 .auth-card .btnrow { margin-top: 12px; }
 
-#toast { position: fixed; right: 16px; bottom: 16px; z-index: 999; max-width: min(380px,calc(100vw - 32px)); padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); box-shadow: 0 12px 34px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .2s; }
-#toast.show { opacity: 1; }
+#toast { position: fixed; right: 16px; bottom: 16px; z-index: 999; max-width: min(380px,calc(100vw - 32px)); padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); box-shadow: 0 12px 34px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; transform: translateY(6px); }
+#toast.show { opacity: 1; transform: none; }
 #toast.err { border-color: var(--danger); }
 #toast.ok { border-color: var(--success); }
 
 @media (max-width: 860px) {
   .columns, .auth-shell { grid-template-columns: 1fr; }
   .auth-hero { min-height: 0; aspect-ratio: 16/10; background-position: center top; }
-  .top-in { flex-wrap: wrap; gap: 8px 10px; }
-  .mainnav { order: 3; width: 100%; margin: 0; }
-}
-@media (max-width: 700px) {
-  .row { grid-template-columns: minmax(0,1fr) auto; }
-  .row .last, .row .num.views { display: none; }
+  .top-in { flex-wrap: wrap; }
+  .mainnav { order: 3; width: 100%; overflow-x: auto; margin: 0; padding-bottom: 6px; }
+  .row { grid-template-columns: minmax(0,1fr) 60px 70px; }
+  .row .views { display: none; }
+  .row .last { display: none; }
   .post { grid-template-columns: 1fr; }
-  .rule { grid-template-columns: 40px minmax(0,1fr); }
-  .rule .tag { grid-column: 2; justify-self: start; }
-  .hero { padding: 24px 18px; }
-  .hero h2 { font-size: 23px; }
+  .post .author { display: flex; align-items: center; gap: 10px; text-align: left; padding: 12px; }
+  .post .author b { margin: 0 auto 0 0; }
+  .post .author .small { display: none; }
+  .user-row select { width: 100%; }
 }
-@media (max-width: 480px) {
-  .brand span { font-size: 12px; }
-  .brand img { width: 32px; height: 32px; }
-  .menu summary span:last-child, .btn.discord svg { display: none; }
-  .actions { gap: 6px; }
-  .actions button, .actions .btn { padding-left: 10px; padding-right: 10px; font-size: 12px; }
-  #themeBtn { width: 34px; height: 34px; }
+@media (max-width: 560px) {
+  .hero { padding: 24px 20px; }
+  .hero h2 { font-size: 26px; }
+  .hero-stats { gap: 18px; }
+  .wrap { margin-top: 14px; }
+  .panel { padding: 14px; }
+  .brand em { display: none; }
+  .row { grid-template-columns: minmax(0,1fr) 52px; }
+  .row .num.views { display: none; }
+  .rule { grid-template-columns: 38px minmax(0,1fr); }
+  .rule .tag { grid-column: 2; }
+  .profile-head { padding: 16px; gap: 14px; }
+  .profile-avatar .avatar.xl { width: 64px; height: 64px; font-size: 22px; border-radius: 14px; }
+  .profile-info h1 { font-size: 20px; }
+  .restart-banner { top: auto; bottom: 16px; padding: 9px 14px; font-size: 12px; }
 }
 </style>
 </head>
 <body>
+
 <header class="top">
   <div class="top-in">
-    <a class="brand" href="#/"><img src="logo.png" alt="" width="38" height="38"><span>PODOLSK <em>RP</em></span></a>
-    <nav class="mainnav" aria-label="Основное меню">
+    <a class="brand" href="#/"><img src="logo.png" alt=""><span>Podolsk <em>RP</em></span></a>
+    <nav class="mainnav" aria-label="Основная навигация">
       <a href="#/" data-nav="home">Форум</a>
       <a href="#/rules" data-nav="rules">Правила</a>
       <a href="#/members" data-nav="members">Игроки</a>
     </nav>
     <div class="actions">
-      <button type="button" id="themeBtn" aria-label="Сменить тему" title="Светлая / тёмная тема">◐</button>
-      <button type="button" class="primary" id="createBtn">Создать тему</button>
+      <button id="createBtn" class="primary" type="button">＋ Тема</button>
       <div id="userbar"></div>
+      <button id="themeBtn" type="button" aria-label="Сменить тему">◐</button>
     </div>
   </div>
 </header>
-<template id="discordIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg></template>
+
+<div id="restartBanner" class="restart-banner hidden" role="status">⚙️ Форум был обновлён — данные сохранены</div>
 
 <main class="wrap">
-
-  <!-- ========== ВХОД (только Discord) ========== -->
-  <section id="auth" class="auth-shell hidden">
-    <div class="auth-hero" role="img" aria-label="Podolsk RP"></div>
-    <div class="auth-card">
-      <h2>Вход на форум</h2>
-      <p>Авторизуйтесь через Discord — другого способа входа нет.</p>
-      <div id="authError" class="notice err hidden" role="alert"></div>
-      <button type="button" id="discordLogin" class="discord-btn">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>
-        Войти через Discord
-      </button>
-      <div id="demoRoles" class="demo-roles hidden"></div>
-      <div class="auth-status" id="authStatus"><i></i><span>Проверка сервера…</span></div>
-      <div class="notice">Для входа вы должны состоять на Discord-сервере Podolsk RP. Если вход не проходит — зайдите на сервер и повторите попытку.</div>
-      <p style="margin:14px 0 0;text-align:center"><a href="#/">Читать форум без входа</a></p>
-      <div class="auth-foot small muted" style="text-align:center">Podolsk RP · Форум · v 2.1</div>
-    </div>
-  </section>
-
-  <!-- ========== ФОРУМ ========== -->
-  <section id="app" class="hidden">
-    <h1 id="pageTitle" class="hidden">Форум</h1>
-    <div id="content"></div>
-  </section>
+  <div id="content"></div>
 </main>
 
+<section id="auth" class="wrap auth-shell hidden">
+  <div class="auth-hero" aria-hidden="true"></div>
+  <div class="auth-card">
+    <h2>Вход на форум</h2>
+    <p>Войти можно через Discord. Ник и аватар подтянутся сами.</p>
+    <button id="discordLogin" class="discord-btn" type="button">
+      <span id="discordIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg></span>
+      <span>Войти через Discord</span>
+    </button>
+    <div id="demoRoles" class="hidden" style="margin-top:16px"></div>
+    <div id="authError" class="notice err hidden" role="alert"></div>
+    <div id="authStatus" class="auth-status"><i></i><span>Проверяем сервер…</span></div>
+  </div>
+</section>
+
+<canvas id="snow" aria-hidden="true"></canvas>
 <div id="toast" role="status" aria-live="polite"></div>
-<script src="core.js"></script>
+
 <script src="rules.js"></script>
+<script src="core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
