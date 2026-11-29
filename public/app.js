@@ -86,7 +86,41 @@ const colorTag = x => {
 };
 /** Все роли участника (основная первой). */
 const roleTags = x => (x && x.roles && x.roles.length ? x.roles : [x && x.role]).filter(Boolean).map(colorTag).join(' ');
-const flags = t => (t.pinned ? '<span class="tag pin">Закреплено</span>' : '') + (t.locked ? '<span class="tag lock">Закрыто</span>' : '') + colorTag(t.prefix);
+/* Префиксы (статусы тем): значок + градиентная «таблетка», у важных статусов — лёгкая анимация. */
+const PFX_SVG = {
+  review: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  approved: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  denied: '<path d="M6 6l12 12M18 6L6 18"/>',
+  resolved: '<path d="M2.5 12.8l4.2 4.2L13 10.7M10.4 16.9l.3.3L21 7.2"/>',
+  important: '<path d="M12 5v9M12 18.6v.1"/>',
+  question: '<path d="M9 9.2a3 3 0 1 1 4.4 2.6c-.9.5-1.4 1-1.4 2M12 18.2v.1"/>',
+  idea: '<path d="M9.5 17.5h5M10 20.5h4M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.5.4.8 1 .8 1.6h5c0-.6.3-1.2.8-1.6A5.5 5.5 0 0 0 12 3.5Z"/>',
+  complaint: '<path d="M6 21V4M6 5h11l-2.5 4L17 13H6"/>'
+};
+const PFX_FX = { review: 'pulse', approved: 'shine', resolved: 'shine', important: 'pulse shine' };
+const PFX_NONE = '<path d="M6 6l12 12M18 6L6 18"/>';
+const PFX_TAG = '<path d="M4 4h8l8 8-8 8-8-8V4Z"/><circle cx="8.5" cy="8.5" r="1"/>';
+function prefixTag(x, label) {
+  if (!x) return '';
+  const svg = PFX_SVG[x.id] || PFX_TAG;
+  return `<span class="pfx ${PFX_FX[x.id] || ''}" style="--pc:${isHex(x.color) ? x.color : '#8b98a8'}"><i class="pfx-i"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg></i>${esc(label || x.name)}</span>`;
+}
+/** Ряд кликабельных префиксов (вместо выпадающего списка). */
+function pfxPicker(list, selected, noneLabel, attrs = '') {
+  const none = `<button type="button" class="pfx-pick none" data-pfx="" aria-pressed="${!selected}">${prefixTag({ id: 'none', name: '', color: '#8b98a8' }, noneLabel).replace(PFX_TAG, PFX_NONE)}</button>`;
+  return `<div class="pfx-picks" role="group" aria-label="Префикс" ${attrs}>${none}${list.map(x => `<button type="button" class="pfx-pick" style="--pc:${isHex(x.color) ? x.color : '#8b98a8'}" data-pfx="${esc(x.id)}" aria-pressed="${x.id === selected}">${prefixTag(x)}</button>`).join('')}</div>`;
+}
+const VERDICT = {
+  review: ['На рассмотрении', 'Команда проекта изучает обращение. Ответ появится в этой теме.'],
+  approved: ['Одобрено', 'Решение положительное. Подробности — в ответах команды ниже.'],
+  denied: ['Отказано', 'Обращение отклонено. Причина — в ответах команды ниже.'],
+  resolved: ['Решено', 'Вопрос закрыт. Если проблема осталась — напишите ответ в теме.']
+};
+const verdictHtml = x => {
+  const v = x && VERDICT[x.id]; if (!v) return '';
+  return `<div class="verdict" style="--pc:${isHex(x.color) ? x.color : '#d29922'}"><span class="v-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${PFX_SVG[x.id]}</svg></span><div><b>${v[0]}</b><span>${v[1]}</span></div></div>`;
+};
+const flags = t => (t.pinned ? '<span class="tag pin">📌 Закреплено</span>' : '') + (t.locked ? '<span class="tag lock">🔒 Закрыто</span>' : '') + prefixTag(t.prefix);
 const options = (list, selected) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(t)}</option>`).join('');
 let toastT;
 function toast(msg, kind = '') {
@@ -139,6 +173,223 @@ async function act(btn, fn, done) {
   finally { if (btn) btn.disabled = false; }
 }
 
+/* ---------- уведомления (колокольчик) ---------- */
+const NOTE_TYPES = {
+  update: { ico: '🚀', label: 'Обновление', c: '#6ea8ff' },
+  news: { ico: '📣', label: 'Новость', c: '#c4b5fd' },
+  event: { ico: '🎉', label: 'Событие', c: '#ff7ab8' },
+  important: { ico: '⚠️', label: 'Важно', c: '#f0883e' },
+  info: { ico: '💬', label: 'Информация', c: '#2ea8a0' }
+};
+const notif = { items: [], seenAt: 0, ready: false, canSend: false, forUser: null, shown: new Set(), open: false };
+const unreadCount = () => notif.items.filter(n => n.createdAt > notif.seenAt).length;
+function noteHtml(n, isNew) {
+  const t = NOTE_TYPES[n.type] || NOTE_TYPES.info;
+  const ext = /^https?:/i.test(n.link || '');
+  const body = `<span class="np-ico" aria-hidden="true">${t.ico}</span><div>
+      <div class="np-top"><span class="np-kind">${t.label}</span><span class="np-time" title="${esc(fullDate(n.createdAt))}">${ago(n.createdAt)}</span></div>
+      <b class="np-title">${esc(n.title)}</b>${n.text ? `<p class="np-text">${esc(n.text)}</p>` : ''}${n.link ? `<span class="np-go">Подробнее →</span>` : ''}</div>`;
+  const cls = `np-item ${isNew ? 'new' : ''}`, st = `style="--nc:${t.c}"`;
+  return n.link ? `<a class="${cls}" ${st} href="${esc(n.link)}" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''}>${body}</a>` : `<div class="${cls}" ${st}>${body}</div>`;
+}
+function drawBell() {
+  const n = unreadCount(), badge = $('#bellBadge');
+  badge.textContent = n > 9 ? '9+' : String(n);
+  badge.classList.toggle('hidden', !n);
+  $('#bell').classList.toggle('has-new', n > 0);
+  $('#bellBtn').setAttribute('aria-label', n ? `Уведомления, непрочитанных: ${n}` : 'Уведомления');
+  if (notif.open) renderPop();
+}
+function renderPop() {
+  const pop = $('#notifPop'), fresh = notif.shown.size;
+  pop.innerHTML = `<div class="np-head"><h3>🔔 Уведомления ${fresh ? `<em>${fresh} нов.</em>` : ''}</h3></div>
+    <div class="np-list">${notif.items.length ? notif.items.map(n => noteHtml(n, notif.shown.has(n.id))).join('') : '<div class="np-empty"><span>🔕</span>Пока уведомлений нет.<br>Новости и обновления проекта появятся здесь.</div>'}</div>
+    ${notif.canSend ? '<div class="np-foot"><span>У вас есть право отправлять</span><a class="btn sm" href="#/admin/panel">＋ Создать</a></div>' : ''}`;
+}
+async function markNotifsRead() {
+  const top = notif.items.reduce((m, n) => Math.max(m, n.createdAt), 0);
+  if (me && !me.banned) { try { const d = await api('POST', '/notifications/read'); notif.seenAt = d.seenAt; } catch { return; } }
+  else { notif.seenAt = Math.max(notif.seenAt, top); store.set('prpNotifSeen', String(notif.seenAt)); }
+  drawBell();
+}
+function setBell(open) {
+  notif.open = open;
+  const pop = $('#notifPop');
+  $('#bellBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  pop.classList.toggle('hidden', !open);
+  if (open) {
+    notif.shown = new Set(notif.items.filter(n => n.createdAt > notif.seenAt).map(n => n.id));
+    renderPop();
+    if (notif.shown.size) markNotifsRead();
+  } else notif.shown = new Set();
+}
+async function loadNotifs() {
+  let d;
+  try { d = await api('GET', '/notifications'); } catch { return; }
+  const prevTop = notif.items.length ? notif.items[0].createdAt : 0, wasReady = notif.ready;
+  notif.items = d.items; notif.canSend = !!d.canSend;
+  if (d.seenAt != null) notif.seenAt = d.seenAt;
+  else {
+    const v = +store.get('prpNotifSeen');
+    if (v) notif.seenAt = v; else { notif.seenAt = d.now; store.set('prpNotifSeen', String(d.now)); }
+  }
+  const fresh = d.items.filter(n => n.createdAt > prevTop && n.createdAt > notif.seenAt);
+  if (notif.open && fresh.length) { fresh.forEach(n => notif.shown.add(n.id)); markNotifsRead(); }
+  drawBell();
+  if (wasReady && fresh.length && !notif.open) {
+    const n = fresh[0], t = NOTE_TYPES[n.type] || NOTE_TYPES.info;
+    toast(`🔔 ${t.label}: ${n.title}`, 'ok');
+    const b = $('#bell'); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 2000);
+  }
+  notif.ready = true;
+}
+
+/* ---------- вложения: фото и видео ---------- */
+const ATT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'];
+const canAttach = () => !!meta.upload && !!me && !me.banned;
+const mb = n => Math.round(n / 1048576);
+/** Большие фото уменьшаем прямо в браузере: быстрее грузится и меньше места на сервере. */
+async function shrinkImage(file) {
+  if (file.size <= 2.5 * 1048576) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
+    return blob && blob.size < file.size ? blob : file;
+  } catch { return file; }
+}
+function xhrUpload(item, blob) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest(); item.xhr = x;
+    x.open('POST', '/api/upload?name=' + enc(item.name));
+    x.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
+    x.upload.onprogress = e => { if (e.lengthComputable) { item.pct = Math.round(e.loaded / e.total * 100); item.onprogress && item.onprogress(); } };
+    x.onload = () => {
+      let d = null; try { d = JSON.parse(x.responseText); } catch {}
+      if (x.status === 200 && d && d.file) resolve(d.file); else reject(new Error((d && d.error) || 'Ошибка загрузки (' + x.status + ')'));
+    };
+    x.onerror = () => reject(new Error('Нет связи с сервером'));
+    x.onabort = () => reject(Object.assign(new Error('abort'), { aborted: true }));
+    x.send(blob);
+  });
+}
+const attachHtml = () => `<div class="attach">
+  <div class="attach-bar"><button type="button" class="sm attach-add">📎 Фото или видео</button>
+    <span class="muted small">до ${meta.upload.perPost} файлов · перетащите сюда или вставьте скриншот (Ctrl+V)</span></div>
+  <input type="file" class="attach-file" multiple hidden accept="${ATT_TYPES.join(',')}">
+  <div class="attach-list"></div></div>`;
+/** Контроллер вложений формы. Живёт отдельно от разметки, поэтому загрузка не прерывается при перерисовке страницы. */
+function createAttach() {
+  const ctl = { items: [], root: null, seq: 0, queue: Promise.resolve() };
+  ctl.ids = () => ctl.items.filter(i => i.status === 'done').map(i => i.id);
+  ctl.busy = () => ctl.items.some(i => i.status === 'up');
+  const el = sel => ctl.root && $(sel, ctl.root);
+  ctl.sync = () => { const ta = el('textarea'); if (ta && ta.dataset.optional !== '1') ta.required = !ctl.items.length; };
+  ctl.render = () => {
+    const box = el('.attach-list'); if (!box) return;
+    box.innerHTML = ctl.items.map(i => `<div class="att ${i.status}" data-k="${i.key}">
+      ${i.kind === 'image' ? `<img src="${i.url}" alt="">` : `<video src="${i.url}#t=0.1" muted preload="metadata" playsinline></video>`}
+      <span class="att-kind">${i.kind === 'image' ? 'ФОТО' : 'ВИДЕО'} · ${fmtSize(i.size)}</span>
+      ${i.status === 'up' ? `<span class="att-pct">${i.pct}%</span><span class="att-prog" style="--p:${i.pct}%"><i></i></span>` : ''}
+      ${i.status === 'err' ? `<span class="att-err">${esc(i.error)}</span>` : ''}
+      <button type="button" class="att-x" aria-label="Убрать файл">✕</button></div>`).join('');
+    ctl.sync();
+  };
+  ctl.remove = key => {
+    const i = ctl.items.find(x => x.key === key); if (!i) return;
+    if (i.status === 'up' && i.xhr) i.xhr.abort();
+    if (i.status === 'done') api('DELETE', '/uploads/' + enc(i.id)).catch(() => {});
+    if (i.url) URL.revokeObjectURL(i.url);
+    ctl.items = ctl.items.filter(x => x !== i); ctl.render();
+  };
+  ctl.reset = () => { ctl.items.forEach(i => i.url && URL.revokeObjectURL(i.url)); ctl.items = []; ctl.render(); };
+  ctl.add = files => {
+    const lim = meta.upload, added = [];
+    for (const f of files) {
+      const type = String(f.type || '').toLowerCase();
+      if (ctl.items.length >= lim.perPost) { toast('Можно прикрепить не больше ' + lim.perPost + ' файлов', 'err'); break; }
+      if (!ATT_TYPES.includes(type)) { toast(`«${f.name || 'файл'}»: поддерживаются фото (JPG, PNG, GIF, WebP) и видео (MP4, WebM, MOV)`, 'err'); continue; }
+      const kind = type.startsWith('image/') ? 'image' : 'video';
+      const item = { key: ++ctl.seq, kind, status: 'up', pct: 0, size: f.size, name: f.name || (kind === 'image' ? 'screenshot.png' : 'video.mp4'), url: URL.createObjectURL(f), id: '', file: f, error: '' };
+      item.onprogress = () => {
+        const n = ctl.root && $(`.att[data-k="${item.key}"]`, ctl.root); if (!n) return;
+        const pct = $('.att-pct', n), prog = $('.att-prog', n); if (pct) pct.textContent = item.pct + '%'; if (prog) prog.style.setProperty('--p', item.pct + '%');
+      };
+      ctl.items.push(item); added.push(item);
+    }
+    ctl.render();
+    // Загружаем по очереди, чтобы не перегружать канал и сервер.
+    added.forEach(item => { ctl.queue = ctl.queue.then(() => upload(item)); });
+  };
+  async function upload(item) {
+    if (!ctl.items.includes(item)) return;
+    const lim = meta.upload;
+    try {
+      let blob = item.file;
+      if (item.kind === 'image' && blob.type !== 'image/gif') blob = await shrinkImage(blob);
+      const max = item.kind === 'image' ? lim.imageMax : lim.videoMax;
+      if (blob.size > max) throw new Error((item.kind === 'image' ? 'Фото' : 'Видео') + ' больше ' + mb(max) + ' МБ');
+      item.size = blob.size;
+      const f = await xhrUpload(item, blob);
+      item.id = f.id; item.status = 'done';
+    } catch (e) {
+      if (e.aborted) return;
+      item.status = 'err'; item.error = e.message; toast(e.message, 'err');
+    }
+    item.file = null; item.xhr = null;
+    if (ctl.items.includes(item)) ctl.render();
+  }
+  ctl.mount = root => {
+    ctl.root = root;
+    const add = $('.attach-add', root), input = $('.attach-file', root), ta = $('textarea', root);
+    add.onclick = () => input.click();
+    input.onchange = () => { ctl.add([...input.files]); input.value = ''; };
+    $('.attach-list', root).onclick = e => { const b = e.target.closest('.att-x'); if (b) ctl.remove(+b.closest('.att').dataset.k); };
+    if (ta) ta.onpaste = e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { e.preventDefault(); ctl.add(fs); } };
+    const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+    let depth = 0;
+    root.ondragenter = e => { if (hasFiles(e)) { e.preventDefault(); depth++; root.classList.add('dragging'); } };
+    root.ondragover = e => { if (hasFiles(e)) e.preventDefault(); };
+    root.ondragleave = e => { if (hasFiles(e) && --depth <= 0) { depth = 0; root.classList.remove('dragging'); } };
+    root.ondrop = e => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; root.classList.remove('dragging'); ctl.add([...e.dataTransfer.files]); };
+    ctl.render();
+  };
+  return ctl;
+}
+const fmtSize = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' КБ' : (n / 1048576).toFixed(1).replace('.0', '') + ' МБ';
+/** Фото и видео внутри сообщения. */
+function mediaHtml(list) {
+  if (!list || !list.length) return '';
+  const imgs = list.filter(a => a.kind === 'image'), vids = list.filter(a => a.kind === 'video');
+  const u = a => '/files/' + esc(a.id);
+  return `<div class="media">
+    ${imgs.length ? `<div class="media-imgs ${imgs.length === 1 ? 'one' : ''}">${imgs.map(a => `<button type="button" class="media-img" data-src="${u(a)}" aria-label="Открыть фото"><img src="${u(a)}" alt="${esc(a.name)}" loading="lazy"></button>`).join('')}</div>` : ''}
+    ${vids.map(a => `<div class="media-vid"><video src="${u(a)}" controls preload="metadata" playsinline></video><a class="small" href="${u(a)}" download="${esc(a.name)}">Не воспроизводится? Скачать (${fmtSize(a.size)})</a></div>`).join('')}</div>`;
+}
+/** Просмотр фото на весь экран: стрелки и Esc, соседние фото из того же сообщения. */
+function openLightbox(srcs, idx) {
+  const prevFocus = document.activeElement;
+  const lb = document.createElement('div'); lb.className = 'lb'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true'); lb.setAttribute('aria-label', 'Просмотр фото');
+  lb.innerHTML = `<img alt=""><button type="button" class="lb-btn lb-close" aria-label="Закрыть">✕</button>
+    ${srcs.length > 1 ? '<button type="button" class="lb-btn lb-prev" aria-label="Назад">‹</button><button type="button" class="lb-btn lb-next" aria-label="Вперёд">›</button>' : ''}
+    <div class="lb-cap"><span></span><a target="_blank" rel="noopener">Открыть оригинал</a></div>`;
+  const img = $('img', lb), cap = $('.lb-cap span', lb), orig = $('.lb-cap a', lb);
+  const show = i => { idx = (i + srcs.length) % srcs.length; img.src = srcs[idx]; orig.href = srcs[idx]; cap.textContent = srcs.length > 1 ? `${idx + 1} из ${srcs.length}` : ''; };
+  const close = () => { lb.remove(); document.removeEventListener('keydown', key); document.body.style.overflow = ''; if (prevFocus && prevFocus.focus) prevFocus.focus(); };
+  const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft' && srcs.length > 1) show(idx - 1); else if (e.key === 'ArrowRight' && srcs.length > 1) show(idx + 1); };
+  lb.onclick = e => { if (e.target === lb || e.target.closest('.lb-close')) close(); else if (e.target.closest('.lb-prev')) show(idx - 1); else if (e.target.closest('.lb-next')) show(idx + 1); };
+  document.addEventListener('keydown', key); document.body.style.overflow = 'hidden';
+  document.body.appendChild(lb); show(idx); $('.lb-close', lb).focus();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.media-img'); if (!b) return;
+  const all = $$('.media-img', b.closest('.media-imgs'));
+  openLightbox(all.map(x => x.dataset.src), all.indexOf(b));
+});
+
 /* ---------- каркас и роутер ---------- */
 const content = $('#content');
 let nav = 0;
@@ -165,7 +416,7 @@ function render(html, keepScroll) {
 const crumbs = list => `<nav class="crumbs">${list.map(c => c.href ? `<a href="${esc(c.href)}">${esc(c.t)}</a>` : `<span>${esc(c.t)}</span>`).join('<i>/</i>')}</nav>`;
 const emptyBox = (title, text) => `<div class="empty"><b>${esc(title)}</b>${text}</div>`;
 
-const hasPanel = () => !!me && !me.banned && (me.canMaintenance || can('users') || can('settings'));
+const hasPanel = () => !!me && !me.banned && (me.canMaintenance || can('users') || can('settings') || can('notify'));
 function drawShell() {
   const links = [me && ['player/' + enc(me.id), '👤 Мой профиль'], me && !me.banned && ['settings/profile', '✏️ Редактировать профиль'], me && ['my', '🗂 Мои темы'],
     hasPanel() && ['admin/panel', '🧭 Панель управления'],
@@ -179,6 +430,8 @@ function drawShell() {
         ${links.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('')}<button type="button" class="ghost" id="logoutBtn">Выход</button></div></details>`
     : `<a class="btn discord" href="#/login">${$('#discordIcon').innerHTML}<span>Войти</span></a>`;
   const out = $('#logoutBtn'); if (out) out.onclick = logout;
+  const who = me ? me.id : '';
+  if (notif.forUser !== who) { notif.forUser = who; notif.ready = false; loadNotifs(); }
   $('#createBtn').onclick = () => {
     const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
     if (!me) location.hash = '#/login';
@@ -506,6 +759,7 @@ async function viewPanel() {
   if (!hasPanel()) return render(`<div class="panel">${emptyBox('Нет доступа', 'Панель управления доступна только команде проекта.')}</div>`);
   const s = meta.site || {};
   setTitle('Панель управления'); setActive('none');
+  if (can('notify')) await loadNotifs();
   const tiles = [
     can('users') && ['admin/users', '👥', 'Участники', 'Роли и блокировки'],
     can('settings') && ['admin/roles', '🎖', 'Роли', 'Названия, цвета, права'],
@@ -517,6 +771,26 @@ async function viewPanel() {
     <div class="panel"><h1>🧭 Панель управления</h1><div class="muted small">Вы вошли как ${esc(me.name)} · <span class="tags" style="margin:0">${roleTags(me)}</span></div>
       <div class="cp-grid">${tiles.map(([h, i, t, d]) => `<a class="cp-tile" href="#/${h}"><span>${i}</span><b>${t}</b><small>${d}</small></a>`).join('')}</div>
     </div>
+    ${can('notify') ? `
+    <div class="panel" id="notifPanel">
+      <h2>🔔 Уведомления для всех</h2>
+      <div class="muted small">Появятся в колокольчике у всех участников и гостей. Тем, кто сейчас на форуме, придёт всплывающее оповещение.</div>
+      <form id="ntForm">
+        <div class="field"><label>Тип уведомления</label>
+          <div class="nt-types" role="group" aria-label="Тип уведомления">${Object.entries(NOTE_TYPES).map(([k, t], i) => `<button type="button" class="nt-type" style="--nc:${t.c}" data-t="${k}" aria-pressed="${i === 0}">${t.ico} ${t.label}</button>`).join('')}</div>
+          <div class="hint">«Обновление» — для выхода новой версии, остальные типы — для всего прочего.</div></div>
+        <div class="grid-form field">
+          <div class="wide"><label for="ntTitle">Заголовок</label><input id="ntTitle" maxlength="80" minlength="3" required placeholder="Например: Вышло обновление форума"></div>
+          <div class="wide"><label for="ntText">Текст (необязательно)</label><textarea id="ntText" maxlength="500" rows="3" placeholder="Коротко, что изменилось или что нужно знать"></textarea></div>
+          <div class="wide"><label for="ntLink">Ссылка (необязательно)</label><input id="ntLink" maxlength="300" placeholder="#/rules или https://…"><div class="hint">Внутри форума: #/rules, #/team, #/topic/t1002. Внешняя ссылка — полностью, с https://</div></div>
+        </div>
+        <label>Так увидят участники</label>
+        <div class="nt-prev" id="ntPrev"></div>
+        <div class="btnrow"><button type="submit" class="primary">🔔 Отправить всем</button></div>
+      </form>
+      <h2 style="margin-top:22px">Отправленные</h2>
+      <div id="ntSent"></div>
+    </div>` : ''}
     ${me.canMaintenance ? `
     <div class="panel">
       <h2>⚙️ Технические работы</h2>
@@ -547,6 +821,7 @@ async function viewPanel() {
       </form>
     </div>` : ''}`);
   if (me.canMaintenance && !DEMO) loadStorage();
+  if (can('notify')) mountNotifForm();
   const tg = $('#mToggle');
   if (tg) tg.onclick = async () => {
     const on = !!tg.dataset.on;
@@ -557,6 +832,36 @@ async function viewPanel() {
   if (ms) ms.onclick = async () => { if (await act(ms, () => api('POST', '/admin/maintenance', { enabled: true, message: $('#mMsg').value }), 'Сообщение обновлено')) reload(); };
   const sf = $('#siteForm');
   if (sf) sf.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('POST', '/admin/site', { discordUrl: $('#sDs').value.trim(), telegramUrl: $('#sTg').value.trim() }), 'Ссылки сохранены')) reload(); };
+}
+
+/* Форма отправки уведомления в панели управления. */
+function mountNotifForm() {
+  const form = $('#ntForm'); if (!form) return;
+  let type = 'update';
+  const prev = () => {
+    const t = $('#ntTitle').value.trim() || 'Заголовок уведомления';
+    $('#ntPrev').innerHTML = noteHtml({ type, title: t, text: $('#ntText').value.trim(), link: '', createdAt: Date.now() }, true).replace(/^<a /, '<div ').replace(/<\/a>$/, '</div>');
+  };
+  const drawSent = () => {
+    $('#ntSent').innerHTML = notif.items.length ? notif.items.map(n => `<div class="nt-sent">${noteHtml(n, false).replace(/^<a /, '<div ').replace(/<\/a>$/, '</div>')}<button type="button" class="danger sm" data-del="${esc(n.id)}" style="margin-right:12px">Удалить</button></div>`).join('') : '<div class="muted small">Вы ещё ничего не отправляли.</div>';
+  };
+  $('.nt-types', form).onclick = e => {
+    const b = e.target.closest('.nt-type'); if (!b) return;
+    type = b.dataset.t; $$('.nt-type', form).forEach(x => x.setAttribute('aria-pressed', String(x === b))); prev();
+  };
+  $('#ntTitle').oninput = prev; $('#ntText').oninput = prev;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (await act(e.submitter, () => api('POST', '/admin/notifications', { type, title: $('#ntTitle').value, text: $('#ntText').value, link: $('#ntLink').value.trim() }), 'Уведомление отправлено всем')) {
+      $('#ntTitle').value = ''; $('#ntText').value = ''; $('#ntLink').value = '';
+      await loadNotifs(); prev(); drawSent();
+    }
+  };
+  $('#ntSent').onclick = async e => {
+    const b = e.target.closest('[data-del]'); if (!b || !confirm('Удалить это уведомление у всех?')) return;
+    if (await act(b, () => api('DELETE', '/admin/notifications/' + enc(b.dataset.del)), 'Уведомление удалено')) { await loadNotifs(); drawSent(); }
+  };
+  prev(); drawSent();
 }
 
 /* Состояние базы: куда пишутся данные, когда было последнее сохранение, были ли ошибки. */
@@ -665,27 +970,35 @@ async function viewNew(sectionId) {
   setTitle('Новая тема'); setActive('section/' + sectionId);
   if (!s.canCreate) return render(`<div class="panel">${emptyBox('Нет доступа', me ? 'Вы не можете создавать темы в этом разделе.' : '<a href="#/login">Войдите через Discord</a>, чтобы создать тему.')}</div>`);
   const def = meta.prefixes.find(p => p.id === s.defaultPrefixId);
-  const list = [['', def ? 'По умолчанию: ' + def.name : 'Без префикса'], ...meta.prefixes.filter(p => !p.staffOnly || can('prefix')).map(p => [p.id, p.name])];
+  const pfxList = meta.prefixes.filter(p => !p.staffOnly || can('prefix'));
+  const att = canAttach() ? createAttach() : null;
   render(`
     ${crumbs([{ t: 'Форум', href: '#/' }, { t: s.title, href: '#/section/' + s.id }, { t: 'Новая тема' }])}
     <div class="panel">
       <h1>Новая тема</h1>
       <div class="muted small">Раздел: ${esc(s.title)}</div>
       <form id="newForm">
-        <div class="field"><label for="np">Префикс</label><select id="np">${options(list, '')}</select></div>
+        <div class="field"><label>Префикс</label><div id="np">${pfxPicker(pfxList, '', def ? 'По умолчанию: ' + def.name : 'Без префикса')}</div></div>
         <div class="field"><label for="nt">Заголовок</label><input id="nt" minlength="3" maxlength="120" required placeholder="Коротко о сути темы"></div>
-        <div class="field"><label for="nc">Сообщение</label><textarea id="nc" maxlength="8000" required placeholder="Опишите подробно" rows="${s.template ? 12 : 6}">${esc(s.template)}</textarea><div class="counter"><span id="ncc">${s.template.length}</span> / 8000</div></div>
+        <div class="field"><label for="nc">Сообщение</label><textarea id="nc" maxlength="8000" required placeholder="Опишите подробно" rows="${s.template ? 12 : 6}">${esc(s.template)}</textarea><div class="counter"><span id="ncc">${s.template.length}</span> / 8000</div>${att ? attachHtml() : ''}</div>
         <div class="btnrow"><button type="submit" class="primary">Опубликовать тему</button><button type="button" class="ghost" id="cancel">Отмена</button></div>
       </form>
     </div>`);
   $('#cancel').onclick = () => { location.hash = '#/section/' + s.id; };
   $('#nc').oninput = e => $('#ncc').textContent = e.target.value.length;
+  let chosen = '';
+  $('#np').onclick = e => {
+    const b = e.target.closest('.pfx-pick'); if (!b) return;
+    chosen = b.dataset.pfx; $$('.pfx-pick', $('#np')).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  };
+  if (att) { att.mount($('#newForm')); $('#nc').dataset.optional = '0'; }
   $('#newForm').onsubmit = e => {
     e.preventDefault();
     const text = $('#nc').value.trim();
     if (s.template && text === s.template.trim()) return toast('Заполните шаблон перед отправкой', 'err');
+    if (att && att.busy()) return toast('Дождитесь окончания загрузки файлов', 'err');
     act(e.submitter, async () => {
-      const r = await api('POST', '/forum/topics', { sectionId: s.id, prefixId: $('#np').value, title: $('#nt').value, content: text });
+      const r = await api('POST', '/forum/topics', { sectionId: s.id, prefixId: chosen, title: $('#nt').value, content: text, attachments: att ? att.ids() : [] });
       location.hash = '#/topic/' + r.id; toast('Тема опубликована', 'ok');
     });
   };
@@ -698,17 +1011,18 @@ async function viewTopic(id, keepScroll) {
   const banned = !!me && me.banned, c = t.can, url = '/forum/topics/' + enc(id);
   const ownPrefix = c.prefixOwn && !(t.prefix && t.prefix.staffOnly);
   const showPrefix = !banned && (c.prefix || ownPrefix);
-  const prefixList = [['', 'Без префикса'], ...meta.prefixes.filter(p => c.prefix || !p.staffOnly).map(p => [p.id, p.name])];
+  const prefixList = meta.prefixes.filter(p => c.prefix || !p.staffOnly);
   const buttons = banned ? '' : [
     c.pin && `<button class="warning sm" data-act="pin">${t.pinned ? 'Открепить' : 'Закрепить'}</button>`,
     (c.close || c.closeOwn) && `<button class="warning sm" data-act="lock">${t.locked ? 'Открыть тему' : 'Закрыть тему'}</button>`,
     c.rename && '<button class="sm" data-act="rename">Переименовать</button>',
-    c.delete && '<button class="danger sm" data-act="deltopic">Удалить тему</button>',
-    showPrefix && `<select class="inline-select" id="tp" aria-label="Префикс темы">${options(prefixList, t.prefix ? t.prefix.id : '')}</select>`
+    c.delete && '<button class="danger sm" data-act="deltopic">Удалить тему</button>'
   ].filter(Boolean).join('');
   // Черновик ответа переживает перерисовку темы.
   const draft = topicState && topicState.id === id && $('#rc') ? $('#rc').value : '';
-  topicState = { id, t, posts, headKey: topicHeadKey(t) };
+  const prevAtt = topicState && topicState.id === id ? topicState.att : null;
+  const att = canAttach() && c.reply ? (prevAtt || createAttach()) : null;
+  topicState = { id, t, posts, headKey: topicHeadKey(t), att };
   render(`
     ${crumbs([{ t: 'Форум', href: '#/' }, { t: t.sectionTitle, href: '#/section/' + t.sectionId }, { t: t.title }])}
     <div class="panel">
@@ -716,6 +1030,8 @@ async function viewTopic(id, keepScroll) {
         <div><h1>${esc(t.title)}</h1><div class="tags">${flags(t)}<span class="tag live-tag" title="Новые сообщения появляются автоматически"><i></i>В реальном времени</span></div></div>
         ${buttons ? `<div class="btnrow flush">${buttons}</div>` : ''}
       </div>
+      ${showPrefix ? `<div class="pfx-bar"><div class="pfx-bar-h">Статус темы</div>${pfxPicker(prefixList, t.prefix ? t.prefix.id : '', 'Без статуса')}</div>` : ''}
+      ${verdictHtml(t.prefix)}
       <div id="posts">${posts.map((p, i) => postHtml(p, i)).join('')}</div>
     </div>
     <div class="panel composer">
@@ -724,6 +1040,7 @@ async function viewTopic(id, keepScroll) {
         <form id="replyForm">
           <textarea id="rc" maxlength="8000" required placeholder="Напишите ответ… (Ctrl+Enter — отправить)" aria-label="Ваш ответ">${esc(draft)}</textarea>
           <div class="counter"><span id="rcc">${draft.length}</span> / 8000</div>
+          ${att ? attachHtml() : ''}
           <div class="btnrow"><button type="submit" class="primary">Ответить</button></div>
         </form>`
       : !me ? emptyBox('Хотите ответить?', '<a href="#/login">Войдите через Discord</a>.')
@@ -735,20 +1052,23 @@ async function viewTopic(id, keepScroll) {
   if (rf) {
     $('#rc').oninput = e => $('#rcc').textContent = e.target.value.length;
     $('#rc').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); rf.requestSubmit(); } };
+    if (att) att.mount(rf);
     rf.onsubmit = async e => {
       e.preventDefault();
       const btn = e.submitter || $('button[type=submit]', rf);
-      if (await act(btn, () => api('POST', url + '/posts', { content: $('#rc').value }), 'Ответ опубликован')) {
-        $('#rc').value = ''; $('#rcc').textContent = '0';
+      if (att && att.busy()) return toast('Дождитесь окончания загрузки файлов', 'err');
+      if (await act(btn, () => api('POST', url + '/posts', { content: $('#rc').value, attachments: att ? att.ids() : [] }), 'Ответ опубликован')) {
+        $('#rc').value = ''; $('#rcc').textContent = '0'; if (att) att.reset();
         await syncTopic(true);
       }
     };
   }
   $('#newPostsBtn').onclick = () => { const last = $('#posts .post:last-child'); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#newPostsBtn').classList.add('hidden'); };
   const patch = async (btn, body) => { await act(btn, () => api('PATCH', url, body), 'Сохранено'); reload(); };
-  const tp = $('#tp'); if (tp) tp.onchange = () => patch(tp, { prefixId: tp.value });
   // Делегирование: кнопки работают и у сообщений, пришедших позже по живой синхронизации.
   $('.panel', content).onclick = async ev => {
+    const pk = ev.target.closest('.pfx-pick');
+    if (pk) { if (pk.getAttribute('aria-pressed') !== 'true') patch(pk, { prefixId: pk.dataset.pfx }); return; }
     const b = ev.target.closest('button[data-act]'); if (!b) return;
     const a = b.dataset.act, post = b.closest('.post'), T = topicState.t;
     if (a === 'pin') return patch(b, { pinned: !T.pinned });
@@ -765,11 +1085,14 @@ async function viewTopic(id, keepScroll) {
       const p = topicState.posts.find(x => x.id === post.dataset.id), body = $('.body', post);
       post.classList.add('editing');
       $('.acts', body).remove();
-      $('.text', body).outerHTML = `<form><textarea maxlength="8000" required aria-label="Текст сообщения">${esc(p.content)}</textarea><div class="btnrow"><button type="submit" class="primary sm">Сохранить</button><button type="button" class="ghost sm">Отмена</button></div></form>`;
+      const oldMedia = $('.media', body); if (oldMedia) oldMedia.remove();
+      const editMedia = p.attachments && p.attachments.length
+        ? `<div class="edit-media">${p.attachments.map(a => `<label title="${esc(a.name)}">${a.kind === 'image' ? `<img src="/files/${esc(a.id)}" alt="">` : `<video src="/files/${esc(a.id)}#t=0.1" muted preload="metadata"></video>`}<input type="checkbox" value="${esc(a.id)}" aria-label="Убрать файл ${esc(a.name)}"></label>`).join('')}</div><div class="hint">Отметьте файлы, которые нужно убрать из сообщения.</div>` : '';
+      $('.text', body).outerHTML = `<form><textarea maxlength="8000" aria-label="Текст сообщения">${esc(p.content)}</textarea>${editMedia}<div class="btnrow"><button type="submit" class="primary sm">Сохранить</button><button type="button" class="ghost sm">Отмена</button></div></form>`;
       const f = $('form', body);
       const restore = () => { const cur = topicState.posts.find(x => x.id === p.id), i = topicState.posts.indexOf(cur); if (cur) post.outerHTML = postHtml(cur, i); else post.remove(); };
       $('button[type=button]', f).onclick = () => { restore(); syncTopic(); };
-      f.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('PATCH', '/forum/posts/' + enc(p.id), { content: $('textarea', f).value }), 'Сообщение изменено')) { post.classList.remove('editing'); await syncTopic(); if (post.isConnected) restore(); } };
+      f.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('PATCH', '/forum/posts/' + enc(p.id), { content: $('textarea', f).value, removeAttachments: $$('.edit-media input:checked', f).map(i => i.value) }), 'Сообщение изменено')) { post.classList.remove('editing'); await syncTopic(); if (post.isConnected) restore(); } };
     }
   };
 }
@@ -784,6 +1107,7 @@ function postHtml(p, i) {
     <div class="body">
       <div class="meta"><span>${i === 0 ? 'Автор темы' : 'Ответ #' + i}</span><span title="${esc(fullDate(p.createdAt))}">${ago(p.createdAt)}${p.editedAt ? ' · изменено ' + ago(p.editedAt) : ''}</span></div>
       <div class="text">${formatMessage(p.content)}</div>
+      ${mediaHtml(p.attachments)}
       ${!banned && (p.canEdit || p.canDelete) ? `<div class="acts">${p.canEdit ? '<button class="ghost sm" data-act="edit">Изменить</button>' : ''}${p.canDelete ? '<button class="ghost sm danger" data-act="delpost">Удалить</button>' : ''}</div>` : ''}
     </div>
   </article>`;
@@ -833,16 +1157,20 @@ async function doLiveRefresh() {
 function startLive() {
   if (DEMO) {
     // Демо: синхронизация между вкладками одного браузера.
-    addEventListener('storage', e => { if (e.key === 'prpDemoDb' && e.newValue) { try { demoDb = JSON.parse(e.newValue); } catch {} liveRefresh(); } });
+    addEventListener('storage', e => { if (e.key === 'prpDemoDb' && e.newValue) { try { demoDb = JSON.parse(e.newValue); } catch {} liveRefresh(); loadNotifs(); } });
   } else if ('EventSource' in window) {
     const es = new EventSource('/api/events');
     es.onopen = () => { liveConnected = true; };
-    es.onmessage = () => liveRefresh();
+    es.onmessage = e => {
+      let type = 'change'; try { type = JSON.parse(e.data).type; } catch {}
+      if (type === 'notify') loadNotifs(); else liveRefresh();
+    };
     es.onerror = () => { liveConnected = false; };   // браузер переподключится сам
   }
   // Запасной вариант, если соединение с сервером событий недоступно.
   setInterval(() => { if (!DEMO && !liveConnected && !document.hidden) liveRefresh(); }, 8000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && livePending) liveRefresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && livePending) liveRefresh(); if (!document.hidden) loadNotifs(); });
+  setInterval(() => { if (!document.hidden) loadNotifs(); }, 60000);   // запасной вариант, если живое соединение оборвалось
   document.addEventListener('focusout', () => { if (livePending) setTimeout(() => { if (livePending) liveRefresh(); }, 300); });
 }
 
@@ -935,7 +1263,7 @@ async function viewConfig(kind, keepScroll) {
     prefixes: {
       title: 'Префиксы', add: 'Новый префикс', list: cfg.prefixes,
       blank: { name: '', color: '#4a9eff', staffOnly: false },
-      head: p => colorTag(p) + (p.staffOnly ? '<span class="small muted">только команда</span>' : ''),
+      head: p => prefixTag(p) + (p.staffOnly ? '<span class="small muted">только команда</span>' : ''),
       form: p => field('Название', 'name', p.name, 'required minlength="2" maxlength="24"') + field('Цвет', 'color', p.color, 'type="color"') + `<div class="wide checks">${check('staffOnly', 'Ставит только команда проекта', p.staffOnly)}</div>`,
       read: f => ({ name: f.get('name'), color: f.get('color'), staffOnly: f.has('staffOnly') }),
       canDelete: () => true, warn: 'Префикс будет снят со всех тем.'
@@ -1084,10 +1412,21 @@ function startSnow() {
 }
 
 /* ---------- обнаружение смены процесса после рестарта/deploy ---------- */
+let rbTimer = 0;
+function hideRestartBanner() {
+  const b = $('#restartBanner'); clearTimeout(rbTimer);
+  b.classList.remove('show'); rbTimer = setTimeout(() => b.classList.add('hidden'), 450);
+}
+function showRestartBanner() {
+  const b = $('#restartBanner'); clearTimeout(rbTimer);
+  b.classList.remove('hidden', 'show'); void b.offsetWidth;   // перезапуск анимации галочки и полоски
+  requestAnimationFrame(() => b.classList.add('show'));
+  rbTimer = setTimeout(hideRestartBanner, 7400);
+}
 async function watchServerBoot() {
   if (DEMO) return;
   const key = 'prpServerBootId';
-  const banner = $('#restartBanner');
+  $('#rbClose').onclick = hideRestartBanner;
   const check = async () => {
     try {
       const r = await fetch('/api/health', { cache:'no-store', credentials:'same-origin' }); if (!r.ok) return;
@@ -1096,9 +1435,7 @@ async function watchServerBoot() {
       if (typeof data.maintenance === 'boolean' && meta.site && data.maintenance !== !!meta.site.maintenance) route(true);
       const previous = store.get(key);
       if (previous && previous !== data.bootId) {
-        banner.textContent = '⚙️ Технический рестарт завершён · форум снова в сети';
-        banner.classList.remove('hidden'); requestAnimationFrame(() => banner.classList.add('show'));
-        setTimeout(() => { banner.classList.remove('show'); setTimeout(() => banner.classList.add('hidden'), 350); }, 6500);
+        showRestartBanner();
       }
       store.set(key, data.bootId);
     } catch { /* временная недоступность во время деплоя */ }
@@ -1113,6 +1450,9 @@ async function watchServerBoot() {
     const next = root.dataset.theme === 'light' ? 'dark' : 'light';
     root.dataset.theme = next; store.set('prpTheme', next);
   };
+  $('#bellBtn').onclick = e => { e.stopPropagation(); setBell(!notif.open); };
+  document.addEventListener('click', e => { if (notif.open && (!$('#bell').contains(e.target) || e.target.closest('a'))) setBell(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && notif.open) { setBell(false); $('#bellBtn').focus(); } });
   $('#topSearch').onsubmit = e => {
     e.preventDefault();
     const q = $('#topSearchQ').value.trim();

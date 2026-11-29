@@ -17,7 +17,8 @@
     delete: 'Удалять темы и сообщения, править чужие',
     staffPost: 'Создавать темы в служебных разделах',
     users: 'Назначать роли и блокировать участников',
-    settings: 'Настройки форума: роли, префиксы, разделы'
+    settings: 'Настройки форума: роли, префиксы, разделы',
+    notify: 'Отправлять уведомления всем (колокольчик)'
   };
   const ALL = Object.keys(PERMS);
   const OWNER = 'owner';
@@ -30,19 +31,33 @@
   const isColor = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
   /** Роли, которым доступен режим технических работ. */
   const MAINT_ROLES = ['owner', 'webdev'];
-  const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings'] };
+  const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify'] };
   const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
+  const MAX_ATT = 8;
+  const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
+  const MIG = 4;
+  const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
   function migrate(db) {
-    if (db._mig >= 3) return db;
+    if (db._mig >= MIG) return db;
     db.site = Object.assign({}, DEFAULT_SITE, db.site || {});
     if (!db.roles.some(r => r.id === 'webdev')) db.roles.push(JSON.parse(JSON.stringify(WEBDEV_ROLE)));
+    const wd = db.roles.find(r => r.id === 'webdev');
+    if (wd && !(wd.perms || []).includes('notify')) wd.perms = (wd.perms || []).concat('notify');
+    // Вложения и уведомления (версия 4).
+    if (!db.files) db.files = {};
+    if (!db.notifications) {
+      const now = Date.now();
+      db.notifications = [Object.assign({ id: 'n' + (db.seq = (db.seq || 1000) + 1), createdAt: now, authorId: '0' }, LAUNCH_NOTE)];
+      // У всех уже зарегистрированных участников стартовое уведомление будет непрочитанным.
+      Object.values(db.users || {}).forEach(u => { if (!u.notifSeenAt) u.notifSeenAt = now - 1000; });
+    }
     // Официальные ссылки сообщества: заменяем старый инвайт и пустой Telegram.
     if (!db.site.discordUrl || db.site.discordUrl === OLD_DISCORD) db.site.discordUrl = DEFAULT_SITE.discordUrl;
     if (!db.site.telegramUrl) db.site.telegramUrl = DEFAULT_SITE.telegramUrl;
-    db._mig = 3;
+    db._mig = MIG;
     return db;
   }
 
@@ -51,7 +66,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: 3, seq: 1000, users: {}, sessions: {}, topics: [], posts: [],
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [],
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
@@ -95,6 +110,7 @@
           template: 'Игровой ник:\nРеальный возраст:\nDiscord:\nСколько времени играете на проекте:\nОпыт администрирования (где и кем):\nПочему хотите стать модератором:\nСколько часов в день готовы уделять:' }
       ]
     };
+    db.notifications.push(Object.assign({ id: 'n' + (db.seq++), createdAt: t - H, authorId: '0' }, LAUNCH_NOTE));
     db.users['0'] = { id: '0', username: 'podolsk', displayName: 'Администрация', avatar: null, roleId: 'owner', system: true, createdAt: t };
     const mk = (sectionId, title, content, extra) => {
       const id = 't' + (db.seq++);
@@ -174,6 +190,67 @@
   const canCreate = (db, me, s) => !!me && !me.banned && (!s.staffOnly || can(db, me, 'staffPost'));
   const nextId = (db, p) => p + (db.seq++);
 
+  /* ---------- вложения (фото и видео) ---------- */
+  const pubFile = f => ({ id: f.id, kind: f.kind, mime: f.mime, name: f.name, size: f.size });
+  const filesOfPost = (db, x) => (x.attachments || []).map(id => db.files && db.files[id]).filter(f => f && !f.dead).map(pubFile);
+  /** Берёт из загруженных пользователем файлов те, что указаны в сообщении. Файл можно прикрепить только один раз. */
+  function pickFiles(db, me, ids) {
+    if (ids == null) return [];
+    need(Array.isArray(ids) && ids.length <= MAX_ATT, 400, 'Слишком много вложений (максимум ' + MAX_ATT + ')');
+    return [...new Set(ids.map(String))].map(id => {
+      const f = db.files && db.files[id];
+      need(f && !f.dead && !f.postId && f.userId === me.id, 400, 'Вложение не найдено — загрузите файл заново');
+      return f;
+    });
+  }
+  function attachFiles(files, post, topic) { files.forEach(f => { f.postId = post.id; f.topicId = topic.id; }); post.attachments = files.map(f => f.id); }
+  /** Проверка перед загрузкой файла на сервер (используется server.js). */
+  function uploadGate(db, me) {
+    need(me, 401, 'Войдите через Discord, чтобы прикреплять файлы');
+    need(!me.banned, 403, 'Доступ к форуму для вашего аккаунта ограничен');
+    need(!db.site.maintenance || isStaffUser(db, me), 503, 'На форуме идут технические работы');
+    const pending = Object.values(db.files || {}).filter(f => f.userId === me.id && !f.postId && !f.dead).length;
+    need(pending < 24, 429, 'Слишком много неотправленных файлов. Отправьте сообщение или подождите');
+  }
+  function addFile(db, me, f) {
+    db.files = db.files || {};
+    db.files[f.id] = { id: f.id, userId: me.id, kind: f.kind, mime: f.mime, size: f.size, name: clamp(f.name, 80).replace(/[<>"\/]/g, '_') || 'file', createdAt: Date.now(), postId: null, topicId: null };
+    return pubFile(db.files[f.id]);
+  }
+  /** Кто может открыть файл: файлы из приватных разделов видят только автор темы и команда проекта. */
+  function fileAccess(db, me, id) {
+    const f = db.files && db.files[id];
+    need(f && !f.dead, 404, 'Не найдено');
+    need(!db.site.maintenance || (me && !me.banned && isStaffUser(db, me)), 503, 'Технические работы');
+    if (f.topicId) {
+      const t = db.topics.find(x => x.id === f.topicId);
+      need(t && canSee(db, me, t), 404, 'Не найдено');
+      const s = secOf(db, t.sectionId);
+      return { file: f, private: !!(s && s.private) };
+    }
+    need(me && (f.userId === me.id || staffView(db, me)), 404, 'Не найдено');
+    return { file: f, private: true };
+  }
+  /** Удаляет записи о файлах, у которых больше нет сообщения (или не отправлены более 6 часов). Возвращает id для удаления с диска. */
+  function gcFiles(db) {
+    const files = db.files || {}, ids = Object.keys(files);
+    if (!ids.length) return [];
+    const now = Date.now(), live = new Set();
+    db.posts.forEach(p => { if (p.attachments && p.attachments.length) live.add(p.id); });
+    const gone = ids.filter(id => {
+      const f = files[id];
+      if (f.dead) return true;
+      if (f.postId) return !live.has(f.postId);
+      return now - f.createdAt > 6 * 3600e3;
+    });
+    gone.forEach(id => { delete files[id]; });
+    return gone;
+  }
+
+  /* ---------- уведомления (колокольчик) ---------- */
+  const pubNote = (db, n) => { const a = db.users[n.authorId]; return { id: n.id, type: n.type, title: n.title, text: n.text || '', link: n.link || '', createdAt: n.createdAt, author: a ? nameOf(a) : 'Администрация' }; };
+  const isLink = s => /^#\//.test(s) || isUrl(s);
+
   function recalc(db, t) {
     const ps = db.posts.filter(p => p.topicId === t.id);
     t.postCount = ps.length;
@@ -243,6 +320,44 @@
 
     if (GET && p === '/meta') return { roles: db.roles.map(pubRole), prefixes: db.prefixes.map(pubPrefix), perms: PERMS, defaultRole: DEFAULT_ROLE, site: pubSite(db) };
     if (GET && p === '/me') return { user: me ? pubUser(db, me) : null };
+
+    /* --- уведомления: список виден всем, прочитанность хранится у участника --- */
+    if (GET && p === '/notifications') {
+      const items = (db.notifications || []).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 30).map(n => pubNote(db, n));
+      return { items, seenAt: me ? (me.notifSeenAt || 0) : null, now: Date.now(), canSend: can(db, me, 'notify') };
+    }
+    if (method === 'POST' && p === '/notifications/read') {
+      const now = Date.now();
+      if (me && !me.banned) me.notifSeenAt = now;
+      return { ok: true, seenAt: now };
+    }
+    if (method === 'POST' && p === '/admin/notifications') {
+      need(can(db, me, 'notify'), 403, 'Нет права отправлять уведомления');
+      need(NOTIF_TYPES.includes(body.type), 400, 'Неизвестный тип уведомления');
+      const title = text(body.title, 'Заголовок', 3, 80), msg = clamp(body.text, 500), link = clamp(body.link, 300);
+      if (String(body.text || '').trim().length > 500) throw new HttpError(400, 'Текст: максимум 500 симв.');
+      need(!link || isLink(link), 400, 'Ссылка должна начинаться с https:// или #/');
+      db.notifications = db.notifications || [];
+      const n = { id: nextId(db, 'n'), type: body.type, title, text: msg, link, createdAt: Date.now(), authorId: me.id };
+      db.notifications.push(n);
+      if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
+      me.notifSeenAt = n.createdAt;   // свои уведомления отправителю непрочитанными не приходят
+      return { ok: true, id: n.id, notification: pubNote(db, n) };
+    }
+    if (method === 'DELETE' && (m = p.match(/^\/admin\/notifications\/([\w-]+)$/))) {
+      need(can(db, me, 'notify'), 403, 'Нет права управлять уведомлениями');
+      need((db.notifications || []).some(n => n.id === m[1]), 404, 'Уведомление не найдено');
+      db.notifications = db.notifications.filter(n => n.id !== m[1]);
+      return { ok: true };
+    }
+    /* --- убрать загруженный, но не отправленный файл --- */
+    if (method === 'DELETE' && (m = p.match(/^\/uploads\/([a-f0-9]{24})$/))) {
+      need(me, 401, 'Войдите через Discord');
+      const f = db.files && db.files[m[1]];
+      need(f && f.userId === me.id && !f.postId, 404, 'Файл не найден');
+      f.dead = true;
+      return { ok: true };
+    }
 
     /* --- обзор --- */
     if (GET && p === '/forum/overview') {
@@ -400,7 +515,7 @@
             prefix: can(db, me, 'prefix'), prefixOwn: isAuthor, rename: isAuthor || can(db, me, 'delete'), delete: can(db, me, 'delete') || (isAuthor && t.postCount === 1) } }),
         posts: posts.map((x, i) => {
           const a = db.users[x.authorId];
-          return { id: x.id, author: brief(db, x.authorId), content: x.content, createdAt: x.createdAt, editedAt: x.editedAt || null,
+          return { id: x.id, author: brief(db, x.authorId), content: x.content, attachments: filesOfPost(db, x), createdAt: x.createdAt, editedAt: x.editedAt || null,
             authorPosts: db.posts.filter(y => y.authorId === x.authorId).length, authorSince: a ? a.createdAt : null,
             canEdit: !!me && !me.banned && ((x.authorId === me.id && (!t.locked || can(db, me, 'close'))) || can(db, me, 'delete')),
             canDelete: !!me && i > 0 && (can(db, me, 'delete') || (x.authorId === me.id && !t.locked)) };
@@ -412,7 +527,8 @@
       checkWrite(db, me);
       const s = secOf(db, body.sectionId); need(s, 404, 'Раздел не найден');
       need(canCreate(db, me, s), 403, 'В этом разделе темы создаёт только команда проекта');
-      const title = text(body.title, 'Заголовок', 3, 120), content = text(body.content, 'Сообщение', 1, 8000);
+      const files = pickFiles(db, me, body.attachments);
+      const title = text(body.title, 'Заголовок', 3, 120), content = text(body.content, 'Сообщение', files.length ? 0 : 1, 8000);
       let prefixId = s.defaultPrefixId || '';
       if (body.prefixId) {
         const pr = db.prefixes.find(x => x.id === body.prefixId); need(pr, 400, 'Такого префикса нет');
@@ -420,8 +536,10 @@
         prefixId = pr.id;
       }
       const now = Date.now(), id = nextId(db, 't');
-      db.topics.push({ id, sectionId: s.id, title, authorId: me.id, createdAt: now, pinned: false, locked: false, views: 0, prefixId, postCount: 1, lastPostAt: now, lastAuthorId: me.id });
-      db.posts.push({ id: nextId(db, 'p'), topicId: id, authorId: me.id, content, createdAt: now, editedAt: null });
+      const topic = { id, sectionId: s.id, title, authorId: me.id, createdAt: now, pinned: false, locked: false, views: 0, prefixId, postCount: 1, lastPostAt: now, lastAuthorId: me.id };
+      const post = { id: nextId(db, 'p'), topicId: id, authorId: me.id, content, createdAt: now, editedAt: null };
+      attachFiles(files, post, topic);
+      db.topics.push(topic); db.posts.push(post);
       wrote(me);
       return { id };
     }
@@ -430,9 +548,12 @@
       checkWrite(db, me);
       const t = db.topics.find(x => x.id === m[1]); need(t && canSee(db, me, t), 404, 'Тема не найдена');
       need(!t.locked || can(db, me, 'close'), 403, 'Тема закрыта');
-      const content = text(body.content, 'Сообщение', 1, 8000), now = Date.now();
+      const files = pickFiles(db, me, body.attachments);
+      const content = text(body.content, 'Сообщение', files.length ? 0 : 1, 8000), now = Date.now();
       const id = nextId(db, 'p');
-      db.posts.push({ id, topicId: t.id, authorId: me.id, content, createdAt: now, editedAt: null });
+      const post = { id, topicId: t.id, authorId: me.id, content, createdAt: now, editedAt: null };
+      attachFiles(files, post, t);
+      db.posts.push(post);
       recalc(db, t); wrote(me);
       return { id };
     }
@@ -472,7 +593,11 @@
       const x = db.posts.find(y => y.id === m[1]); need(x, 404, 'Сообщение не найдено');
       const t = db.topics.find(y => y.id === x.topicId); need(t && canSee(db, me, t), 404, 'Тема не найдена');
       need(can(db, me, 'delete') || (x.authorId === me.id && (!t.locked || can(db, me, 'close'))), 403, 'Нельзя изменить это сообщение');
-      x.content = text(body.content, 'Сообщение', 1, 8000); x.editedAt = Date.now();
+      const drop = Array.isArray(body.removeAttachments) ? body.removeAttachments.map(String) : [];
+      const keep = (x.attachments || []).filter(id => !drop.includes(id));
+      x.content = text(body.content, 'Сообщение', keep.length ? 0 : 1, 8000); x.editedAt = Date.now();
+      (x.attachments || []).forEach(id => { if (drop.includes(id) && db.files[id]) db.files[id].dead = true; });
+      x.attachments = keep;
       return { ok: true };
     }
 
@@ -626,7 +751,7 @@
   function upsertDiscordUser(db, profile, ownerId) {
     let u = db.users[profile.id];
     const now = Date.now();
-    if (!u) u = db.users[profile.id] = { id: profile.id, roleId: profile.id === ownerId ? OWNER : DEFAULT_ROLE, createdAt: now };
+    if (!u) u = db.users[profile.id] = { id: profile.id, roleId: profile.id === ownerId ? OWNER : DEFAULT_ROLE, createdAt: now, notifSeenAt: now };
     u.username = profile.username; u.displayName = profile.displayName || profile.username; u.avatar = profile.avatar || null;
     u.pending = false; u.lastLogin = now;
     applyDiscord(u, profile);
@@ -654,5 +779,5 @@
     return u;
   }
 
-  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, HttpError };
+  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, HttpError, uploadGate, addFile, fileAccess, gcFiles, MAX_ATT };
 });

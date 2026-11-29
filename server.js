@@ -33,6 +33,9 @@ const DATA_FILE = path.resolve(__dirname, env.DATA_FILE || 'data/forum.json');
 const DATABASE_URL = env.DATABASE_URL || env.POSTGRES_URL || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SESSION_DAYS = 30;
+/** Вложения: лимиты (можно поменять в .env). */
+const UPLOAD = { imageMax: Math.round((+env.MAX_IMAGE_MB || 10) * 1048576), videoMax: Math.round((+env.MAX_VIDEO_MB || 40) * 1048576), perPost: Core.MAX_ATT };
+const UPLOAD_DIR = path.join(path.dirname(DATA_FILE), 'uploads');
 /** Уникальный ID запуска — клиент по нему понимает, что сервер перезапустили. */
 const BOOT_ID = crypto.randomBytes(8).toString('hex');
 let GUILD_ID = env.GUILD_ID || '';
@@ -159,6 +162,16 @@ async function initDatabase() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  // Фото и видео из сообщений лежат здесь же, в PostgreSQL, — тогда они переживают деплои Railway.
+  await pgPool.query(`
+    CREATE TABLE IF NOT EXISTS podolsk_forum_files (
+      id TEXT PRIMARY KEY,
+      mime TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      data BYTEA NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
   // Номер версии строки — защита от перезаписи данных устаревшим экземпляром сервера.
   await pgPool.query('ALTER TABLE podolsk_forum_state ADD COLUMN IF NOT EXISTS rev BIGINT NOT NULL DEFAULT 0');
   pgPool.on('error', err => console.error('PostgreSQL: ошибка соединения в пуле:', err.message));
@@ -189,6 +202,116 @@ async function shutdown(signal) {
   process.exit(0);
 }
 ['SIGINT', 'SIGTERM'].forEach(sig => process.on(sig, () => { shutdown(sig); }));
+
+/* ---------- вложения: хранение файлов ---------- */
+const FILE_ID = /^[a-f0-9]{24}$/;
+async function putBlob(id, mime, buf) {
+  if (pgPool) return void await pgPool.query('INSERT INTO podolsk_forum_files (id, mime, size, data) VALUES ($1, $2, $3, $4)', [id, mime, buf.length, buf]);
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  fs.writeFileSync(path.join(UPLOAD_DIR, id), buf);
+}
+async function getBlob(id) {
+  if (!FILE_ID.test(id)) return null;
+  if (pgPool) { const r = await pgPool.query('SELECT data FROM podolsk_forum_files WHERE id = $1', [id]); return r.rowCount ? r.rows[0].data : null; }
+  try { return fs.readFileSync(path.join(UPLOAD_DIR, id)); } catch { return null; }
+}
+async function delBlob(id) {
+  if (!FILE_ID.test(id)) return;
+  if (pgPool) await pgPool.query('DELETE FROM podolsk_forum_files WHERE id = $1', [id]);
+  else { try { fs.unlinkSync(path.join(UPLOAD_DIR, id)); } catch {} }
+}
+/** Убирает файлы, у которых удалили сообщение (или которые так и не были отправлены). */
+function collectFiles() {
+  const ids = Core.gcFiles(db);
+  if (ids.length) { scheduleSave(); ids.forEach(id => delBlob(id).catch(e => console.error('Не удалось удалить файл', id, e.message))); }
+}
+/** Файлы, о которых нет записи в базе (старше суток), — например после сбоя сохранения. */
+async function sweepBlobs() {
+  try {
+    const known = new Set(Object.keys(db.files || {}));
+    let ids;
+    if (pgPool) ids = (await pgPool.query("SELECT id FROM podolsk_forum_files WHERE created_at < NOW() - INTERVAL '1 day'")).rows.map(r => r.id);
+    else {
+      ids = [];
+      if (fs.existsSync(UPLOAD_DIR)) for (const n of fs.readdirSync(UPLOAD_DIR)) { try { if (Date.now() - fs.statSync(path.join(UPLOAD_DIR, n)).mtimeMs > 864e5) ids.push(n); } catch {} }
+    }
+    for (const id of ids) if (FILE_ID.test(id) && !known.has(id)) await delBlob(id);
+  } catch (e) { console.error('Очистка файлов:', e.message); }
+}
+setInterval(() => { collectFiles(); sweepBlobs(); }, 3600e3).unref();
+
+const HEIF_BRANDS = ['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'avif', 'avis'];
+/** Определяет тип по первым байтам: заголовку Content-Type доверять нельзя. SVG и прочее не принимаем. */
+function sniff(b) {
+  if (b.length < 16) return null;
+  const at = (o, n) => b.toString('latin1', o, o + n);
+  if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return { mime: 'image/jpeg', kind: 'image' };
+  if (b[0] === 0x89 && at(1, 3) === 'PNG') return { mime: 'image/png', kind: 'image' };
+  if (at(0, 4) === 'GIF8') return { mime: 'image/gif', kind: 'image' };
+  if (at(0, 4) === 'RIFF' && at(8, 4) === 'WEBP') return { mime: 'image/webp', kind: 'image' };
+  if (b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3) return { mime: 'video/webm', kind: 'video' };
+  if (at(4, 4) === 'ftyp') {
+    const brand = at(8, 4);
+    if (HEIF_BRANDS.includes(brand)) return null;
+    return { mime: brand === 'qt  ' ? 'video/quicktime' : 'video/mp4', kind: 'video' };
+  }
+  return null;
+}
+function readRaw(req, max) {
+  return new Promise((resolve, reject) => {
+    const declared = +req.headers['content-length'] || 0;
+    if (declared > max) return reject(Object.assign(new Error('too large'), { code: 413 }));
+    let size = 0; const chunks = [];
+    req.on('data', c => { size += c.length; if (size > max) { reject(Object.assign(new Error('too large'), { code: 413 })); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+async function handleUpload(req, res, ip, u) {
+  const me = sessionUser(req);
+  try { Core.uploadGate(db, me); }
+  catch (e) { if (e instanceof Core.HttpError) { res.setHeader('Connection', 'close'); return send(res, e.status, { error: e.message }); } throw e; }
+  if (limited(ip, 'u', 20)) return send(res, 429, { error: 'Слишком много загрузок. Подождите минуту' });
+  let buf;
+  try { buf = await readRaw(req, Math.max(UPLOAD.imageMax, UPLOAD.videoMax)); }
+  catch (e) { res.setHeader('Connection', 'close'); return send(res, e.code === 413 ? 413 : 400, { error: e.code === 413 ? 'Файл слишком большой' : 'Не удалось получить файл' }); }
+  const t = sniff(buf);
+  if (!t) return send(res, 415, { error: 'Поддерживаются фото (JPG, PNG, GIF, WebP) и видео (MP4, WebM, MOV)' });
+  const max = t.kind === 'image' ? UPLOAD.imageMax : UPLOAD.videoMax;
+  if (buf.length > max) return send(res, 413, { error: (t.kind === 'image' ? 'Фото' : 'Видео') + ' больше ' + Math.round(max / 1048576) + ' МБ' });
+  const id = crypto.randomBytes(12).toString('hex');
+  let name = u.searchParams.get('name') || 'file'; try { name = decodeURIComponent(name); } catch {}
+  try { await putBlob(id, t.mime, buf); }
+  catch (e) { console.error('Не удалось сохранить файл:', e.message); return send(res, 500, { error: 'Не удалось сохранить файл' }); }
+  const file = Core.addFile(db, me, { id, kind: t.kind, mime: t.mime, size: buf.length, name });
+  scheduleSave();
+  send(res, 200, { file });
+}
+async function serveFile(req, res, ip, id) {
+  let info;
+  try { info = Core.fileAccess(db, sessionUser(req), id); }
+  catch (e) { if (e instanceof Core.HttpError) return send(res, e.status === 503 ? 503 : 404, 'Not found'); throw e; }
+  const buf = await getBlob(id);
+  if (!buf) return send(res, 404, 'Not found');
+  const f = info.file, total = buf.length;
+  const headers = {
+    'Content-Type': f.mime, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; media-src 'self'; img-src 'self'; sandbox",
+    'Cache-Control': info.private ? 'private, max-age=3600' : 'public, max-age=86400',
+    'Content-Disposition': 'inline'
+  };
+  let start = 0, end = total - 1, status = 200;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+  if (range && (range[1] || range[2])) {
+    if (range[1] === '') { start = Math.max(0, total - +range[2]); }
+    else { start = +range[1]; if (range[2] !== '') end = Math.min(end, +range[2]); }
+    if (start > end || start >= total) { res.writeHead(416, { 'Content-Range': 'bytes */' + total }); return res.end(); }
+    status = 206; headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
+  }
+  headers['Content-Length'] = end - start + 1;
+  res.writeHead(status, headers);
+  res.end(req.method === 'HEAD' ? undefined : buf.subarray(start, end + 1));
+}
 
 /* ---------- сессии ---------- */
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -381,13 +504,18 @@ function openEvents(req, res, ip) {
   req.on('close', () => { eventClients.delete(res); const n = (perIp.get(ip) || 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip); });
 }
 let broadcastTimer = null;
-/** Сообщает всем открытым вкладкам, что данные изменились (не чаще раза в 150 мс). */
+const pendingTypes = new Set();
+/** Сообщает всем открытым вкладкам, что данные изменились (не чаще раза в 150 мс). type: 'change' | 'notify'. */
 function broadcast(type) {
+  pendingTypes.add(type);
   if (broadcastTimer) return;
   broadcastTimer = setTimeout(() => {
     broadcastTimer = null;
-    const msg = `data: ${JSON.stringify({ type, at: Date.now() })}\n\n`;
-    for (const c of eventClients) { try { c.write(msg); } catch { eventClients.delete(c); } }
+    const types = [...pendingTypes]; pendingTypes.clear();
+    for (const t of types) {
+      const msg = `data: ${JSON.stringify({ type: t, at: Date.now() })}\n\n`;
+      for (const c of eventClients) { try { c.write(msg); } catch { eventClients.delete(c); } }
+    }
   }, 150);
 }
 // Пинг каждые 25 с: прокси Railway не закрывает «молчащие» соединения.
@@ -434,6 +562,7 @@ const server = http.createServer(async (req, res) => {
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'Запрещено' });
       }
+      if (p === '/api/upload' && req.method === 'POST') return handleUpload(req, res, ip, u);
       let body = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
       const me = sessionUser(req);
@@ -465,11 +594,19 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return send(res, 500, { error: 'Не удалось сохранить: ' + e.message }); }
       }
       const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
+      if (req.method === 'GET' && p === '/api/meta' && r.status === 200) r.data.upload = UPLOAD;
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
-      if (req.method !== 'GET' && r.status < 400) broadcast('change');
+      if (req.method !== 'GET' && r.status < 400) {
+        collectFiles();
+        // Прочитанность уведомлений — личное дело участника: остальным обновляться незачем.
+        if (p.startsWith('/api/admin/notifications')) broadcast('notify');
+        else if (p !== '/api/notifications/read') broadcast('change');
+      }
       return send(res, r.status, r.data);
     }
 
+    const fm = p.match(/^\/files\/([a-f0-9]{24})$/);
+    if (fm && (req.method === 'GET' || req.method === 'HEAD')) return serveFile(req, res, ip, fm[1]);
     if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, p);
     send(res, 405, 'Method not allowed');
   } catch (e) { console.error(e); try { send(res, 500, { error: 'Внутренняя ошибка сервера' }); } catch {} }
@@ -482,7 +619,9 @@ const server = http.createServer(async (req, res) => {
     Core.migrate(db);
     if (env.TELEGRAM_URL && !db.site.telegramUrl) db.site.telegramUrl = env.TELEGRAM_URL;
     if (db.site.maintenance) console.log('⚙ Включён режим технических работ — посетители видят страницу ожидания');
+    collectFiles();
     await saveNow();
+    setTimeout(sweepBlobs, 30e3).unref();
     server.listen(PORT, async () => {
       console.log(`Форум Podolsk RP: ${BASE_URL}  (порт ${PORT})`);
       if (pgPool) console.log('Хранилище: Railway PostgreSQL');
