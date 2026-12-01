@@ -245,7 +245,7 @@ async function publishMediaSubmission(submission) {
   const payload = {
     username: 'Podolsk RP · Media',
     allowed_mentions: { parse: [] },
-    content: submission.url ? '🎬 Новое видео' : undefined,
+    content: submission.url ? '🎬 НОВОЕ ВИДЕО ОТ МЕДИА-ПАРТНЁРА' : undefined,
     embeds: [{ title: submission.title, url: submission.url || undefined, description: (submission.description || '').slice(0, 4096) || undefined, color: 0x5865f2, fields, footer: { text: 'Podolsk RP · Медиа' }, timestamp: new Date().toISOString() }]
   };
   const url = new URL(MEDIA_WEBHOOK_URL);
