@@ -228,7 +228,7 @@ function showRadioRemoteAudio() {
   if (!target || !radioVoice.remoteStream) return;
   target.innerHTML = '';
   const audio = document.createElement('audio');
-  audio.className = 'radio-voice-player'; audio.autoplay = true;
+  audio.className = 'radio-voice-player'; audio.autoplay = true; audio.controls = false;
   audio.setAttribute('aria-label', 'Голос ведущего'); audio.srcObject = radioVoice.remoteStream;
   target.appendChild(audio);
   audio.play().catch(() => {
