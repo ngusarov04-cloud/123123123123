@@ -286,6 +286,7 @@ function collectFiles() {
 async function sweepBlobs() {
   try {
     const known = new Set(Object.keys(db.files || {}));
+    for (const track of db.radioTracks || []) known.add(track.fileId);
     let ids;
     if (pgPool) ids = (await pgPool.query("SELECT id FROM podolsk_forum_files WHERE created_at < NOW() - INTERVAL '1 day'")).rows.map(r => r.id);
     else {
@@ -312,6 +313,16 @@ function sniff(b) {
     if (HEIF_BRANDS.includes(brand)) return null;
     return { mime: brand === 'qt  ' ? 'video/quicktime' : 'video/mp4', kind: 'video' };
   }
+  return null;
+}
+function sniffAudio(b) {
+  if (b.length < 16) return null;
+  const at = (o, n) => b.toString('latin1', o, o + n);
+  if (at(0, 3) === 'ID3' || (b[0] === 0xFF && (b[1] & 0xE0) === 0xE0)) return 'audio/mpeg';
+  if (at(0, 4) === 'OggS') return 'audio/ogg';
+  if (at(0, 4) === 'RIFF' && at(8, 4) === 'WAVE') return 'audio/wav';
+  if (at(0, 4) === 'fLaC') return 'audio/flac';
+  if (at(4, 4) === 'ftyp' && ['M4A ', 'M4B '].includes(at(8, 4))) return 'audio/mp4';
   return null;
 }
 function readRaw(req, max) {
@@ -344,6 +355,30 @@ async function handleUpload(req, res, ip, u) {
   scheduleSave();
   send(res, 200, { file });
 }
+const RADIO_MAX = 25 * 1048576;
+async function handleRadioUpload(req, res, ip) {
+  const me = sessionUser(req);
+  const access = Core.handle(db, me, 'GET', '/radio/tracks');
+  if (access.status >= 400) return send(res, access.status, access.data);
+  if (!Core.canManageRadio(db, me)) return send(res, 403, { error: 'Загружать треки может только Web Developer' });
+  if (limited(ip, 'radio-u', 5)) return send(res, 429, { error: 'Слишком много загрузок радио. Подождите минуту' });
+  let buf;
+  try { buf = await readRaw(req, RADIO_MAX); }
+  catch (e) { res.setHeader('Connection', 'close'); return send(res, e.code === 413 ? 413 : 400, { error: e.code === 413 ? 'Аудиофайл больше 25 МБ' : 'Не удалось получить аудиофайл' }); }
+  const mime = sniffAudio(buf);
+  if (!mime) return send(res, 415, { error: 'Поддерживаются MP3, OGG, WAV, FLAC и M4A' });
+  const id = crypto.randomBytes(12).toString('hex');
+  const title = req.url ? new URL(req.url, 'http://localhost').searchParams.get('name') || '' : '';
+  try { await putBlob(id, mime, buf); }
+  catch (e) { console.error('Не удалось сохранить аудиофайл:', e.message); return send(res, 500, { error: 'Не удалось сохранить аудиофайл' }); }
+  const result = Core.handle(db, me, 'POST', '/radio/tracks', { fileId: id, title, mime, size: buf.length });
+  if (result.status >= 400) {
+    try { await delBlob(id); } catch (e) { console.error('Не удалось удалить несохранённый аудиофайл:', e.message); }
+    return send(res, result.status, result.data);
+  }
+  scheduleSave(); broadcast('change');
+  return send(res, 200, result.data);
+}
 async function serveFile(req, res, ip, id) {
   let info;
   try { info = Core.fileAccess(db, sessionUser(req), id); }
@@ -361,6 +396,31 @@ async function serveFile(req, res, ip, id) {
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
   if (range && (range[1] || range[2])) {
     if (range[1] === '') { start = Math.max(0, total - +range[2]); }
+    else { start = +range[1]; if (range[2] !== '') end = Math.min(end, +range[2]); }
+    if (start > end || start >= total) { res.writeHead(416, { 'Content-Range': 'bytes */' + total }); return res.end(); }
+    status = 206; headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
+  }
+  headers['Content-Length'] = end - start + 1;
+  res.writeHead(status, headers);
+  res.end(req.method === 'HEAD' ? undefined : buf.subarray(start, end + 1));
+}
+async function serveRadioFile(req, res, id) {
+  const me = sessionUser(req);
+  const access = Core.handle(db, me, 'GET', '/radio/tracks');
+  if (access.status >= 400) return send(res, access.status, 'Not found');
+  const track = (db.radioTracks || []).find(item => item.fileId === id);
+  if (!track) return send(res, 404, 'Not found');
+  const buf = await getBlob(id);
+  if (!buf) return send(res, 404, 'Not found');
+  const total = buf.length, headers = {
+    'Content-Type': track.mime, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; media-src 'self'; sandbox",
+    'Cache-Control': 'public, max-age=86400', 'Content-Disposition': 'inline'
+  };
+  let start = 0, end = total - 1, status = 200;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+  if (range && (range[1] || range[2])) {
+    if (range[1] === '') start = Math.max(0, total - +range[2]);
     else { start = +range[1]; if (range[2] !== '') end = Math.min(end, +range[2]); }
     if (start > end || start >= total) { res.writeHead(416, { 'Content-Range': 'bytes */' + total }); return res.end(); }
     status = 206; headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
@@ -660,6 +720,128 @@ function serveStatic(req, res, pathname) {
   });
 }
 
+/* ---------- голосовой эфир радио: WebRTC P2P, сервер только передаёт сигналы ---------- */
+const RADIO_PEER_ID = /^[a-f0-9]{24}$/;
+const radioSignalQueues = new Map();
+let radioBroadcast = null;
+function radioQueue(peerId, message) {
+  const queue = radioSignalQueues.get(peerId) || [];
+  if (queue.length < 100) queue.push(message);
+  radioSignalQueues.set(peerId, queue);
+}
+function endRadioBroadcast() {
+  if (!radioBroadcast) return;
+  for (const peerId of radioBroadcast.listeners.keys()) radioSignalQueues.delete(peerId);
+  radioSignalQueues.delete('host');
+  radioBroadcast = null;
+}
+function radioLiveRoute(method, pathname, search, me, body) {
+  body = body || {};
+  const fail = (status, error) => ({ status, data: { error } });
+  const allowed = Core.handle(db, me, 'GET', '/radio/tracks');
+  if (allowed.status >= 400) return { status: allowed.status, data: allowed.data };
+  const now = Date.now();
+  if (radioBroadcast && now - radioBroadcast.lastSeenAt > 30000) endRadioBroadcast();
+  if (method === 'GET' && pathname === '/api/radio/live') {
+    const isBroadcaster = !!(radioBroadcast && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me));
+    return { status: 200, data: { active: !!radioBroadcast, speaker: radioBroadcast ? radioBroadcast.speaker : '',
+      startedAt: radioBroadcast ? radioBroadcast.startedAt : 0, listenerCount: radioBroadcast ? radioBroadcast.listeners.size : 0,
+      sessionId: radioBroadcast ? radioBroadcast.sessionId : '', isBroadcaster,
+      broadcasterSessionId: isBroadcaster ? radioBroadcast.sessionId : '' } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/live/start') {
+    if (!Core.canManageRadio(db, me)) return fail(403, 'Выходить в эфир может только Web Developer');
+    if (radioBroadcast) return fail(409, 'В эфире уже говорит ' + radioBroadcast.speaker);
+    const sessionId = crypto.randomBytes(16).toString('hex');
+    radioBroadcast = { userId: me.id, speaker: me.forumName || me.displayName || me.username || 'Ведущий',
+      sessionId, startedAt: now, lastSeenAt: now, listeners: new Map() };
+    radioSignalQueues.set('host', []);
+    return { status: 200, data: { ok: true, sessionId } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/live/stop') {
+    if (!radioBroadcast || !me || me.id !== radioBroadcast.userId || !Core.canManageRadio(db, me)) return fail(403, 'Нет активного эфира для остановки');
+    if (body.sessionId !== radioBroadcast.sessionId) return fail(409, 'Эфир уже завершён');
+    endRadioBroadcast();
+    return { status: 200, data: { ok: true } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/live/join') {
+    if (!radioBroadcast || body.sessionId !== radioBroadcast.sessionId) return fail(409, 'Эфир уже завершён');
+    if (!RADIO_PEER_ID.test(String(body.peerId || ''))) return fail(400, 'Неверный идентификатор слушателя');
+    if (me && me.id === radioBroadcast.userId) return fail(409, 'Ведущий не может подключиться к собственному эфиру');
+    if (radioBroadcast.listeners.size >= 12) return fail(503, 'В эфире уже максимальное число слушателей');
+    if (radioBroadcast.listeners.has(body.peerId)) return fail(409, 'Вы уже подключены к эфиру');
+    radioBroadcast.listeners.set(body.peerId, { lastSeenAt: now });
+    radioQueue('host', { type: 'join', peerId: body.peerId });
+    return { status: 200, data: { ok: true, speaker: radioBroadcast.speaker } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/live/heartbeat') {
+    if (!radioBroadcast || body.sessionId !== radioBroadcast.sessionId) return fail(409, 'Эфир уже завершён');
+    if (body.peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me)) radioBroadcast.lastSeenAt = now;
+    else {
+      const listener = RADIO_PEER_ID.test(String(body.peerId || '')) && radioBroadcast.listeners.get(body.peerId);
+      if (!listener) return fail(409, 'Подключение к эфиру завершено');
+      listener.lastSeenAt = now;
+    }
+    return { status: 200, data: { ok: true } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/live/leave') {
+    if (radioBroadcast && body.sessionId === radioBroadcast.sessionId && RADIO_PEER_ID.test(String(body.peerId || ''))) {
+      if (radioBroadcast.listeners.delete(body.peerId)) radioQueue('host', { type: 'leave', peerId: body.peerId });
+      radioSignalQueues.delete(body.peerId);
+    }
+    return { status: 200, data: { ok: true } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/live/signal') {
+    if (!radioBroadcast || body.sessionId !== radioBroadcast.sessionId) return fail(409, 'Эфир уже завершён');
+    if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return fail(400, 'Неверный сигнал');
+    let data;
+    try { data = JSON.stringify(body.data); } catch { return fail(400, 'Неверный сигнал'); }
+    if (!data || data.length > 32000) return fail(400, 'Сигнал слишком большой');
+    if (body.peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me)) {
+      if (!radioBroadcast.listeners.has(body.to) || !['offer', 'candidate', 'end'].includes(body.type)) return fail(400, 'Неверный адрес или тип сигнала');
+      radioBroadcast.lastSeenAt = now;
+      if (body.type === 'end') {
+        radioBroadcast.listeners.delete(body.to);
+        radioSignalQueues.delete(body.to);
+        return { status: 200, data: { ok: true } };
+      }
+      radioQueue(body.to, { type: body.type, peerId: 'host', data: body.data });
+    } else {
+      const listener = RADIO_PEER_ID.test(String(body.peerId || '')) && radioBroadcast.listeners.get(body.peerId);
+      if (!listener || body.to !== 'host' || !['answer', 'candidate'].includes(body.type)) return fail(403, 'Нет доступа к этому эфиру');
+      listener.lastSeenAt = now;
+      radioQueue('host', { type: body.type, peerId: body.peerId, data: body.data });
+    }
+    return { status: 200, data: { ok: true } };
+  }
+  if (method === 'GET' && pathname === '/api/radio/live/signals') {
+    if (!radioBroadcast || search.get('sessionId') !== radioBroadcast.sessionId) return fail(409, 'Эфир уже завершён');
+    const peerId = search.get('peerId');
+    if (peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me)) radioBroadcast.lastSeenAt = now;
+    else {
+      const listener = RADIO_PEER_ID.test(String(peerId || '')) && radioBroadcast.listeners.get(peerId);
+      if (!listener) return fail(403, 'Нет доступа к этому эфиру');
+      listener.lastSeenAt = now;
+    }
+    const messages = radioSignalQueues.get(peerId) || [];
+    radioSignalQueues.set(peerId, []);
+    return { status: 200, data: { messages } };
+  }
+  return fail(404, 'Не найдено');
+}
+setInterval(() => {
+  if (!radioBroadcast) return;
+  const now = Date.now();
+  if (now - radioBroadcast.lastSeenAt > 30000) return endRadioBroadcast();
+  for (const [peerId, listener] of radioBroadcast.listeners) {
+    if (now - listener.lastSeenAt > 30000) {
+      radioBroadcast.listeners.delete(peerId);
+      radioSignalQueues.delete(peerId);
+      radioQueue('host', { type: 'leave', peerId });
+    }
+  }
+}, 10000).unref();
+
 /* ---------- сервер ---------- */
 const server = http.createServer(async (req, res) => {
   try {
@@ -689,9 +871,24 @@ const server = http.createServer(async (req, res) => {
         if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'Запрещено' });
       }
       if (p === '/api/upload' && req.method === 'POST') return handleUpload(req, res, ip, u);
+      if (p === '/api/radio/upload' && req.method === 'POST') return handleRadioUpload(req, res, ip);
+      if (p === '/api/radio/tracks' && req.method === 'POST') return send(res, 405, { error: 'Используйте загрузку аудиофайла' });
       let body = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
       const me = sessionUser(req);
+      if (p === '/api/radio/live' || p.startsWith('/api/radio/live/')) {
+        const result = radioLiveRoute(req.method, p, u.searchParams, me, body);
+        return send(res, result.status, result.data);
+      }
+      const radioDelete = p.match(/^\/api\/radio\/tracks\/([\w-]+)$/);
+      if (radioDelete && req.method === 'DELETE') {
+        const result = Core.handle(db, me, 'DELETE', '/radio/tracks/' + radioDelete[1], {});
+        if (result.status >= 400) return send(res, result.status, result.data);
+        try { await delBlob(result.data.fileId); }
+        catch (e) { console.error('Не удалось удалить аудиофайл радио:', e.message); }
+        scheduleSave(); broadcast('change');
+        return send(res, 200, { ok: true });
+      }
       /* ── Решение по заявке в форуме и публикация видео через Discord webhook ── */
       const mediaReview = p.match(/^\/api\/media\/submissions\/([\w-]+)\/review$/);
       if (mediaReview && req.method === 'POST') {
@@ -784,6 +981,8 @@ const server = http.createServer(async (req, res) => {
 
     const fm = p.match(/^\/files\/([a-f0-9]{24})$/);
     if (fm && (req.method === 'GET' || req.method === 'HEAD')) return serveFile(req, res, ip, fm[1]);
+    const rfm = p.match(/^\/radio-files\/([a-f0-9]{24})$/);
+    if (rfm && (req.method === 'GET' || req.method === 'HEAD')) return serveRadioFile(req, res, rfm[1]);
     if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, p);
     send(res, 405, 'Method not allowed');
   } catch (e) { console.error(e); try { send(res, 500, { error: 'Внутренняя ошибка сервера' }); } catch {} }

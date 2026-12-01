@@ -37,7 +37,7 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 5;
+  const MIG = 6;
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
@@ -51,6 +51,7 @@
     const admin = db.roles.find(r => r.id === 'admin');
     if (admin && !(admin.perms || []).includes('mediaReview')) admin.perms = (admin.perms || []).concat('mediaReview');
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
+    if (!Array.isArray(db.radioTracks)) db.radioTracks = [];
     // Вложения и уведомления (версия 4).
     if (!db.files) db.files = {};
     if (!db.notifications) {
@@ -71,7 +72,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [],
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], radioTracks: [],
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
@@ -182,10 +183,11 @@
   const prefixOf = (db, id) => pubPrefix(db.prefixes.find(p => p.id === id));
   const nameOf = u => u.forumName || u.displayName || u.username || u.id;
   const canMaint = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => MAINT_ROLES.includes(id));
+  const canManageRadio = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes('webdev');
   function pubUser(db, u) {
     const role = highestRole(db, u);
     return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, style: styleOf(db, u), deco: u.dDeco || null, gtag: u.dTag || null, role: pubRole(role), roles: rolesOf(db, u).map(pubRole), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length,
-      staff: !u.banned && isStaffUser(db, u), canMaintenance: canMaint(db, u) };
+      staff: !u.banned && isStaffUser(db, u), canMaintenance: canMaint(db, u), canManageRadio: canManageRadio(db, u) };
   }
   const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: db.site.maintenanceMsg || '', maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
   const isUrl = s => { try { const x = new URL(s); return x.protocol === 'https:' || x.protocol === 'http:'; } catch { return false; } };
@@ -313,6 +315,12 @@
       reviewer: s.reviewerId && db.users[s.reviewerId] ? nameOf(db.users[s.reviewerId]) : '',
       deliveryStatus: s.deliveryStatus || '', discordMessageId: s.discordMessageId || '' };
   };
+  const pubRadioTrack = (db, track) => {
+    const uploader = db.users[track.uploaderId];
+    return { id: track.id, title: track.title, fileUrl: '/radio-files/' + track.fileId,
+      mime: track.mime, size: track.size, uploadedAt: track.uploadedAt,
+      uploader: uploader ? nameOf(uploader) : 'Удалённый аккаунт' };
+  };
 
   function recalc(db, t) {
     const ps = db.posts.filter(p => p.topicId === t.id);
@@ -412,6 +420,30 @@
       need((db.notifications || []).some(n => n.id === m[1]), 404, 'Уведомление не найдено');
       db.notifications = db.notifications.filter(n => n.id !== m[1]);
       return { ok: true };
+    }
+    if (GET && p === '/radio/tracks') {
+      return { items: (db.radioTracks || []).slice().sort((a, b) => b.uploadedAt - a.uploadedAt).map(track => pubRadioTrack(db, track)) };
+    }
+    if (method === 'POST' && p === '/radio/tracks') {
+      need(canManageRadio(db, me), 403, 'Загружать треки может только Web Developer');
+      const title = text(body.title, 'Название трека', 1, 100);
+      need(/^[a-f0-9]{24}$/.test(String(body.fileId || '')), 400, 'Не удалось сохранить аудиофайл');
+      need(['audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/flac', 'audio/mp4'].includes(body.mime), 400, 'Неподдерживаемый аудиоформат');
+      need(Number.isInteger(body.size) && body.size > 0 && body.size <= 25 * 1048576, 400, 'Недопустимый размер файла');
+      db.radioTracks = db.radioTracks || [];
+      need(!db.radioTracks.some(track => track.fileId === body.fileId), 409, 'Этот файл уже добавлен');
+      const track = { id: nextId(db, 'r'), fileId: body.fileId, title, mime: body.mime, size: body.size, uploaderId: me.id, uploadedAt: Date.now() };
+      db.radioTracks.push(track);
+      wrote(me);
+      return { ok: true, track: pubRadioTrack(db, track) };
+    }
+    if (method === 'DELETE' && (m = p.match(/^\/radio\/tracks\/([\w-]+)$/))) {
+      need(canManageRadio(db, me), 403, 'Удалять треки может только Web Developer');
+      const track = (db.radioTracks || []).find(item => item.id === m[1]);
+      need(track, 404, 'Трек не найден');
+      db.radioTracks = db.radioTracks.filter(item => item.id !== m[1]);
+      wrote(me);
+      return { ok: true, fileId: track.fileId };
     }
     if (GET && p === '/media/submissions') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы посмотреть заявки');
@@ -919,5 +951,5 @@
     return u;
   }
 
-  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, syncDiscordRoles, HttpError, uploadGate, addFile, fileAccess, gcFiles, MAX_ATT };
+  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, syncDiscordRoles, HttpError, uploadGate, addFile, fileAccess, gcFiles, canManageRadio, MAX_ATT };
 });

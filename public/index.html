@@ -113,8 +113,8 @@ img { border-radius: 12px; }
 .avatar.lg { width: 56px; height: 56px; font-size: 20px; }
 .avatar.xl { width: 96px; height: 96px; font-size: 34px; border-radius: 20px; }
 
-body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: url("cover.jpg") center / cover; filter: grayscale(1) brightness(.8); opacity: .09; }
-:root[data-theme="light"] body::before { opacity: .05; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 82% 100%, rgba(84,127,201,.09), transparent 48%); }
+:root[data-theme="light"] body::before { opacity: .45; }
 
 .wrap { max-width: 1064px; margin: 22px auto 40px; padding: 0 16px; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
@@ -831,6 +831,42 @@ a.np-item:hover { background: var(--surface-2); }
 .role-sync-source { display:inline-flex; margin-left:5px; padding:1px 5px; border-radius:5px; background:var(--accent-bg); color:var(--accent); font:800 9px var(--font); vertical-align:middle; }
 @media(max-width:600px) { .media-steps { grid-template-columns:1fr; } .home-gallery-grid { grid-template-columns:1fr; } .home-gallery-head { gap:8px; } .gallery-count { display:none; } .media-request-head { gap:8px; } .media-request-tools { gap:5px; } .media-archive-btn { width:32px; height:32px; } .section-privacy-note { align-items:flex-start; } .privacy-note-mark { margin-top:1px; } }
 @media(prefers-reduced-motion:reduce) { .term-detail,.term-detail summary b i,.media-send,.term-modal-close,.home-gallery-shot img,.media-archive-btn { transition:none; } }
+.radio-intro { display:grid; grid-template-columns:minmax(0,1fr) minmax(210px,.55fr); gap:20px; align-items:center; overflow:hidden; background:radial-gradient(ellipse at 82% 15%,color-mix(in srgb,var(--accent) 15%,transparent),transparent 54%),var(--surface); }
+.radio-intro-copy h1 { margin:4px 0 6px; }
+.radio-intro-copy p { margin:0; }
+.radio-now { min-width:0; padding:15px 17px; border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border)); border-radius:14px; background:color-mix(in srgb,var(--accent-bg) 55%,var(--surface)); }
+.radio-now span { display:block; margin-bottom:5px; color:var(--accent); font:800 9px var(--font); letter-spacing:.12em; }
+.radio-now strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+.radio-section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+.radio-section-title h2 { margin:0 0 3px; }
+.radio-access { padding:5px 9px; border:1px solid color-mix(in srgb,var(--accent) 30%,var(--border)); border-radius:999px; background:var(--accent-bg); color:var(--accent); font-size:10px; font-weight:800; white-space:nowrap; }
+.radio-track { padding:14px; background:var(--surface-2); }
+.radio-track + .radio-track { margin-top:10px; }
+.radio-track-head { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+.radio-track-art { display:grid; width:42px; height:42px; flex:0 0 42px; place-items:center; border-radius:12px; background:var(--accent-bg); color:var(--accent); }
+.radio-track-art svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+.radio-track-info { flex:1; min-width:0; }
+.radio-track-info h3 { margin:0 0 3px; overflow-wrap:anywhere; font-size:14px; }
+.radio-track-info .small { overflow-wrap:anywhere; }
+.radio-audio { display:block; width:100%; height:38px; }
+.radio-delete { display:grid; width:32px; height:32px; flex:0 0 32px; place-items:center; padding:0; border:1px solid var(--border); border-radius:50%; background:var(--surface); color:var(--text-muted); font:600 19px/1 var(--font); cursor:pointer; }
+.radio-delete:hover { border-color:var(--danger); color:var(--danger); }
+.radio-library .empty { margin-top:6px; }
+.radio-live-panel { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px 20px; align-items:center; border-color:color-mix(in srgb,var(--accent) 25%,var(--border)); background:radial-gradient(ellipse at 85% 0%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 52%),var(--surface); }
+.radio-live-main h2 { margin:8px 0 2px; }
+.radio-live-main p { margin:0 0 4px; }
+.radio-live-indicator { display:inline-flex; align-items:center; gap:7px; color:var(--text-muted); font:800 9px var(--font); letter-spacing:.12em; }
+.radio-live-indicator i { width:7px; height:7px; border-radius:50%; background:var(--text-dim); }
+.radio-live-indicator.on { color:var(--success); }
+.radio-live-indicator.on i { background:var(--success); box-shadow:0 0 12px color-mix(in srgb,var(--success) 70%,transparent); animation:radioPulse 1.5s ease-in-out infinite; }
+@keyframes radioPulse { 50% { opacity:.45; transform:scale(.8); } }
+.radio-live-controls { display:flex; justify-content:flex-end; }
+.radio-mic-note { grid-column:1/-1; margin:0; color:var(--text-dim); font-size:11px; }
+.radio-remote-audio { grid-column:1/-1; }
+.radio-voice-player { width:100%; height:38px; }
+@media(max-width:600px) { .radio-live-panel { grid-template-columns:1fr; gap:12px; } .radio-live-controls { justify-content:flex-start; } .radio-mic-note,.radio-remote-audio { grid-column:1; } }
+@media(max-width:600px) { .radio-intro { grid-template-columns:1fr; gap:14px; } .radio-now { padding:12px 14px; } .radio-track { padding:12px; } }
+@media(prefers-reduced-motion:reduce) { .radio-live-indicator.on i { animation:none; } }
 
 </style>
 </head>
@@ -866,6 +902,7 @@ a.np-item:hover { background: var(--surface-2); }
   <a href="#/hot" data-nav="hot"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18.5V12m5 6.5V6m5 12.5v-9m5 9V3.5"/></svg></span><span>Обсуждаемое</span></a>
   <a href="#/rules" data-nav="rules"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v5h5M9 13h6m-6 3.5h6"/></svg></span><span>Правила</span></a>
   <a href="#/media" data-nav="media"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg></span><span>Медиа</span></a>
+  <a href="#/radio" data-nav="radio"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg></span><span>Радио</span></a>
   <a href="#/members" data-nav="members"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20zM16 5a3.5 3.5 0 0 1 0 6.8m2 3a5 5 0 0 1 3.5 4.7V20h-3"/></svg></span><span>Игроки</span></a>
   <a href="#/team" data-nav="team"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3v1.3a5.5 5.5 0 0 0-4 5.2v1.5h14v-1.5a5.5 5.5 0 0 0-4-5.2V6.5a3 3 0 0 0-3-3zM8 14.5v2a4 4 0 0 0 8 0v-2m-4 6v-4"/></svg></span><span>Команда</span></a>
 </aside>
@@ -933,7 +970,7 @@ a.np-item:hover { background: var(--surface-2); }
     </div>
     <nav class="foot-col" aria-label="Форум">
       <h3>Форум</h3>
-      <a href="#/">Главная</a><a href="#/hot">Обсуждаемое</a><a href="#/media">Медиа и видео</a><a href="#/members">Игроки</a><a href="#/team">Команда проекта</a><a href="#/rules">Правила сервера</a>
+      <a href="#/">Главная</a><a href="#/hot">Обсуждаемое</a><a href="#/media">Медиа и видео</a><a href="#/radio">Радио</a><a href="#/members">Игроки</a><a href="#/team">Команда проекта</a><a href="#/rules">Правила сервера</a>
     </nav>
     <nav class="foot-col" aria-label="Документы">
       <h3>Документы</h3>

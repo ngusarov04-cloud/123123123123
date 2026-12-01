@@ -80,11 +80,38 @@ test('legacy databases receive media-review permissions and submission storage',
   const db = Core.seed();
   db._mig = 4;
   delete db.mediaSubmissions;
+  delete db.radioTracks;
   db.roles.find(role => role.id === 'admin').perms = ['users'];
   Core.migrate(db);
   assert.ok(db.mediaSubmissions);
+  assert.deepEqual(db.radioTracks, []);
   assert.ok(db.roles.find(role => role.id === 'admin').perms.includes('mediaReview'));
   assert.ok(db.roles.find(role => role.id === 'webdev').perms.includes('mediaReview'));
+});
+
+test('radio tracks are public, while upload and removal are restricted to Web Developer', () => {
+  const { db, admin, helper } = demo();
+  const owner = db.users['demo-owner'];
+  assert.deepEqual(Core.handle(db, null, 'GET', '/radio/tracks').data.items, []);
+  assert.equal(Core.canManageRadio(db, owner), false);
+  assert.equal(Core.handle(db, helper, 'POST', '/radio/tracks', {
+    title: 'Ночной город', fileId: '0123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
+  }).status, 403);
+  assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${admin.id}/roles`, { roleIds: ['webdev'] }).status, 200);
+  assert.equal(Core.canManageRadio(db, admin), true);
+
+  const added = Core.handle(db, admin, 'POST', '/radio/tracks', {
+    title: 'Ночной город', fileId: '0123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
+  });
+  assert.equal(added.status, 200);
+  assert.equal(added.data.track.title, 'Ночной город');
+  assert.equal(added.data.track.uploader, admin.displayName);
+  assert.equal(added.data.track.fileUrl, '/radio-files/0123456789abcdef01234567');
+  assert.equal(Core.handle(db, helper, 'DELETE', `/radio/tracks/${added.data.track.id}`).status, 403);
+  const removed = Core.handle(db, admin, 'DELETE', `/radio/tracks/${added.data.track.id}`);
+  assert.equal(removed.status, 200);
+  assert.equal(removed.data.fileId, '0123456789abcdef01234567');
+  assert.deepEqual(Core.handle(db, null, 'GET', '/radio/tracks').data.items, []);
 });
 
 test('Discord role sync changes effective permissions without overwriting manual roles', () => {
