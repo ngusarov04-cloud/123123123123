@@ -19,7 +19,8 @@
     users: 'Назначать роли и блокировать участников',
     settings: 'Настройки форума: роли, префиксы, разделы',
     notify: 'Отправлять уведомления всем (колокольчик)',
-    mediaReview: 'Рассматривать заявки в медиа-разделе'
+    mediaReview: 'Рассматривать заявки в медиа-разделе',
+    radioManage: 'Управление радио: эфир, плейлист и заявки'
   };
   const ALL = Object.keys(PERMS);
   const OWNER = 'owner';
@@ -32,12 +33,13 @@
   const isColor = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
   /** Роли, которым доступен режим технических работ. */
   const MAINT_ROLES = ['owner', 'webdev'];
-  const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify', 'mediaReview'] };
+  const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify', 'mediaReview', 'radioManage'] };
+  const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Radio Host', emoji: '🎙️', color: '#a78bfa', rank: 35, perms: ['radioManage'] };
   const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 8;
+  const MIG = 9;
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
@@ -48,6 +50,8 @@
     const wd = db.roles.find(r => r.id === 'webdev');
     if (wd && !(wd.perms || []).includes('notify')) wd.perms = (wd.perms || []).concat('notify');
     if (wd && !(wd.perms || []).includes('mediaReview')) wd.perms = (wd.perms || []).concat('mediaReview');
+    if (wd && !(wd.perms || []).includes('radioManage')) wd.perms = (wd.perms || []).concat('radioManage');
+    if (!db.roles.some(r => r.id === 'radiohost')) db.roles.push(JSON.parse(JSON.stringify(RADIO_HOST_ROLE)));
     const admin = db.roles.find(r => r.id === 'admin');
     if (admin && !(admin.perms || []).includes('mediaReview')) admin.perms = (admin.perms || []).concat('mediaReview');
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
@@ -82,6 +86,7 @@
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
         JSON.parse(JSON.stringify(WEBDEV_ROLE)),
+        JSON.parse(JSON.stringify(RADIO_HOST_ROLE)),
         { id: 'admin', name: 'Администратор', emoji: '🛡️', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'mediaReview'] },
         { id: 'moderator', name: 'Модератор', emoji: '⚔️', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
         { id: 'helper', name: 'Хелпер', emoji: '✨', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
@@ -188,7 +193,7 @@
   const prefixOf = (db, id) => pubPrefix(db.prefixes.find(p => p.id === id));
   const nameOf = u => u.forumName || u.displayName || u.username || u.id;
   const canMaint = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => MAINT_ROLES.includes(id));
-  const canManageRadio = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes('webdev');
+  const canManageRadio = (db, u) => !!u && !u.banned && !roleIdsOf(db, u).includes(OWNER) && (roleIdsOf(db, u).includes('webdev') || permsOf(db, u).includes('radioManage'));
   function pubUser(db, u) {
     const role = highestRole(db, u);
     return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, style: styleOf(db, u), deco: u.dDeco || null, gtag: u.dTag || null, role: pubRole(role), roles: rolesOf(db, u).map(pubRole), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length,

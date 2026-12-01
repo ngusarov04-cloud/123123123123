@@ -118,6 +118,18 @@ test('radio tracks are public, while upload and removal are restricted to Web De
   assert.deepEqual(Core.handle(db, null, 'GET', '/radio/tracks').data.items, []);
 });
 
+
+test('Radio Host role receives radio management access through its dedicated permission', () => {
+  const { db, player } = demo();
+  const hostRole = db.roles.find(role => role.id === 'radiohost');
+  assert.ok(hostRole);
+  assert.ok(hostRole.perms.includes('radioManage'));
+  player.roleId = 'radiohost';
+  player.extraRoles = [];
+  assert.equal(Core.canManageRadio(db, player), true);
+  assert.equal(Core.handle(db, player, 'GET', '/radio/requests').data.canReview, true);
+});
+
 test('radio volume setting is migrated, persisted in range, and defaults for older databases', () => {
   const db = Core.seed({ demo: true });
   db._mig = 6;
