@@ -34,9 +34,10 @@ function formatMessage(value) {
 const enc = encodeURIComponent;
 let me = null, meta = { roles: [], prefixes: [], perms: {}, site: {} };
 const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peers: new Map(),
-  pollTimer: 0, heartbeatTimer: 0, pollBusy: false,
+  pollTimer: 0, heartbeatTimer: 0, pollBusy: false, joining: false, joinRetryAt: 0,
   remoteStream: null, pendingCandidates: [], meter: null, meterFrame: 0, voiceActive: false };
 const radioLiveUi = { timer: 0, busy: false };
+const radioPlayerUi = { busy: false, trackId: '', unlocked: false };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
 const ICON_TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 2.9c.9-.3 1.7.2 1.4 1.4Z"/></svg>';
 /** Кнопки Discord и Telegram: ссылки берутся из настроек сайта (Панель управления). */
@@ -174,9 +175,10 @@ function newRadioPeerId() {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 function setRadioMusicDucked(duck) {
-  radioVoice.voiceActive = !!duck;
+  const active = !!duck, changed = radioVoice.voiceActive !== active;
+  radioVoice.voiceActive = active;
   $$('.radio-audio', content).forEach(audio => {
-    if (duck) {
+    if (active) {
       if (audio.dataset.radioVolume === undefined) audio.dataset.radioVolume = String(audio.volume);
       audio.volume = Math.min(Number(audio.dataset.radioVolume), .25);
     } else if (audio.dataset.radioVolume !== undefined) {
@@ -184,6 +186,9 @@ function setRadioMusicDucked(duck) {
       delete audio.dataset.radioVolume;
     }
   });
+  if (changed && radioVoice.mode === 'host') {
+    for (const peerId of radioVoice.peers.keys()) sendRadioSignal(peerId, 'voice', { active }, 'host');
+  }
 }
 function stopRadioMeter() {
   cancelAnimationFrame(radioVoice.meterFrame); radioVoice.meterFrame = 0;
@@ -240,9 +245,8 @@ function radioListenerLabel(count) {
 }
 function radioLiveButtonHtml(live) {
   if (radioVoice.mode === 'host') return '<button type="button" class="danger" data-radio-stop>Завершить эфир</button>';
-  if (radioVoice.mode === 'listener') return '<button type="button" class="danger" data-radio-stop>Отключиться от эфира</button>';
   if (live.isBroadcaster) return `<button type="button" class="danger" data-radio-stop data-session="${esc(live.broadcasterSessionId)}">Завершить эфир</button>`;
-  if (live.active) return `<button type="button" class="primary" id="radioJoinLive" data-session="${esc(live.sessionId || '')}">Слушать ведущего</button>`;
+  if (live.active) return '';
   return me && me.canManageRadio && !DEMO ? '<button type="button" class="primary" id="radioStartLive">Начать эфир</button>' : '';
 }
 function bindRadioLiveControls(live) {
@@ -251,8 +255,6 @@ function bindRadioLiveControls(live) {
   controls.innerHTML = radioLiveButtonHtml(live);
   const start = $('#radioStartLive', controls);
   if (start) start.onclick = startRadioVoice;
-  const join = $('#radioJoinLive', controls);
-  if (join) join.onclick = () => joinRadioVoice(join.dataset.session);
   $$('[data-radio-stop]', controls).forEach(button => button.onclick = async () => {
     button.disabled = true;
     if (radioVoice.mode !== 'idle') {
@@ -271,12 +273,14 @@ function updateRadioLiveCard(live) {
   indicator.classList.toggle('on', !!live.active);
   $('span', indicator).textContent = live.active ? 'В ЭФИРЕ' : 'ЭФИР ОФЛАЙН';
   stateText.textContent = radioVoice.mode === 'host' ? 'Вы в эфире. Говорите в микрофон.'
-    : radioVoice.mode === 'listener' ? (radioVoice.remoteStream ? `Слушаете ведущего ${live.speaker}.` : 'Подключаемся к эфиру ведущего…')
-      : live.active ? `Сейчас в эфире ${live.speaker}` : 'Сейчас эфир не идёт';
+    : radioVoice.mode === 'listener' ? (radioVoice.remoteStream ? `Слушаете ведущего ${live.speaker}.` : 'Подключаем ведущего автоматически…')
+      : live.active ? `Подключаем ведущего ${live.speaker} автоматически…` : 'Голосовой эфир сейчас не идёт';
   if (count) count.textContent = radioListenerLabel(live.listenerCount);
   bindRadioLiveControls(live);
   if (radioVoice.mode === 'host' && !live.isBroadcaster || radioVoice.mode === 'listener' && !live.active) {
     stopRadioVoice(false).then(() => { toast('Эфир завершён', 'info'); if (parseHash().page === 'radio') viewRadio(); });
+  } else if (live.active && !live.isBroadcaster && radioVoice.mode === 'idle' && !radioVoice.joining && Date.now() >= radioVoice.joinRetryAt && parseHash().page === 'radio') {
+    joinRadioVoice(live.sessionId);
   }
 }
 async function refreshRadioLiveCard() {
@@ -286,6 +290,103 @@ async function refreshRadioLiveCard() {
     const live = await api('GET', '/radio/live');
     if (parseHash().page === 'radio') updateRadioLiveCard(live);
   } catch {} finally { radioLiveUi.busy = false; }
+}
+function applyRadioPlayerState(state) {
+  const audio = $('#radioSharedAudio');
+  const title = $('#radioNowPlaying');
+  const status = $('#radioPlayerStatus');
+  const enable = $('#radioEnableSound');
+  if (!audio || !title || !status) return;
+  if (!state.active || !state.track) {
+    title.textContent = 'Плейлист пока пуст';
+    status.textContent = 'Как только в плейлист добавят треки, радио запустится автоматически.';
+    audio.pause();
+    audio.removeAttribute('src');
+    radioPlayerUi.trackId = '';
+    delete audio.dataset.trackId;
+    delete audio.dataset.radioStartedAt;
+    if (enable) enable.classList.add('hidden');
+    return;
+  }
+  const track = state.track;
+  title.textContent = track.title;
+  status.textContent = state.mode === 'manual' ? 'Трек запущен ведущим для всех слушателей.' : 'Авто-Диджей выбирает треки случайно.';
+  const isNewPlayback = audio.dataset.trackId !== track.id || Number(audio.dataset.radioStartedAt) !== Number(state.startedAt);
+  if (isNewPlayback) {
+    radioPlayerUi.trackId = track.id;
+    audio.dataset.trackId = track.id;
+    audio.dataset.radioStartedAt = String(state.startedAt);
+    audio.src = track.fileUrl;
+    audio.load();
+    const seek = () => {
+      if (audio.dataset.trackId !== track.id || !Number.isFinite(audio.duration)) return;
+      const target = Math.max(0, Number(state.positionMs || 0) / 1000);
+      try { audio.currentTime = Math.min(target, Math.max(0, audio.duration - .25)); } catch {}
+      const durationMs = Math.round(audio.duration * 1000);
+      if (!track.durationMs && me && me.canManageRadio && Number.isSafeInteger(durationMs) && durationMs >= 1000 && durationMs <= 12 * 60 * 60 * 1000) {
+        api('POST', '/radio/player/duration', { trackId: track.id, durationMs }).catch(error => toast('Не удалось сохранить длительность трека: ' + error.message, 'err'));
+      }
+    };
+    audio.addEventListener('loadedmetadata', seek, { once: true });
+    const play = () => audio.play().then(() => {
+      if (enable) enable.classList.add('hidden');
+    }).catch(() => {
+      if (enable) enable.classList.remove('hidden');
+      status.textContent = 'Радио готово. Браузер заблокировал автовоспроизведение — нажмите «Включить звук».';
+    });
+    play();
+  } else if (!audio.paused && Number.isFinite(audio.duration)) {
+    const target = Math.max(0, Number(state.positionMs || 0) / 1000);
+    if (Math.abs(audio.currentTime - target) > 5) {
+      try { audio.currentTime = Math.min(target, Math.max(0, audio.duration - .25)); } catch {}
+    }
+  }
+  if (enable && radioPlayerUi.unlocked) enable.classList.add('hidden');
+}
+async function refreshRadioPlayer() {
+  if (DEMO || radioPlayerUi.busy || parseHash().page !== 'radio') return;
+  radioPlayerUi.busy = true;
+  try {
+    const state = await api('GET', '/radio/player');
+    if (parseHash().page === 'radio') applyRadioPlayerState(state);
+  } catch (error) {
+    const status = $('#radioPlayerStatus');
+    if (status) status.textContent = 'Не удалось получить состояние радио: ' + error.message;
+  } finally { radioPlayerUi.busy = false; }
+}
+function enableRadioSound() {
+  const audio = $('#radioSharedAudio');
+  if (!audio || !audio.src) return;
+  radioPlayerUi.unlocked = true;
+  audio.play().then(() => {
+    const button = $('#radioEnableSound');
+    if (button) button.classList.add('hidden');
+  }).catch(error => toast('Не удалось включить звук: ' + error.message, 'err'));
+}
+async function playRadioTrackForAll(track, button) {
+  const audio = $('#radioSharedAudio');
+  if (audio) {
+    radioPlayerUi.unlocked = true;
+    radioPlayerUi.trackId = track.id;
+    audio.dataset.trackId = track.id;
+    audio.src = track.fileUrl;
+    audio.load();
+    audio.play().catch(() => {
+      const enable = $('#radioEnableSound');
+      if (enable) enable.classList.remove('hidden');
+    });
+  }
+  button.disabled = true;
+  try {
+    await api('POST', '/radio/player/play', { trackId: track.id });
+    toast('Трек запущен для всех слушателей', 'ok');
+    await refreshRadioPlayer();
+  } catch (error) {
+    toast(error.message, 'err');
+    await refreshRadioPlayer();
+  } finally {
+    button.disabled = false;
+  }
 }
 function sendRadioSignal(to, type, data, peerId) {
   radioSignal(to, type, data, peerId).catch(error => {
@@ -314,7 +415,7 @@ async function createRadioPeer(peerId) {
   } else {
     pc.ontrack = event => {
       radioVoice.remoteStream = event.streams[0] || new MediaStream([event.track]);
-      showRadioRemoteAudio(); monitorRadioVoice(radioVoice.remoteStream);
+      showRadioRemoteAudio();
     };
   }
   return record;
@@ -327,6 +428,7 @@ async function handleRadioSignals(messages) {
         const offer = await record.pc.createOffer();
         await record.pc.setLocalDescription(offer);
         await radioSignal(message.peerId, 'offer', record.pc.localDescription.toJSON(), 'host');
+        await radioSignal(message.peerId, 'voice', { active: radioVoice.voiceActive }, 'host');
       } else if (message.type === 'leave') closeRadioPeer(message.peerId);
       else if (message.type === 'answer' || message.type === 'candidate') {
         const record = radioVoice.peers.get(message.peerId);
@@ -352,6 +454,8 @@ async function handleRadioSignals(messages) {
         if (!record) { radioVoice.pendingCandidates.push(message.data); continue; }
         if (record.pc.remoteDescription) await record.pc.addIceCandidate(message.data);
         else record.pendingCandidates.push(message.data);
+      } else if (message.type === 'voice') {
+        setRadioMusicDucked(!!message.data.active);
       }
     }
   }
@@ -403,16 +507,24 @@ async function startRadioVoice() {
 }
 async function joinRadioVoice(sessionId) {
   if (!window.RTCPeerConnection) { toast('Браузер не поддерживает голосовой эфир', 'err'); return; }
-  const button = $('#radioJoinLive'); if (button) { button.disabled = true; button.textContent = 'Подключаемся…'; }
+  if (radioVoice.joining || radioVoice.mode !== 'idle') return;
+  radioVoice.joining = true;
   const peerId = newRadioPeerId();
   try {
     await api('POST', '/radio/live/join', { sessionId, peerId });
+    if (parseHash().page !== 'radio') {
+      await api('POST', '/radio/live/leave', { sessionId, peerId });
+      return;
+    }
     radioVoice.mode = 'listener'; radioVoice.sessionId = sessionId; radioVoice.peerId = peerId; radioVoice.signalErrorShown = false;
+    radioVoice.joinRetryAt = 0; radioVoice.joining = false;
     startRadioTimers(); await viewRadio();
   } catch (error) {
     if (radioVoice.mode !== 'idle') await stopRadioVoice(true);
-    if (button) { button.disabled = false; button.textContent = 'Подключиться к эфиру'; }
+    radioVoice.joinRetryAt = Date.now() + 15000;
     toast(error.message, 'err');
+  } finally {
+    radioVoice.joining = false;
   }
 }
 async function stopRadioVoice(notifyServer = true) {
@@ -430,6 +542,7 @@ async function stopRadioVoice(notifyServer = true) {
   if (radioVoice.stream) radioVoice.stream.getTracks().forEach(track => track.stop());
   stopRadioMeter(); radioVoice.remoteStream = null; radioVoice.mode = 'idle';
   radioVoice.sessionId = ''; radioVoice.peerId = ''; radioVoice.stream = null; radioVoice.signalErrorShown = false; radioVoice.pendingCandidates = [];
+  radioVoice.joining = false;
   const target = $('#radioRemoteAudio'); if (target) target.innerHTML = '';
   return stopped;
 }
@@ -1722,18 +1835,39 @@ async function viewMedia(showArchived = false) {
 }
 
 /* ---------- радио ---------- */
+function readRadioDuration(file) {
+  return new Promise((resolve, reject) => {
+    const probe = document.createElement('audio');
+    const objectUrl = URL.createObjectURL(file);
+    const timeout = setTimeout(() => finish(new Error('Не удалось определить длительность аудиофайла')), 15000);
+    function finish(error, duration) {
+      clearTimeout(timeout);
+      probe.removeAttribute('src'); probe.load(); URL.revokeObjectURL(objectUrl);
+      if (error) reject(error); else resolve(duration);
+    }
+    probe.preload = 'metadata';
+    probe.onloadedmetadata = () => {
+      const durationMs = Math.round(probe.duration * 1000);
+      if (!Number.isSafeInteger(durationMs) || durationMs < 1000 || durationMs > 12 * 60 * 60 * 1000) {
+        finish(new Error('Не удалось определить длительность трека'));
+      } else finish(null, durationMs);
+    };
+    probe.onerror = () => finish(new Error('Не удалось прочитать аудиофайл'));
+    probe.src = objectUrl;
+  });
+}
 async function viewRadio() {
   setTitle('Радио'); setActive('radio');
-  const [trackData, live] = await Promise.all([
+  const [trackData, live, player] = await Promise.all([
     get('/radio/tracks'),
-    DEMO ? Promise.resolve({ active: false, speaker: '', listenerCount: 0, isBroadcaster: false, broadcasterSessionId: '' }) : api('GET', '/radio/live')
+    DEMO ? Promise.resolve({ active: false, speaker: '', listenerCount: 0, isBroadcaster: false, broadcasterSessionId: '' }) : api('GET', '/radio/live'),
+    DEMO ? Promise.resolve({ active: false, track: null, mode: 'auto', startedAt: 0, serverTime: Date.now(), positionMs: 0 }) : api('GET', '/radio/player')
   ]);
   const { items } = trackData;
   const tracks = items.map(track => `<article class="card radio-track" data-radio-track="${esc(track.id)}">
     <div class="radio-track-head"><div class="radio-track-art" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg></div>
       <div class="radio-track-info"><h3>${esc(track.title)}</h3><div class="small muted">Добавил ${esc(track.uploader)} · ${ago(track.uploadedAt)} · ${fmtSize(track.size)}</div></div>
-      ${me && me.canManageRadio ? `<button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : ''}</div>
-    <audio class="radio-audio" controls preload="none" src="${esc(track.fileUrl)}" aria-label="Воспроизвести ${esc(track.title)}"></audio>
+      ${me && me.canManageRadio ? `<button type="button" class="primary radio-play-all" data-radio-play="${esc(track.id)}">▶ В эфир всем</button><button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : '<span class="radio-access">В плейлисте</span>'}</div>
   </article>`).join('');
   const upload = me && me.canManageRadio ? `<section class="panel radio-upload-panel"><div class="radio-section-title"><div><span class="media-kicker">УПРАВЛЕНИЕ ЭФИРОМ</span><h2>Добавить трек</h2></div><span class="radio-access">Web Developer</span></div>
     <form id="radioUploadForm" class="form-grid">
@@ -1741,43 +1875,39 @@ async function viewRadio() {
       <div><label for="radioFile">Аудиофайл *</label><input id="radioFile" name="file" type="file" accept=".mp3,.ogg,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav,audio/flac,audio/mp4" required><div class="hint">MP3, OGG, WAV, FLAC или M4A · до 25 МБ</div></div>
       <div class="wide"><button class="primary" type="submit">Загрузить в радио</button></div>
     </form></section>` : '';
-  const liveButton = radioVoice.mode === 'host'
-    ? '<button type="button" class="danger" data-radio-stop>Завершить эфир</button>'
-    : radioVoice.mode === 'listener'
-      ? '<button type="button" class="danger" data-radio-stop>Отключиться от эфира</button>'
-      : live.isBroadcaster
-        ? `<button type="button" class="danger" data-radio-stop data-session="${esc(live.broadcasterSessionId)}">Завершить эфир</button>`
-        : live.active
-          ? `<button type="button" class="primary" id="radioJoinLive" data-session="${esc(live.sessionId || '')}">Слушать ведущего</button>`
-          : me && me.canManageRadio && !DEMO ? '<button type="button" class="primary" id="radioStartLive">Начать эфир</button>' : '';
+  const liveButton = radioLiveButtonHtml(live);
   const liveMessage = radioVoice.mode === 'host' ? 'Вы в эфире. Говорите в микрофон.'
-    : radioVoice.mode === 'listener' ? 'Подключаемся к эфиру ведущего…'
-      : live.active ? `Сейчас в эфире ${esc(live.speaker)}`
-        : 'Сейчас эфир не идёт';
-  render(`<div class="panel radio-intro"><div class="radio-intro-copy"><span class="media-kicker">PODOLSK RP · RADIO</span><h1>Радио форума</h1><p class="muted">Выбери трек и нажми ▶. Автовоспроизведение отключено — музыку запускаешь ты.</p></div>
-    <div class="radio-now"><span>СЕЙЧАС ИГРАЕТ</span><strong id="radioNowPlaying">Выберите трек из списка</strong></div></div>
+    : radioVoice.mode === 'listener' ? `Ведущий ${esc(live.speaker)} подключён автоматически.`
+      : live.active ? `Подключаем ведущего ${esc(live.speaker)} автоматически…`
+        : 'Голосовой эфир сейчас не идёт';
+  render(`<div class="panel radio-intro"><div class="radio-intro-copy"><span class="media-kicker">PODOLSK RP · RADIO</span><h1>Радио форума</h1><p class="muted">Авто-Диджей случайно выбирает треки и включает их для всех посетителей — вход на форум не нужен.</p></div>
+    <div class="radio-now"><span>СЕЙЧАС ИГРАЕТ</span><strong id="radioNowPlaying">${player.active && player.track ? esc(player.track.title) : 'Эфир запускается автоматически'}</strong>
+      <audio id="radioSharedAudio" class="radio-audio" controls autoplay preload="auto" aria-label="Общий эфир радио"></audio>
+      <p id="radioPlayerStatus" class="small muted">${player.active ? 'Авто-Диджей выбирает треки случайно.' : 'Как только в плейлист добавят треки, радио запустится автоматически.'}</p>
+      <button type="button" id="radioEnableSound" class="primary radio-enable-sound hidden">Включить звук</button>
+    </div></div>
     <section class="panel radio-live-panel"><div class="radio-live-main"><div class="radio-live-indicator ${live.active ? 'on' : ''}"><i></i><span>${live.active ? 'В ЭФИРЕ' : 'ЭФИР ОФЛАЙН'}</span></div>
       <h2>Голосовой эфир</h2><p id="radioLiveStatus" class="muted">${liveMessage}</p>
       <div class="small muted"><span id="radioListenerCount">${live.listenerCount} ${live.listenerCount === 1 ? 'слушатель' : 'слушателей'}</span> · микрофон не записывается</div></div>
       <div class="radio-live-controls">${liveButton}</div><div id="radioRemoteAudio" class="radio-remote-audio"></div>
       ${me && me.canManageRadio ? '<p class="radio-mic-note">Для эфира разрешите доступ к микрофону. Голос передаётся слушателям напрямую и не сохраняется.</p>' : ''}
     </section>
-    ${upload}<section class="panel radio-library"><div class="radio-section-title"><div><h2>Треки</h2><span class="small muted">${tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'трек' : tracks.length < 5 ? 'трека' : 'треков'}` : 'Плейлист пока пуст'}</span></div></div>
+    ${upload}<section class="panel radio-library"><div class="radio-section-title"><div><h2>Плейлист</h2><span class="small muted">${tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'трек' : tracks.length < 5 ? 'трека' : 'треков'}` : 'Плейлист пока пуст'}</span></div><span class="radio-access">Авто-Диджей</span></div>
       ${tracks || emptyBox('Пока тихо', me && me.canManageRadio ? 'Загрузите первый трек — он появится здесь и станет доступен всем посетителям.' : 'Скоро здесь появится музыка.')}</section>`);
   setRadioMusicDucked(radioVoice.voiceActive);
   showRadioRemoteAudio();
+  applyRadioPlayerState(player);
   clearInterval(radioLiveUi.timer);
-  if (!DEMO) radioLiveUi.timer = setInterval(refreshRadioLiveCard, 3500);
-  $$('.radio-audio', content).forEach(audio => {
-    audio.addEventListener('play', () => {
-      $$('.radio-audio', content).forEach(other => { if (other !== audio) other.pause(); });
-      $('#radioNowPlaying').textContent = audio.closest('.radio-track').querySelector('h3').textContent;
-    });
-  });
+  if (!DEMO) radioLiveUi.timer = setInterval(() => { refreshRadioLiveCard(); refreshRadioPlayer(); }, 3500);
+  const playerAudio = $('#radioSharedAudio');
+  if (playerAudio) {
+    playerAudio.addEventListener('play', () => { radioPlayerUi.unlocked = true; $('#radioEnableSound')?.classList.add('hidden'); });
+    playerAudio.addEventListener('ended', refreshRadioPlayer);
+  }
+  const enableSound = $('#radioEnableSound');
+  if (enableSound) enableSound.onclick = enableRadioSound;
   const startLive = $('#radioStartLive');
   if (startLive) startLive.onclick = startRadioVoice;
-  const joinLive = $('#radioJoinLive');
-  if (joinLive) joinLive.onclick = () => joinRadioVoice(joinLive.dataset.session);
   $$('[data-radio-stop]', content).forEach(button => button.onclick = async () => {
     button.disabled = true;
     if (radioVoice.mode !== 'idle') {
@@ -1787,6 +1917,10 @@ async function viewRadio() {
       catch (error) { toast(error.message, 'err'); }
     }
     await viewRadio();
+  });
+  $$('[data-radio-play]', content).forEach(button => button.onclick = () => {
+    const track = items.find(item => item.id === button.dataset.radioPlay);
+    if (track) playRadioTrackForAll(track, button);
   });
   $$('[data-radio-delete]', content).forEach(button => button.onclick = async () => {
     const card = button.closest('[data-radio-track]'), id = card.dataset.radioTrack;
@@ -1801,16 +1935,19 @@ async function viewRadio() {
     const button = $('button[type="submit"]', form), file = $('input[name="file"]', form).files[0];
     if (!file) return toast('Выберите аудиофайл', 'err');
     if (file.size > 25 * 1048576) return toast('Аудиофайл больше 25 МБ', 'err');
-    button.disabled = true; button.textContent = 'Загружаем трек…';
+    button.disabled = true; button.textContent = 'Читаем аудиофайл…';
     try {
       const title = $('input[name="title"]', form).value.trim();
-      const response = await fetch('/api/radio/upload?name=' + enc(title), { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+      const durationMs = await readRadioDuration(file);
+      button.textContent = 'Загружаем трек…';
+      const response = await fetch('/api/radio/upload?name=' + enc(title) + '&durationMs=' + durationMs, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Не удалось загрузить трек');
       toast('Трек добавлен в радио', 'ok'); await viewRadio();
     } catch (err) { toast(err.message, 'err'); }
     finally { button.disabled = false; button.textContent = 'Загрузить в радио'; }
   });
+  if (live.active && !live.isBroadcaster && radioVoice.mode === 'idle' && !radioVoice.joining && Date.now() >= radioVoice.joinRetryAt && !DEMO) joinRadioVoice(live.sessionId);
 }
 
 /* ---------- правила сервера ---------- */

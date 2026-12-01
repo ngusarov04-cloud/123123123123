@@ -101,12 +101,16 @@ test('radio tracks are public, while upload and removal are restricted to Web De
   assert.equal(Core.canManageRadio(db, admin), true);
 
   const added = Core.handle(db, admin, 'POST', '/radio/tracks', {
-    title: 'Ночной город', fileId: '0123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
+    title: 'Ночной город', fileId: '0123456789abcdef01234567', mime: 'audio/mpeg', size: 1024, durationMs: 180000
   });
   assert.equal(added.status, 200);
   assert.equal(added.data.track.title, 'Ночной город');
   assert.equal(added.data.track.uploader, admin.displayName);
   assert.equal(added.data.track.fileUrl, '/radio-files/0123456789abcdef01234567');
+  assert.equal(added.data.track.durationMs, 180000);
+  assert.equal(Core.handle(db, admin, 'POST', '/radio/tracks', {
+    title: 'Неверная длительность', fileId: '1123456789abcdef01234567', mime: 'audio/mpeg', size: 1024, durationMs: -1
+  }).status, 400);
   assert.equal(Core.handle(db, helper, 'DELETE', `/radio/tracks/${added.data.track.id}`).status, 403);
   const removed = Core.handle(db, admin, 'DELETE', `/radio/tracks/${added.data.track.id}`);
   assert.equal(removed.status, 200);

@@ -368,14 +368,21 @@ async function handleRadioUpload(req, res, ip) {
   const mime = sniffAudio(buf);
   if (!mime) return send(res, 415, { error: 'Поддерживаются MP3, OGG, WAV, FLAC и M4A' });
   const id = crypto.randomBytes(12).toString('hex');
-  const title = req.url ? new URL(req.url, 'http://localhost').searchParams.get('name') || '' : '';
+  const search = req.url ? new URL(req.url, 'http://localhost').searchParams : new URLSearchParams();
+  const title = search.get('name') || '';
+  const durationText = search.get('durationMs');
+  const durationMs = durationText == null ? 0 : Number(durationText);
+  if (!Number.isSafeInteger(durationMs) || durationMs < 0 || durationMs > 12 * 60 * 60 * 1000) {
+    return send(res, 400, { error: 'Не удалось определить длительность трека' });
+  }
   try { await putBlob(id, mime, buf); }
   catch (e) { console.error('Не удалось сохранить аудиофайл:', e.message); return send(res, 500, { error: 'Не удалось сохранить аудиофайл' }); }
-  const result = Core.handle(db, me, 'POST', '/radio/tracks', { fileId: id, title, mime, size: buf.length });
+  const result = Core.handle(db, me, 'POST', '/radio/tracks', { fileId: id, title, mime, size: buf.length, durationMs });
   if (result.status >= 400) {
     try { await delBlob(id); } catch (e) { console.error('Не удалось удалить несохранённый аудиофайл:', e.message); }
     return send(res, result.status, result.data);
   }
+  ensureRadioPlayer();
   scheduleSave(); broadcast('change');
   return send(res, 200, result.data);
 }
@@ -724,6 +731,65 @@ function serveStatic(req, res, pathname) {
 const RADIO_PEER_ID = /^[a-f0-9]{24}$/;
 const radioSignalQueues = new Map();
 let radioBroadcast = null;
+let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto' };
+function chooseRadioTrack(excludeId) {
+  const tracks = db.radioTracks || [];
+  if (!tracks.length) return null;
+  const choices = tracks.length > 1 ? tracks.filter(track => track.id !== excludeId) : tracks;
+  return choices[Math.floor(Math.random() * choices.length)] || null;
+}
+function setRadioPlayerTrack(track, mode, now) {
+  radioPlayerState = { trackId: track.id, startedAt: now, mode };
+}
+function ensureRadioPlayer(now = Date.now()) {
+  const tracks = db.radioTracks || [];
+  if (!tracks.length) {
+    radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto' };
+    return null;
+  }
+  let current = tracks.find(track => track.id === radioPlayerState.trackId);
+  if (!current) {
+    current = chooseRadioTrack('');
+    setRadioPlayerTrack(current, 'auto', now);
+  } else {
+    const durationMs = Number(current.durationMs) || 0;
+    if (durationMs > 0 && now - radioPlayerState.startedAt >= durationMs) {
+      current = chooseRadioTrack(current.id);
+      setRadioPlayerTrack(current, 'auto', now);
+    }
+  }
+  return current;
+}
+function radioPlayerRoute(method, pathname, me, body) {
+  const fail = (status, error) => ({ status, data: { error } });
+  const allowed = Core.handle(db, me, 'GET', '/radio/tracks');
+  if (allowed.status >= 400) return { status: allowed.status, data: allowed.data };
+  if (method === 'GET' && pathname === '/api/radio/player') {
+    const now = Date.now(), current = ensureRadioPlayer(now);
+    const track = current && allowed.data.items.find(item => item.id === current.id);
+    return { status: 200, data: { active: !!track, track: track || null,
+      mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
+      serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0 } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/play') {
+    if (!Core.canManageRadio(db, me)) return fail(403, 'Запускать треки для всех может только Web Developer');
+    const track = (db.radioTracks || []).find(item => item.id === String(body.trackId || ''));
+    if (!track) return fail(404, 'Трек не найден');
+    setRadioPlayerTrack(track, 'manual', Date.now());
+    return { status: 200, data: { ok: true } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/duration') {
+    if (!Core.canManageRadio(db, me)) return fail(403, 'Обновлять длительность трека может только Web Developer');
+    const track = (db.radioTracks || []).find(item => item.id === String(body.trackId || ''));
+    const durationMs = Number(body.durationMs);
+    if (!track) return fail(404, 'Трек не найден');
+    if (!Number.isSafeInteger(durationMs) || durationMs < 1000 || durationMs > 12 * 60 * 60 * 1000) return fail(400, 'Недопустимая длительность трека');
+    track.durationMs = durationMs;
+    scheduleSave();
+    return { status: 200, data: { ok: true } };
+  }
+  return fail(404, 'Не найдено');
+}
 function radioQueue(peerId, message) {
   const queue = radioSignalQueues.get(peerId) || [];
   if (queue.length < 100) queue.push(message);
@@ -798,7 +864,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
     try { data = JSON.stringify(body.data); } catch { return fail(400, 'Неверный сигнал'); }
     if (!data || data.length > 32000) return fail(400, 'Сигнал слишком большой');
     if (body.peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me)) {
-      if (!radioBroadcast.listeners.has(body.to) || !['offer', 'candidate', 'end'].includes(body.type)) return fail(400, 'Неверный адрес или тип сигнала');
+      if (!radioBroadcast.listeners.has(body.to) || !['offer', 'candidate', 'end', 'voice'].includes(body.type)) return fail(400, 'Неверный адрес или тип сигнала');
       radioBroadcast.lastSeenAt = now;
       if (body.type === 'end') {
         radioBroadcast.listeners.delete(body.to);
@@ -876,6 +942,10 @@ const server = http.createServer(async (req, res) => {
       let body = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
       const me = sessionUser(req);
+      if (p === '/api/radio/player' || p.startsWith('/api/radio/player/')) {
+        const result = radioPlayerRoute(req.method, p, me, body);
+        return send(res, result.status, result.data);
+      }
       if (p === '/api/radio/live' || p.startsWith('/api/radio/live/')) {
         const result = radioLiveRoute(req.method, p, u.searchParams, me, body);
         return send(res, result.status, result.data);

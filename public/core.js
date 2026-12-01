@@ -318,7 +318,7 @@
   const pubRadioTrack = (db, track) => {
     const uploader = db.users[track.uploaderId];
     return { id: track.id, title: track.title, fileUrl: '/radio-files/' + track.fileId,
-      mime: track.mime, size: track.size, uploadedAt: track.uploadedAt,
+      mime: track.mime, size: track.size, durationMs: track.durationMs || 0, uploadedAt: track.uploadedAt,
       uploader: uploader ? nameOf(uploader) : 'Удалённый аккаунт' };
   };
 
@@ -430,9 +430,11 @@
       need(/^[a-f0-9]{24}$/.test(String(body.fileId || '')), 400, 'Не удалось сохранить аудиофайл');
       need(['audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/flac', 'audio/mp4'].includes(body.mime), 400, 'Неподдерживаемый аудиоформат');
       need(Number.isInteger(body.size) && body.size > 0 && body.size <= 25 * 1048576, 400, 'Недопустимый размер файла');
+      const durationMs = body.durationMs == null ? 0 : Number(body.durationMs);
+      need(Number.isSafeInteger(durationMs) && durationMs >= 0 && durationMs <= 12 * 60 * 60 * 1000, 400, 'Недопустимая длительность трека');
       db.radioTracks = db.radioTracks || [];
       need(!db.radioTracks.some(track => track.fileId === body.fileId), 409, 'Этот файл уже добавлен');
-      const track = { id: nextId(db, 'r'), fileId: body.fileId, title, mime: body.mime, size: body.size, uploaderId: me.id, uploadedAt: Date.now() };
+      const track = { id: nextId(db, 'r'), fileId: body.fileId, title, mime: body.mime, size: body.size, durationMs, uploaderId: me.id, uploadedAt: Date.now() };
       db.radioTracks.push(track);
       wrote(me);
       return { ok: true, track: pubRadioTrack(db, track) };
