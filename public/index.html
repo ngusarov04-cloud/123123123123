@@ -714,6 +714,33 @@ a.np-item:hover { background: var(--surface-2); }
 .lb-cap { position: absolute; bottom: 14px; left: 0; right: 0; text-align: center; font-size: 12px; color: #b8c4de; }
 .lb-cap a { color: #8cc0ff; margin-left: 10px; }
 
+
+/* ===== интерактивные термины и медиа-заявки ===== */
+.term-detail { padding:0; overflow:hidden; transition:border-color .22s,transform .22s,box-shadow .22s; }
+.term-detail summary { list-style:none; cursor:pointer; padding:13px 15px; user-select:none; }
+.term-detail summary::-webkit-details-marker { display:none; }
+.term-detail summary b { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.term-detail summary b i { display:grid; place-items:center; width:24px; height:24px; border-radius:8px; background:var(--accent-bg); color:var(--accent); font-style:normal; transition:transform .25s; }
+.term-detail[open] summary b i { transform:rotate(45deg); }
+.term-detail summary span { display:block; margin-top:4px; font-size:12px; color:var(--text-muted); }
+.term-expanded { padding:0 15px 15px; color:var(--text); line-height:1.65; animation:ruleRise .24s ease both; }
+.term-detail[open] { border-color:var(--accent); box-shadow:0 8px 26px rgba(37,99,235,.10); }
+.media-intro { overflow:hidden; position:relative; background:linear-gradient(115deg,var(--surface),color-mix(in srgb,var(--accent-bg) 70%,var(--surface))); }
+.media-kicker { color:var(--accent); font:800 11px var(--font); letter-spacing:.16em; }
+.media-intro h1 { margin:8px 0; font-size:clamp(25px,4vw,36px); }
+.media-intro p { max-width:650px; }
+.media-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:22px; }
+.media-steps div { display:flex; align-items:center; gap:10px; padding:12px; border:1px solid var(--border); border-radius:12px; background:color-mix(in srgb,var(--surface) 75%,transparent); font-size:12px; }
+.media-steps b { color:var(--accent); font:800 19px var(--display); }
+.media-form-panel h2,.media-guide h2 { margin-top:0; }
+.media-consent label { display:flex; align-items:flex-start; gap:9px; font-weight:500; }
+.media-consent input { width:auto; margin-top:3px; }
+.media-send { min-height:46px; padding:0 20px; box-shadow:0 8px 24px rgba(37,99,235,.2); transition:transform .2s,box-shadow .2s; }
+.media-send:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 12px 30px rgba(37,99,235,.28); }
+.media-guide li { margin:9px 0; line-height:1.55; }
+@media(max-width:600px) { .media-steps { grid-template-columns:1fr; } }
+@media(prefers-reduced-motion:reduce) { .term-detail,.term-detail summary b i,.media-send { transition:none; } }
+
 </style>
 </head>
 <body>
@@ -730,6 +757,7 @@ a.np-item:hover { background: var(--surface-2); }
       <a href="#/" data-nav="home">Форум</a>
       <a href="#/hot" data-nav="hot">Обсуждаемое</a>
       <a href="#/rules" data-nav="rules">Правила</a>
+      <a href="#/media" data-nav="media">Медиа</a>
       <a href="#/members" data-nav="members">Игроки</a>
       <a href="#/team" data-nav="team">Команда</a>
     </nav>

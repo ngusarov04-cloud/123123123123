@@ -24,6 +24,7 @@ const SECURE = BASE_URL.startsWith('https://');
 const CLIENT_ID = env.DISCORD_CLIENT_ID || '';
 const CLIENT_SECRET = env.DISCORD_CLIENT_SECRET || '';
 const OWNER_ID = env.OWNER_DISCORD_ID || '';
+const MEDIA_WEBHOOK_URL = env.MEDIA_WEBHOOK_URL || '';
 const INVITE = env.DISCORD_INVITE || 'https://discord.gg/ZqnjHgFE4A';
 const INVITE_CODE = INVITE.split('/').pop().split('?')[0];
 const REQUIRE_GUILD = env.REQUIRE_GUILD !== 'false';
@@ -566,6 +567,27 @@ const server = http.createServer(async (req, res) => {
       let body = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
       const me = sessionUser(req);
+      /* ── заявка на публикацию: отправляется в выделенный Discord webhook ── */
+      if (p === '/api/media/submit' && req.method === 'POST') {
+        if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord, чтобы отправить заявку' });
+        if (!MEDIA_WEBHOOK_URL) return send(res, 503, { error: 'Медиа-канал ещё не подключён. Администратору нужно задать MEDIA_WEBHOOK_URL в переменных сервера.' });
+        const title = String(body.title || '').trim().slice(0, 100);
+        const author = String(body.author || '').trim().slice(0, 50);
+        const link = String(body.url || '').trim();
+        const type = String(body.type || 'Видео').slice(0, 40);
+        const org = String(body.org || '').trim().slice(0, 60);
+        const description = String(body.description || '').trim().slice(0, 1500);
+        let parsed; try { parsed = new URL(link); } catch {}
+        if (!title || !author || !parsed || !['http:', 'https:'].includes(parsed.protocol)) return send(res, 400, { error: 'Укажите название, игровой ник и корректную ссылку http/https' });
+        const payload = { username: 'Podolsk RP · Media', allowed_mentions: { parse: [] }, embeds: [{ title: '🎬 Новая заявка на публикацию', color: 0x4f8cff, fields: [
+          { name: 'Название', value: title, inline: false }, { name: 'Игровой ник', value: author, inline: true },
+          { name: 'Тип', value: type, inline: true }, { name: 'Организация', value: org || 'Не указана', inline: true },
+          { name: 'Ссылка на материал', value: link, inline: false }, { name: 'Описание', value: description || 'Не указано', inline: false },
+          { name: 'Отправитель форума', value: `${String(me.name || 'Участник').slice(0, 70)} · ${String(me.id).slice(0, 24)}`, inline: false }
+        ], timestamp: new Date().toISOString() }] };
+        try { const wr = await fetch(MEDIA_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); if (!wr.ok) throw new Error('HTTP ' + wr.status); return send(res, 200, { ok: true }); }
+        catch (e) { console.error('Media webhook:', e.message); return send(res, 502, { error: 'Не удалось отправить заявку в Discord. Попробуйте позже.' }); }
+      }
       /* ── состояние хранилища (только Владелец и Web Developer) ── */
       if (p === '/api/admin/storage' && req.method === 'GET') {
         const who = Core.handle(db, me, 'GET', '/me').data.user;

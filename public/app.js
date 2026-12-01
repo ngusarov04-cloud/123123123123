@@ -385,6 +385,7 @@ function openLightbox(srcs, idx) {
   document.body.appendChild(lb); show(idx); $('.lb-close', lb).focus();
 }
 document.addEventListener('click', e => {
+  if (e.target.closest('.term-detail summary')) { try { const C = window.AudioContext || window.webkitAudioContext; if (C) { const c = new C(), o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(720, c.currentTime); o.frequency.exponentialRampToValueAtTime(460, c.currentTime + .045); g.gain.setValueAtTime(.035, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .055); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .06); o.onended = () => c.close(); } } catch {} }
   const b = e.target.closest('.media-img'); if (!b) return;
   const all = $$('.media-img', b.closest('.media-imgs'));
   openLightbox(all.map(x => x.dataset.src), all.indexOf(b));
@@ -401,7 +402,7 @@ function setTitle(t) {
   document.title = t + ' · Podolsk RP';
 }
 function setActive(key) {
-  const top = ['rules', 'members', 'team', 'hot'].includes(key) ? key : key === '' || key === 'none' ? '' : 'home';
+  const top = ['rules', 'members', 'team', 'hot', 'media'].includes(key) ? key : key === '' || key === 'none' ? '' : 'home';
   $$('.mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === top));
 }
 function render(html, keepScroll) {
@@ -499,6 +500,7 @@ async function route(keepScroll) {
     else if (page === 'player' && id) await viewPlayer(id);
     else if (page === 'my') await viewMy();
     else if (page === 'rules') viewRules();
+    else if (page === 'media') viewMedia();
     else if (page === 'admin' && id === 'users') await viewUsers();
     else if (page === 'admin' && ['roles', 'prefixes', 'sections'].includes(id)) await viewConfig(id, keepScroll);
     else await viewHome();
@@ -1298,6 +1300,31 @@ async function viewConfig(kind, keepScroll) {
   });
 }
 
+/* ---------- отправка материалов в медиа-команду ---------- */
+async function viewMedia() {
+  setTitle('Медиа-раздел'); setActive('media');
+  render(`<div class="panel media-intro"><span class="media-kicker">🎬 PODOLSK RP · MEDIA</span><h1>Публикация медиа</h1><p class="muted">Заполните карточку видео — заявка автоматически отправится в канал медиа-команды Discord.</p><div class="media-steps"><div><b>01</b><span>Подготовьте ссылку на видео</span></div><div><b>02</b><span>Заполните информацию</span></div><div><b>03</b><span>Отправьте на проверку</span></div></div></div>
+  <div class="panel media-form-panel"><h2>📝 Информация о видео</h2><form id="mediaSubmitForm" class="form-grid">
+    <div><label for="mediaTitle">Название видео *</label><input id="mediaTitle" name="title" required maxlength="100" placeholder="Например: Погоня за нарушителем"></div>
+    <div><label for="mediaAuthor">Ваш игровой ник *</label><input id="mediaAuthor" name="author" required maxlength="50" value="${esc(me?.gameName || me?.name || '')}" placeholder="Имя Фамилия"></div>
+    <div class="wide"><label for="mediaUrl">Ссылка на видео *</label><input id="mediaUrl" name="url" type="url" required maxlength="500" placeholder="https://youtu.be/... или https://vk.com/video..."><div class="hint">Подойдут YouTube, VK Видео и другие публичные ссылки.</div></div>
+    <div><label for="mediaType">Тип публикации *</label><select id="mediaType" name="type" required><option value="Видео">Видео</option><option value="Клип / Shorts">Клип / Shorts</option><option value="Трансляция">Трансляция</option><option value="Скриншоты">Скриншоты</option></select></div>
+    <div><label for="mediaOrg">Организация / фракция</label><input id="mediaOrg" name="org" maxlength="60" placeholder="Необязательно"></div>
+    <div class="wide"><label for="mediaDesc">Описание и дополнительная информация</label><textarea id="mediaDesc" name="description" rows="4" maxlength="1500" placeholder="Кратко расскажите, что происходит в видео, укажите участников и важные детали…"></textarea></div>
+    <div class="wide media-consent"><label><input type="checkbox" id="mediaConfirm" required> Подтверждаю, что ссылка открывается и материал можно публиковать на площадках проекта.</label></div>
+    <div class="wide"><button class="primary media-send" type="submit">🚀 Отправить в медиа-команду</button><span class="hint">Для отправки необходимо войти через Discord.</span></div>
+  </form></div>
+  <div class="panel media-guide"><h2>📌 Как правильно заполнить заявку</h2><ol><li><b>Название:</b> коротко и по делу, без CAPS LOCK.</li><li><b>Ссылка:</b> проверьте доступ — видео должно открываться без запроса доступа.</li><li><b>Тип публикации:</b> выберите формат материала.</li><li><b>Описание:</b> укажите контекст, участников, организацию и таймкоды, если они важны.</li><li><b>Проверка:</b> после отправки заявка появится в закрытом канале команды. Дождитесь ответа модератора.</li></ol></div>`);
+  const form = $('#mediaSubmitForm');
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); const btn = $('button[type="submit"]', form); const data = Object.fromEntries(new FormData(form));
+    btn.disabled = true; btn.textContent = 'Отправляем…';
+    try { await api('POST', '/media/submit', data); toast('Заявка отправлена в медиа-команду!', 'ok'); form.reset(); }
+    catch (err) { toast(err.message, 'err'); }
+    finally { btn.disabled = false; btn.textContent = '🚀 Отправить в медиа-команду'; }
+  });
+}
+
 /* ---------- правила сервера ---------- */
 function punClass(p) {
   if (/Бан|Кик/.test(p)) return 'p-ban';
@@ -1339,7 +1366,7 @@ function viewRules() {
       '<button type="button" data-go="pun">Наказания</button>';
     if (!total) { body.innerHTML = `<div class="panel"><div class="empty"><b>Ничего не найдено</b>Попробуйте другое слово или аббревиатуру: DM, MG, /me…</div></div>`; return; }
     body.innerHTML =
-      (terms.length ? `<div class="panel rsec" id="r-terms"><h2>Термины</h2><div class="terms">${terms.map(t => `<div class="term"><b>${hl(t.t, q)}</b><span>${hl(t.d, q)}</span></div>`).join('')}</div></div>` : '') +
+      (terms.length ? `<div class="panel rsec" id="r-terms"><h2>Термины</h2><div class="terms">${terms.map(t => `<details class="term term-detail"><summary><b>${hl(t.t, q)} <i>＋</i></b><span>Нажмите, чтобы раскрыть определение</span></summary><div class="term-expanded">${hl(t.d, q)}</div></details>`).join('')}</div></div>` : '') +
       secs.map(({ sec, items }) => `
         <div class="panel rsec" id="r-${esc(sec.id)}">
           <h2><em>${sec.n}.</em> ${esc(sec.title)}</h2>
