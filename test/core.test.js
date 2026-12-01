@@ -56,6 +56,7 @@ test('media submissions accept video links, stay private, and require review per
   assert.equal(Core.handle(db, helper, 'GET', '/media/submissions').data.items.length, 0);
   assert.ok(Core.handle(db, admin, 'GET', '/notifications').data.items.some(n => n.type === 'media_submitted'));
   assert.equal(Core.handle(db, admin, 'GET', '/media/submissions').data.items.length, 1);
+  assert.equal(Core.handle(db, admin, 'POST', `/media/submissions/${submitted.data.submission.id}/archive`, { archived: true }).status, 409);
   assert.equal(Core.handle(db, helper, 'POST', `/media/submissions/${submitted.data.submission.id}/review`, { status: 'approved' }).status, 403);
   assert.equal(Core.handle(db, admin, 'POST', `/media/submissions/${submitted.data.submission.id}/review`, { status: 'rejected' }).status, 400);
 
@@ -65,6 +66,14 @@ test('media submissions accept video links, stay private, and require review per
   assert.equal(rejected.status, 200);
   assert.equal(rejected.data.submission.status, 'rejected');
   assert.ok(Core.handle(db, player, 'GET', '/notifications').data.items.some(n => n.type === 'media_rejected' && n.text.includes('Не соответствует правилам')));
+  const archivePath = `/media/submissions/${submitted.data.submission.id}/archive`;
+  assert.equal(Core.handle(db, helper, 'POST', archivePath, { archived: true }).status, 403);
+  assert.equal(Core.handle(db, admin, 'POST', archivePath, { archived: true }).status, 200);
+  assert.equal(Core.handle(db, admin, 'GET', '/media/submissions').data.items.length, 0);
+  assert.equal(Core.handle(db, admin, 'GET', '/media/submissions?archived=1').data.items.length, 1);
+  assert.equal(Core.handle(db, player, 'GET', '/media/submissions').data.items.length, 1);
+  assert.equal(Core.handle(db, admin, 'POST', archivePath, { archived: false }).status, 200);
+  assert.equal(Core.handle(db, admin, 'GET', '/media/submissions').data.items.length, 1);
 });
 
 test('legacy databases receive media-review permissions and submission storage', () => {

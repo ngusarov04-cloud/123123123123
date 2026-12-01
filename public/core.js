@@ -416,9 +416,15 @@
     if (GET && p === '/media/submissions') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы посмотреть заявки');
       const review = can(db, me, 'mediaReview');
-      return { canReview: review, items: (db.mediaSubmissions || [])
-        .filter(s => review || s.userId === me.id)
-        .sort((a, b) => b.createdAt - a.createdAt).slice(0, 100).map(s => pubMedia(db, s)) };
+      const archived = review && q.archived === '1';
+      const submissions = db.mediaSubmissions || [];
+      return { canReview: review, showArchived: archived,
+        archivedCount: review ? submissions.filter(s => s.status !== 'pending' && s.staffArchived).length : 0,
+        items: submissions.filter(s => review
+          ? !!s.staffArchived === archived
+          : s.userId === me.id)
+          .sort((a, b) => b.createdAt - a.createdAt).slice(0, 100)
+          .map(s => Object.assign(pubMedia(db, s), review ? { staffArchived: !!s.staffArchived } : {})) };
     }
     if (method === 'POST' && p === '/media/submissions') {
       checkWrite(db, me);
@@ -440,6 +446,15 @@
         }
       });
       return { ok: true, submission: pubMedia(db, submission) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/media\/submissions\/([\w-]+)\/archive$/))) {
+      need(can(db, me, 'mediaReview'), 403, 'Нет права убирать медиа-заявки из очереди');
+      const submission = (db.mediaSubmissions || []).find(s => s.id === m[1]);
+      need(submission, 404, 'Заявка не найдена');
+      need(submission.status !== 'pending', 409, 'Сначала рассмотрите заявку');
+      need(typeof body.archived === 'boolean', 400, 'Не указан статус архива');
+      submission.staffArchived = body.archived;
+      return { ok: true, staffArchived: submission.staffArchived };
     }
     if (method === 'POST' && (m = p.match(/^\/media\/submissions\/([\w-]+)\/review$/))) {
       need(can(db, me, 'mediaReview'), 403, 'Нет права рассматривать медиа-заявки');
