@@ -216,6 +216,20 @@ function applyRadioMusicVolume() {
 function radioAutoPlayAllowed() {
   return !(me && (me.canManageRadio || me.canMaintenance)) || radioPlayerUi.unlocked;
 }
+function radioJingleEffectFile(track) {
+  return {
+    'podolsk-radio-ident-1': '/radio-channel-switch.wav',
+    'podolsk-radio-ident-2': '/radio-static.wav',
+    'podolsk-radio-ident-3': '/radio-tuning-click.wav'
+  }[track && track.id] || '';
+}
+function radioJingleEffectPeriod(state) {
+  const track = state && state.track;
+  const audioDurationMs = Number(track && track.audioDurationMs);
+  if (!track || !track.id.startsWith('podolsk-radio-ident-') || !Number.isFinite(audioDurationMs)) return false;
+  const positionMs = Number(state.positionMs || 0) + Math.max(0, Date.now() - Number(state.serverTime || Date.now()));
+  return positionMs >= audioDurationMs;
+}
 function clearRadioNextAudio() {
   const audio = $('#radioNextAudio');
   if (!audio) return;
@@ -232,30 +246,39 @@ function scheduleRadioJingleEffect(state) {
   if (!track || !track.id.startsWith('podolsk-radio-ident-') || !state.transitionAt) {
     clearTimeout(radioPlayerUi.jingleFxTimer);
     radioPlayerUi.jingleFxTimer = 0;
-    if (fx.paused) radioPlayerUi.jingleFxKey = '';
+    if (!fx.paused) { fx.pause(); fx.currentTime = 0; }
+    radioPlayerUi.jingleFxKey = '';
     return;
   }
   const key = `${track.id}:${state.startedAt}`;
   if (radioPlayerUi.jingleFxKey === key) return;
-  const effect = {
-    'podolsk-radio-ident-1': '/radio-channel-switch.wav',
-    'podolsk-radio-ident-2': '/radio-static.wav',
-    'podolsk-radio-ident-3': '/radio-tuning-click.wav'
-  }[track.id];
+  if (!radioAutoPlayAllowed()) {
+    clearTimeout(radioPlayerUi.jingleFxTimer);
+    radioPlayerUi.jingleFxTimer = 0;
+    radioPlayerUi.jingleFxKey = '';
+    return;
+  }
+  const effect = radioJingleEffectFile(track);
   if (!effect) return;
   clearTimeout(radioPlayerUi.jingleFxTimer);
+  if (!fx.paused) { fx.pause(); fx.currentTime = 0; }
   radioPlayerUi.jingleFxKey = key;
   if (fx.getAttribute('src') !== effect) {
     fx.src = effect;
     fx.load();
   }
-  const delay = Math.max(0, Number(state.transitionAt) - Number(state.serverTime || Date.now()) - 250);
+  const effectAt = Number(state.startedAt) + Number(track.audioDurationMs);
+  const delay = Math.max(0, effectAt - Number(state.serverTime || Date.now()));
   radioPlayerUi.jingleFxTimer = setTimeout(() => {
     radioPlayerUi.jingleFxTimer = 0;
     const current = radioPlayerUi.state;
     if (!current || !current.track || current.track.id !== track.id || Number(current.startedAt) !== Number(state.startedAt)) return;
+    if (!radioAutoPlayAllowed()) { radioPlayerUi.jingleFxKey = ''; return; }
     fx.currentTime = 0;
-    fx.play().catch(error => console.warn('Не удалось воспроизвести звуковую отбивку радио:', error.message));
+    fx.play().catch(error => {
+      radioPlayerUi.jingleFxKey = '';
+      console.warn('Не удалось воспроизвести звуковую отбивку радио:', error.message);
+    });
   }, delay);
 }
 function scheduleRadioCrossfade(state) {
@@ -278,11 +301,17 @@ function startRadioCrossfade(state) {
   radioPlayerUi.crossfadeTimer = 0;
   const outgoing = $('#radioSharedAudio'), incoming = $('#radioNextAudio');
   const current = radioPlayerUi.state;
+  const outgoingIsEndedJingle = () => state.track.id.startsWith('podolsk-radio-ident-')
+    && (outgoing && outgoing.ended || radioJingleEffectPeriod(state));
   if (!outgoing || !incoming || !current || !current.track || !state.nextTrack
     || current.track.id !== state.track.id || Number(current.startedAt) !== Number(state.startedAt)
-    || outgoing.dataset.trackId !== state.track.id || outgoing.paused || !radioAutoPlayAllowed()) return;
+    || outgoing.dataset.trackId !== state.track.id
+    || (outgoing.paused && !outgoingIsEndedJingle())
+    || !radioAutoPlayAllowed()) return;
   const begin = () => {
-    if (outgoing.dataset.trackId !== state.track.id || outgoing.paused || !radioAutoPlayAllowed()) return;
+    if (outgoing.dataset.trackId !== state.track.id
+      || (outgoing.paused && !outgoingIsEndedJingle())
+      || !radioAutoPlayAllowed()) return;
     try { incoming.currentTime = 0; } catch {}
     incoming.volume = 0;
     incoming.dataset.trackId = state.nextTrack.id;
@@ -494,8 +523,14 @@ function applyRadioPlayerState(state) {
     audio.dataset.radioStartedAt = String(state.startedAt);
     audio.src = track.fileUrl;
     audio.load();
+    const inEffectPeriod = radioJingleEffectPeriod(state);
     const seek = () => {
       if (audio.dataset.trackId !== track.id || !Number.isFinite(audio.duration)) return;
+      if (inEffectPeriod) {
+        try { audio.currentTime = audio.duration; } catch {}
+        audio.pause();
+        return;
+      }
       const target = Math.max(0, Number(state.positionMs || 0) / 1000);
       try { audio.currentTime = Math.min(target, Math.max(0, audio.duration - .25)); } catch {}
       const durationMs = Math.round(audio.duration * 1000);
@@ -504,7 +539,7 @@ function applyRadioPlayerState(state) {
       }
     };
     audio.addEventListener('loadedmetadata', seek, { once: true });
-    if (radioAutoPlayAllowed()) {
+    if (radioAutoPlayAllowed() && !inEffectPeriod) {
       audio.play().then(() => {
         if (enable) enable.classList.add('hidden');
       }).catch(() => {
@@ -541,6 +576,7 @@ function startRadioBackgroundSync() {
     });
     audio.addEventListener('ended', refreshRadioPlayer);
   });
+  $('#radioJingleFx')?.addEventListener('ended', refreshRadioPlayer);
   const enable = $('#radioEnableSound');
   if (enable) enable.onclick = enableRadioSound;
   refreshRadioLiveCard();
@@ -551,14 +587,29 @@ function startRadioBackgroundSync() {
   }, 3500);
 }
 function enableRadioSound() {
-  const players = [$('#radioSharedAudio'), $('#radioRemoteAudio audio')];
+  const state = radioPlayerUi.state;
+  const inEffectPeriod = radioJingleEffectPeriod(state);
+  const players = [inEffectPeriod ? null : $('#radioSharedAudio'), $('#radioRemoteAudio audio')];
   if (radioPlayerUi.fade) players.push($('#radioNextAudio'));
+  const fx = $('#radioJingleFx');
+  if (inEffectPeriod && fx) {
+    const effect = radioJingleEffectFile(state.track);
+    if (effect && fx.getAttribute('src') !== effect) {
+      fx.src = effect;
+      fx.load();
+    }
+    clearTimeout(radioPlayerUi.jingleFxTimer);
+    radioPlayerUi.jingleFxTimer = 0;
+    radioPlayerUi.jingleFxKey = `${state.track.id}:${state.startedAt}`;
+    players.push(fx);
+  }
   const activePlayers = players.filter(audio => audio && (audio.src || audio.srcObject));
-  if (!activePlayers.length) return;
   radioPlayerUi.unlocked = true;
+  if (!activePlayers.length) { refreshRadioPlayer(); return; }
   Promise.all(activePlayers.map(audio => audio.play())).then(() => {
     const button = $('#radioEnableSound');
     if (button) button.classList.add('hidden');
+    refreshRadioPlayer();
   }).catch(error => toast('Не удалось включить звук: ' + error.message, 'err'));
 }
 async function playRadioTrackForAll(track, button) {
