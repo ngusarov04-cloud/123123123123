@@ -39,15 +39,19 @@ test('reply and role notifications are visible only to their recipient', () => {
   assert.ok(!Core.handle(db, helper, 'GET', '/notifications').data.items.some(n => n.type === 'role_changed'));
 });
 
-test('media submissions are private and require review permission and a rejection reason', () => {
+test('media submissions accept video links, stay private, and require review permission and a rejection reason', () => {
   const { db, admin, player, helper } = demo();
-  const fileId = 'a'.repeat(24);
-  Core.addFile(db, player, { id: fileId, kind: 'video', mime: 'video/mp4', size: 1024, name: 'clip.mp4' });
 
+  for (const url of ['https://example.com/article', 'http://youtu.be/video123', 'https://youtube.com.evil.example/video']) {
+    assert.equal(Core.handle(db, player, 'POST', '/media/submissions', {
+      title: 'Ссылка', author: 'Игрок', type: 'Видео', url
+    }).status, 400);
+  }
   const submitted = Core.handle(db, player, 'POST', '/media/submissions', {
-    title: 'Погоня', author: 'Игрок', type: 'Видео', description: 'Короткий ролик', fileId
+    title: 'Погоня', author: 'Игрок', type: 'Видео', description: 'Короткий ролик', url: 'https://youtu.be/video123'
   });
   assert.equal(submitted.status, 200);
+  assert.equal(submitted.data.submission.url, 'https://youtu.be/video123');
   assert.equal(Core.gcFiles(db).length, 0);
   assert.equal(Core.handle(db, helper, 'GET', '/media/submissions').data.items.length, 0);
   assert.ok(Core.handle(db, admin, 'GET', '/notifications').data.items.some(n => n.type === 'media_submitted'));
@@ -61,7 +65,6 @@ test('media submissions are private and require review permission and a rejectio
   assert.equal(rejected.status, 200);
   assert.equal(rejected.data.submission.status, 'rejected');
   assert.ok(Core.handle(db, player, 'GET', '/notifications').data.items.some(n => n.type === 'media_rejected' && n.text.includes('Не соответствует правилам')));
-  assert.throws(() => Core.fileAccess(db, helper, fileId), { status: 404 });
 });
 
 test('legacy databases receive media-review permissions and submission storage', () => {

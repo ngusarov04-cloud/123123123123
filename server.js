@@ -217,10 +217,10 @@ async function getBlob(id) {
   try { return fs.readFileSync(path.join(UPLOAD_DIR, id)); } catch { return null; }
 }
 async function publishMediaSubmission(submission) {
-  const file = db.files && db.files[submission.fileId];
-  if (!file || file.dead) throw new Error('Файл заявки не найден');
-  const data = await getBlob(file.id);
-  if (!data) throw new Error('Файл заявки не найден в хранилище');
+  const file = submission.url ? null : db.files && db.files[submission.fileId];
+  if (!submission.url && (!file || file.dead)) throw new Error('Файл заявки не найден');
+  const data = file ? await getBlob(file.id) : null;
+  if (file && !data) throw new Error('Файл заявки не найден в хранилище');
   const fields = [
     { name: 'Игровой ник', value: submission.author, inline: true },
     { name: 'Формат', value: submission.type, inline: true },
@@ -230,14 +230,20 @@ async function publishMediaSubmission(submission) {
   const payload = {
     username: 'Podolsk RP · Media',
     allowed_mentions: { parse: [] },
-    embeds: [{ title: '🎬 ' + submission.title, description: (submission.description || '').slice(0, 4096) || undefined, color: 0x3fb950, fields, timestamp: new Date().toISOString() }]
+    content: submission.url || undefined,
+    embeds: [{ title: '🎬 ' + submission.title, url: submission.url || undefined, description: (submission.description || '').slice(0, 4096) || undefined, color: 0x3fb950, fields, timestamp: new Date().toISOString() }]
   };
-  const form = new FormData();
-  form.append('payload_json', JSON.stringify(payload));
-  form.append('files[0]', new Blob([data], { type: file.mime }), file.name || 'video');
   const url = new URL(MEDIA_WEBHOOK_URL);
   url.searchParams.set('wait', 'true');
-  const response = await fetch(url, { method: 'POST', body: form });
+  let response;
+  if (data) {
+    const form = new FormData();
+    form.append('payload_json', JSON.stringify(payload));
+    form.append('files[0]', new Blob([data], { type: file.mime }), file.name || 'video');
+    response = await fetch(url, { method: 'POST', body: form });
+  } else {
+    response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error('Discord вернул HTTP ' + response.status + (result.message ? ': ' + result.message : ''));
   return result;
@@ -616,7 +622,7 @@ const server = http.createServer(async (req, res) => {
             submission.deliveryStatus = 'failed';
             scheduleSave(); broadcast('change');
             console.error('Media webhook:', e.message);
-            return send(res, 502, { error: 'Заявка одобрена, но Discord не принял видео. Используйте повторную отправку.', deliveryFailed: true });
+            return send(res, 502, { error: 'Заявка одобрена, но Discord не принял ссылку. Используйте повторную отправку.', deliveryFailed: true });
           }
         }
         return send(res, 200, r.data);
@@ -641,7 +647,7 @@ const server = http.createServer(async (req, res) => {
           submission.deliveryStatus = 'failed';
           scheduleSave(); broadcast('change');
           console.error('Media webhook retry:', e.message);
-          return send(res, 502, { error: 'Discord не принял видео. Попробуйте повторить отправку.' });
+          return send(res, 502, { error: 'Discord не принял ссылку. Попробуйте повторить отправку.' });
         }
       }
       /* ── состояние хранилища (только Владелец и Web Developer) ── */

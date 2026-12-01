@@ -183,6 +183,16 @@
   }
   const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: db.site.maintenanceMsg || '', maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
   const isUrl = s => { try { const x = new URL(s); return x.protocol === 'https:' || x.protocol === 'http:'; } catch { return false; } };
+  const VIDEO_HOSTS = ['youtube.com', 'youtu.be', 'youtube-nocookie.com', 'vk.com', 'vkvideo.ru', 'rutube.ru', 'tiktok.com', 'twitch.tv', 'dzen.ru', 'ok.ru'];
+  const isMediaUrl = s => {
+    try {
+      const x = new URL(String(s || '').trim());
+      const host = x.hostname.toLowerCase().replace(/^www\./, '');
+      const supportedHost = VIDEO_HOSTS.some(domain => host === domain || host.endsWith('.' + domain));
+      const directVideo = /\.(mp4|webm|mov|m3u8)$/i.test(x.pathname);
+      return x.protocol === 'https:' && !x.username && !x.password && (supportedHost || directVideo);
+    } catch { return false; }
+  };
   function brief(db, id) {
     const u = db.users[id];
     if (!u) { const r = pubRole(roleOf(db, DEFAULT_ROLE)); return { id, name: 'Удалённый аккаунт', avatar: null, role: r, roles: [r] }; }
@@ -274,6 +284,7 @@
     const f = db.files && db.files[s.fileId];
     const author = db.users[s.userId];
     return { id: s.id, title: s.title, author: s.author, type: s.type, org: s.org, description: s.description,
+      url: isMediaUrl(s.url) ? s.url : '',
       file: f && !f.dead ? pubFile(f) : null, fileUrl: f && !f.dead ? '/files/' + f.id : '',
       userId: s.userId, username: author ? nameOf(author) : 'Удалённый аккаунт', status: s.status,
       reason: s.reason || '', createdAt: s.createdAt, reviewedAt: s.reviewedAt || null,
@@ -392,20 +403,18 @@
       const title = text(body.title, 'Название видео', 2, 100);
       const author = text(body.author, 'Игровой ник', 2, 50);
       const type = text(body.type, 'Тип публикации', 2, 40);
+      const url = text(body.url, 'Ссылка на видео', 1, 1800);
+      need(isMediaUrl(url), 400, 'Укажите HTTPS-ссылку на видео: YouTube, VK Видео, RuTube, TikTok, Twitch, Дзен, OK или прямой видеофайл');
       const org = clamp(body.org, 60), description = clamp(body.description, 1500);
-      const f = db.files && db.files[String(body.fileId || '')];
-      need(f && !f.dead && f.userId === me.id && !f.postId && !f.mediaSubmissionId, 400, 'Сначала загрузите видео');
-      need(f.kind === 'video', 400, 'В заявке можно отправить только видео');
       const now = Date.now(), id = nextId(db, 'm');
-      const submission = { id, userId: me.id, title, author, type, org, description, fileId: f.id,
+      const submission = { id, userId: me.id, title, author, type, org, description, url,
         status: 'pending', createdAt: now, reviewedAt: null, reviewerId: '', reason: '', deliveryStatus: '' };
       db.mediaSubmissions = db.mediaSubmissions || [];
       db.mediaSubmissions.push(submission);
-      f.mediaSubmissionId = id;
       wrote(me);
       Object.values(db.users).forEach(user => {
         if (user.id !== me.id && can(db, user, 'mediaReview')) {
-          notifyUser(db, user.id, 'media_submitted', 'Новая медиа-заявка', `${nameOf(me)} отправил(а) видео «${title}» на проверку.`, '#/media');
+          notifyUser(db, user.id, 'media_submitted', 'Новая медиа-заявка', `${nameOf(me)} отправил(а) ссылку на видео «${title}» на проверку.`, '#/media');
         }
       });
       return { ok: true, submission: pubMedia(db, submission) };
