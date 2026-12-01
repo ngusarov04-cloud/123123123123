@@ -136,6 +136,48 @@ test('radio volume setting is migrated, persisted in range, and defaults for old
   assert.equal(db.radioSettings.volume, 0);
 });
 
+test('radio request storage is added when migrating an older database', () => {
+  const db = Core.seed({ demo: true });
+  db._mig = 7;
+  delete db.radioRequests;
+  delete db.radioHistory;
+  Core.migrate(db);
+  assert.deepEqual(db.radioRequests, []);
+  assert.deepEqual(db.radioHistory, []);
+});
+
+test('players can request playlist tracks, but cannot duplicate active requests', () => {
+  const { db, admin, player } = demo();
+  const owner = db.users['demo-owner'];
+  assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${admin.id}/roles`, { roleIds: ['webdev'] }).status, 200);
+  const added = Core.handle(db, admin, 'POST', '/radio/tracks', {
+    title: 'Ночной город', artist: 'Исполнитель', fileId: '0123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
+  });
+  const trackId = added.data.track.id;
+  assert.equal(Core.handle(db, null, 'POST', '/radio/requests', { trackId }).status, 401);
+  const requested = Core.handle(db, player, 'POST', '/radio/requests', { trackId });
+  assert.equal(requested.status, 200);
+  assert.equal(requested.data.request.status, 'pending');
+  assert.equal(Core.handle(db, player, 'POST', '/radio/requests', { trackId }).status, 409);
+  assert.equal(Core.handle(db, admin, 'GET', '/radio/requests').data.items.length, 1);
+  assert.deepEqual(Core.handle(db, player, 'GET', '/radio/requests').data.items.map(item => item.id), [requested.data.request.id]);
+});
+
+test('only Web Developers can approve or reject radio requests', () => {
+  const { db, admin, helper, player } = demo();
+  const owner = db.users['demo-owner'];
+  assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${admin.id}/roles`, { roleIds: ['webdev'] }).status, 200);
+  const requestTrack = title => Core.handle(db, admin, 'POST', '/radio/tracks', {
+    title, fileId: title === 'Первый' ? '0123456789abcdef01234567' : '1123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
+  }).data.track.id;
+  const first = Core.handle(db, player, 'POST', '/radio/requests', { trackId: requestTrack('Первый') }).data.request;
+  const second = Core.handle(db, player, 'POST', '/radio/requests', { trackId: requestTrack('Второй') }).data.request;
+  assert.equal(Core.handle(db, helper, 'POST', `/radio/requests/${first.id}/review`, { status: 'approved' }).status, 403);
+  assert.equal(Core.handle(db, admin, 'POST', `/radio/requests/${first.id}/review`, { status: 'approved' }).data.request.status, 'approved');
+  assert.equal(Core.handle(db, admin, 'POST', `/radio/requests/${second.id}/review`, { status: 'rejected' }).data.request.status, 'rejected');
+  assert.equal(Core.handle(db, admin, 'POST', `/radio/requests/${first.id}/review`, { status: 'rejected' }).status, 409);
+});
+
 test('Discord role sync changes effective permissions without overwriting manual roles', () => {
   const { db, player } = demo();
   const owner = db.users['demo-owner'];

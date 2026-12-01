@@ -37,7 +37,8 @@ const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peer
   pollTimer: 0, heartbeatTimer: 0, pollBusy: false, joining: false, joinRetryAt: 0,
   remoteStream: null, pendingCandidates: [], voiceActive: false };
 const radioLiveUi = { timer: 0, busy: false };
-const radioPlayerUi = { busy: false, trackId: '', unlocked: false, live: null, state: null, volume: 0.7 };
+const radioPlayerUi = { busy: false, trackId: '', unlocked: false, live: null, state: null, volume: 0.7,
+  crossfadeTimer: 0, crossfadeFrame: 0, fade: null, historyKey: '' };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
 const ICON_TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 2.9c.9-.3 1.7.2 1.4 1.4Z"/></svg>';
 /** Кнопки Discord и Telegram: ссылки берутся из настроек сайта (Панель управления). */
@@ -200,8 +201,92 @@ function setRadioTalkActive(active) {
 }
 function applyRadioMusicVolume() {
   const volume = Math.max(0, Math.min(1, Number(radioPlayerUi.volume) || 0));
-  const audio = $('#radioSharedAudio');
-  if (audio) audio.volume = radioVoice.voiceActive ? volume * .5 : volume;
+  const base = radioVoice.voiceActive ? volume * .5 : volume;
+  if (radioPlayerUi.fade) {
+    radioPlayerUi.fade.outgoing.volume = base * (1 - radioPlayerUi.fade.progress);
+    radioPlayerUi.fade.incoming.volume = base * radioPlayerUi.fade.progress;
+    return;
+  }
+  const audio = $('#radioSharedAudio'), next = $('#radioNextAudio');
+  if (audio) audio.volume = base;
+  if (next) next.volume = 0;
+}
+function radioAutoPlayAllowed() {
+  return !(me && (me.canManageRadio || me.canMaintenance)) || radioPlayerUi.unlocked;
+}
+function clearRadioNextAudio() {
+  const audio = $('#radioNextAudio');
+  if (!audio) return;
+  audio.pause();
+  audio.removeAttribute('src');
+  delete audio.dataset.trackId;
+  delete audio.dataset.radioStartedAt;
+  audio.load();
+}
+function scheduleRadioCrossfade(state) {
+  clearTimeout(radioPlayerUi.crossfadeTimer);
+  radioPlayerUi.crossfadeTimer = 0;
+  if (radioPlayerUi.fade || !state.nextTrack || !state.transitionAt || !state.crossfadeMs) return;
+  const next = $('#radioNextAudio');
+  if (!next) return;
+  if (next.dataset.trackId !== state.nextTrack.id || Number(next.dataset.radioStartedAt) !== Number(state.transitionAt)) {
+    next.pause();
+    next.src = state.nextTrack.fileUrl;
+    next.dataset.trackId = state.nextTrack.id;
+    next.dataset.radioStartedAt = String(state.transitionAt);
+    next.load();
+  }
+  const delay = Math.max(0, Number(state.transitionAt) - Number(state.serverTime || Date.now()));
+  radioPlayerUi.crossfadeTimer = setTimeout(() => startRadioCrossfade(state), delay);
+}
+function startRadioCrossfade(state) {
+  radioPlayerUi.crossfadeTimer = 0;
+  const outgoing = $('#radioSharedAudio'), incoming = $('#radioNextAudio');
+  const current = radioPlayerUi.state;
+  if (!outgoing || !incoming || !current || !current.track || !state.nextTrack
+    || current.track.id !== state.track.id || Number(current.startedAt) !== Number(state.startedAt)
+    || outgoing.dataset.trackId !== state.track.id || outgoing.paused || !radioAutoPlayAllowed()) return;
+  const begin = () => {
+    if (outgoing.dataset.trackId !== state.track.id || outgoing.paused || !radioAutoPlayAllowed()) return;
+    try { incoming.currentTime = 0; } catch {}
+    incoming.volume = 0;
+    incoming.dataset.trackId = state.nextTrack.id;
+    incoming.dataset.radioStartedAt = String(state.transitionAt);
+    incoming.play().then(() => {
+      incoming.id = 'radioSharedAudio';
+      outgoing.id = 'radioNextAudio';
+      radioPlayerUi.trackId = state.nextTrack.id;
+      radioPlayerUi.fade = { incoming, outgoing, progress: 0, startedAt: performance.now(), durationMs: Number(state.crossfadeMs) };
+      const title = $('#radioNowPlaying');
+      if (title) title.textContent = state.nextTrack.title;
+      applyRadioMusicVolume();
+      const animate = now => {
+        const fade = radioPlayerUi.fade;
+        if (!fade) return;
+        fade.progress = Math.min(1, (now - fade.startedAt) / fade.durationMs);
+        applyRadioMusicVolume();
+        if (fade.progress < 1) {
+          radioPlayerUi.crossfadeFrame = requestAnimationFrame(animate);
+          return;
+        }
+        fade.outgoing.pause();
+        fade.outgoing.removeAttribute('src');
+        delete fade.outgoing.dataset.trackId;
+        delete fade.outgoing.dataset.radioStartedAt;
+        fade.outgoing.load();
+        radioPlayerUi.fade = null;
+        radioPlayerUi.crossfadeFrame = 0;
+        applyRadioMusicVolume();
+        refreshRadioPlayer();
+      };
+      radioPlayerUi.crossfadeFrame = requestAnimationFrame(animate);
+    }).catch(() => {
+      const enable = $('#radioEnableSound');
+      if (enable) enable.classList.remove('hidden');
+    });
+  };
+  if (incoming.readyState >= 1) begin();
+  else incoming.addEventListener('loadedmetadata', begin, { once: true });
 }
 function radioSignal(to, type, data, peerId) {
   return api('POST', '/radio/live/signal', { sessionId: radioVoice.sessionId, peerId: peerId || (radioVoice.mode === 'host' ? 'host' : radioVoice.peerId), to, type, data });
@@ -218,9 +303,13 @@ function showRadioRemoteAudio() {
   if (existing && existing.srcObject === radioVoice.remoteStream) return;
   target.innerHTML = '';
   const audio = document.createElement('audio');
-  audio.className = 'radio-voice-player'; audio.autoplay = true; audio.controls = false;
+  audio.className = 'radio-voice-player'; audio.controls = false;
   audio.setAttribute('aria-label', 'Голос ведущего'); audio.srcObject = radioVoice.remoteStream;
   target.appendChild(audio);
+  if (!radioAutoPlayAllowed()) {
+    $('#radioEnableSound')?.classList.remove('hidden');
+    return;
+  }
   audio.play().catch(() => {
     const status = $('#radioLiveStatus');
     const enable = $('#radioEnableSound');
@@ -299,6 +388,24 @@ function updateRadioOnAirBadge() {
   badge.classList.toggle('speaking', !!(live && live.active && live.voiceActive));
   if (footer) footer.classList.toggle('hidden', !(state && state.active && state.track) && !(live && live.active));
 }
+function renderRadioHistory(history) {
+  const list = $('#radioHistoryList');
+  if (!list) return;
+  const items = Array.isArray(history) ? history : [];
+  const key = items.map(item => item.id).join(',');
+  if (key === radioPlayerUi.historyKey) return;
+  radioPlayerUi.historyKey = key;
+  list.innerHTML = items.length ? items.map(item => {
+    const playedAt = Number(item.playedAt), date = new Date(playedAt);
+    const time = Number.isFinite(playedAt) ? date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+    const datetime = Number.isFinite(playedAt) ? date.toISOString() : '';
+    return `<article class="radio-history-row">
+      <div class="radio-history-art" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+      <div class="radio-history-info"><strong>${esc(item.title)}</strong><span>${esc(item.artist || 'Радио Подольска')}</span></div>
+      <time ${datetime ? `datetime="${datetime}"` : ''}>${time}</time>
+    </article>`;
+  }).join('') : emptyBox('Эфир только начинается', 'Здесь появятся уже прозвучавшие композиции.');
+}
 function applyRadioPlayerState(state) {
   const audio = $('#radioSharedAudio');
   const title = $('#radioNowPlaying');
@@ -317,11 +424,22 @@ function applyRadioPlayerState(state) {
   updateRadioOnAirBadge();
   if (!state.active || !state.track) {
     title.textContent = 'Ожидаем следующий трек';
+    clearTimeout(radioPlayerUi.crossfadeTimer);
+    radioPlayerUi.crossfadeTimer = 0;
+    if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
+    if (radioPlayerUi.fade) {
+      radioPlayerUi.fade.outgoing.pause();
+      radioPlayerUi.fade.incoming.pause();
+      radioPlayerUi.fade = null;
+      radioPlayerUi.crossfadeFrame = 0;
+    }
     audio.pause();
     audio.removeAttribute('src');
     radioPlayerUi.trackId = '';
     delete audio.dataset.trackId;
     delete audio.dataset.radioStartedAt;
+    clearRadioNextAudio();
+    renderRadioHistory(state.history || []);
     if (enable) enable.classList.add('hidden');
     return;
   }
@@ -344,12 +462,13 @@ function applyRadioPlayerState(state) {
       }
     };
     audio.addEventListener('loadedmetadata', seek, { once: true });
-    const play = () => audio.play().then(() => {
-      if (enable) enable.classList.add('hidden');
-    }).catch(() => {
-      if (enable) enable.classList.remove('hidden');
-    });
-    play();
+    if (radioAutoPlayAllowed()) {
+      audio.play().then(() => {
+        if (enable) enable.classList.add('hidden');
+      }).catch(() => {
+        if (enable) enable.classList.remove('hidden');
+      });
+    } else if (enable) enable.classList.remove('hidden');
   } else if (!audio.paused && Number.isFinite(audio.duration)) {
     const target = Math.max(0, Number(state.positionMs || 0) / 1000);
     if (Math.abs(audio.currentTime - target) > 5) {
@@ -357,6 +476,8 @@ function applyRadioPlayerState(state) {
     }
   }
   if (enable && radioPlayerUi.unlocked) enable.classList.add('hidden');
+  renderRadioHistory(state.history || []);
+  scheduleRadioCrossfade(state);
 }
 async function refreshRadioPlayer() {
   if (DEMO || radioPlayerUi.busy) return;
@@ -370,12 +491,14 @@ async function refreshRadioPlayer() {
 }
 function startRadioBackgroundSync() {
   if (DEMO) return;
-  const audio = $('#radioSharedAudio');
-  if (audio) audio.addEventListener('play', () => {
-    radioPlayerUi.unlocked = true;
-    $('#radioEnableSound')?.classList.add('hidden');
+  const players = [$('#radioSharedAudio'), $('#radioNextAudio')].filter(Boolean);
+  players.forEach(audio => {
+    audio.addEventListener('play', () => {
+      radioPlayerUi.unlocked = true;
+      $('#radioEnableSound')?.classList.add('hidden');
+    });
+    audio.addEventListener('ended', refreshRadioPlayer);
   });
-  if (audio) audio.addEventListener('ended', refreshRadioPlayer);
   const enable = $('#radioEnableSound');
   if (enable) enable.onclick = enableRadioSound;
   refreshRadioLiveCard();
@@ -386,10 +509,12 @@ function startRadioBackgroundSync() {
   }, 3500);
 }
 function enableRadioSound() {
-  const players = [$('#radioSharedAudio'), $('#radioRemoteAudio audio')].filter(audio => audio && (audio.src || audio.srcObject));
-  if (!players.length) return;
+  const players = [$('#radioSharedAudio'), $('#radioRemoteAudio audio')];
+  if (radioPlayerUi.fade) players.push($('#radioNextAudio'));
+  const activePlayers = players.filter(audio => audio && (audio.src || audio.srcObject));
+  if (!activePlayers.length) return;
   radioPlayerUi.unlocked = true;
-  Promise.all(players.map(audio => audio.play())).then(() => {
+  Promise.all(activePlayers.map(audio => audio.play())).then(() => {
     const button = $('#radioEnableSound');
     if (button) button.classList.add('hidden');
   }).catch(error => toast('Не удалось включить звук: ' + error.message, 'err'));
@@ -1884,20 +2009,50 @@ function readRadioDuration(file) {
 async function viewRadio() {
   setTitle('Радио'); setActive('radio');
   const canManageRadio = !!(me && me.canManageRadio);
-  const [trackData, live, player] = await Promise.all([
-    canManageRadio ? get('/radio/tracks') : Promise.resolve({ items: [] }),
+  const canRequestRadio = !!(me && !me.banned);
+  const [trackData, live, player, requestData] = await Promise.all([
+    api('GET', '/radio/tracks'),
     DEMO ? Promise.resolve({ active: false, speaker: '', listenerCount: 0, isBroadcaster: false, broadcasterSessionId: '' }) : api('GET', '/radio/live'),
-    DEMO ? Promise.resolve({ active: false, track: null, mode: 'auto', startedAt: 0, serverTime: Date.now(), positionMs: 0 }) : api('GET', '/radio/player')
+    DEMO ? Promise.resolve({ active: false, track: null, nextTrack: null, history: [], mode: 'auto', startedAt: 0, serverTime: Date.now(), positionMs: 0 }) : api('GET', '/radio/player'),
+    canRequestRadio ? api('GET', '/radio/requests') : Promise.resolve({ items: [], ownItems: [], canReview: false })
   ]);
   const { items } = trackData;
-  const tracks = items.map(track => `<article class="card radio-track" data-radio-track="${esc(track.id)}">
+  const mineByTrack = new Map();
+  (requestData.ownItems || requestData.items || []).slice().sort((a, b) => a.createdAt - b.createdAt).forEach(request => {
+    if (['pending', 'approved'].includes(request.status)) mineByTrack.set(request.trackId, request);
+  });
+  const trackRows = items.map(track => {
+    const request = mineByTrack.get(track.id);
+    const locked = !!request;
+    const button = canRequestRadio
+      ? `<button type="button" class="radio-request-button" data-radio-request="${esc(track.id)}" ${locked ? 'disabled' : ''} aria-label="${locked ? 'Заявка уже отправлена' : 'Заказать композицию'}">${locked ? '✓' : '+'}</button>`
+      : `<a class="radio-request-button" href="#/login" aria-label="Войдите, чтобы заказать композицию">+</a>`;
+    const status = request ? `<span class="radio-request-state">${request.status === 'approved' ? 'Одобрено · ожидает эфира' : 'Заявка отправлена'}</span>` : '';
+    return `<article class="radio-order-row" data-radio-search="${esc((track.title + ' ' + track.artist + ' ' + track.uploader).toLowerCase())}">
+      <div class="radio-order-art" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+      <div class="radio-order-info"><strong>${esc(track.title)}</strong><span>${esc(track.artist || 'Добавил ' + track.uploader)}</span>${status}</div>${button}
+    </article>`;
+  }).join('');
+  const libraryTracks = items.map(track => `<article class="card radio-track" data-radio-track="${esc(track.id)}">
     <div class="radio-track-head"><div class="radio-track-art" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg></div>
-      <div class="radio-track-info"><h3>${esc(track.title)}</h3><div class="small muted">Добавил ${esc(track.uploader)} · ${ago(track.uploadedAt)} · ${fmtSize(track.size)}</div></div>
+      <div class="radio-track-info"><h3>${esc(track.title)}</h3><div class="small muted">${track.artist ? esc(track.artist) + ' · ' : ''}Добавил ${esc(track.uploader)} · ${ago(track.uploadedAt)} · ${fmtSize(track.size)}</div></div>
       ${me && me.canManageRadio ? `<button type="button" class="primary radio-play-all" data-radio-play="${esc(track.id)}">▶ В эфир всем</button><button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : '<span class="radio-access">В плейлисте</span>'}</div>
   </article>`).join('');
+  const historyRows = (player.history || []).map(item => `<article class="radio-history-row">
+    <div class="radio-history-art" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+    <div class="radio-history-info"><strong>${esc(item.title)}</strong><span>${esc(item.artist || 'Радио Подольска')}</span></div>
+    <time datetime="${new Date(item.playedAt).toISOString()}">${new Date(item.playedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
+  </article>`).join('');
+  const reviewRows = requestData.canReview ? (requestData.items || []).map(request => `<article class="radio-review-row">
+    <div><strong>${esc(request.trackTitle)}</strong><span>${esc(request.artist || 'Без исполнителя')} · от ${esc(request.username)}</span></div>
+    ${request.status === 'pending'
+      ? `<div class="radio-review-actions"><button type="button" class="primary sm" data-radio-review="${esc(request.id)}" data-status="approved">Одобрить</button><button type="button" class="danger sm" data-radio-review="${esc(request.id)}" data-status="rejected">Отклонить</button></div>`
+      : '<span class="radio-request-state">Следующим после джингла</span>'}
+  </article>`).join('') : '';
   const upload = canManageRadio ? `<section class="panel radio-upload-panel"><div class="radio-section-title"><div><span class="media-kicker">УПРАВЛЕНИЕ ЭФИРОМ</span><h2>Добавить трек</h2></div><span class="radio-access">Web Developer</span></div>
     <form id="radioUploadForm" class="form-grid">
       <div><label for="radioTitle">Название трека *</label><input id="radioTitle" name="title" maxlength="100" required placeholder="Например: название композиции"></div>
+      <div><label for="radioArtist">Исполнитель</label><input id="radioArtist" name="artist" maxlength="80" placeholder="Например: название группы"></div>
       <div><label for="radioFile">Аудиофайл *</label><input id="radioFile" name="file" type="file" accept=".mp3,.ogg,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav,audio/flac,audio/mp4" required><div class="hint">MP3, OGG, WAV, FLAC или M4A · до 25 МБ</div></div>
       <div class="wide"><button class="primary" type="submit">Загрузить в радио</button></div>
     </form></section>` : '';
@@ -1913,18 +2068,54 @@ async function viewRadio() {
       <div class="radio-live-controls">${liveButton}</div>
       <p class="radio-mic-note">Для передачи голоса нажмите «Говорить», а затем «Закончить говорить». Когда микрофон выключен, музыка играет на обычной громкости.</p>
     </section>` : '';
-  const playlist = canManageRadio ? `<section class="panel radio-library"><div class="radio-section-title"><div><h2>Плейлист</h2><span class="small muted">${tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'трек' : tracks.length < 5 ? 'трека' : 'треков'}` : 'Плейлист пока пуст'}</span></div><span class="radio-access">Авто-Диджей</span></div>
-      ${tracks || emptyBox('Пока тихо', 'Загрузите первый трек — он появится здесь и станет доступен всем посетителям.')}</section>` : '';
+  const playlist = canManageRadio ? `<section class="panel radio-library"><div class="radio-section-title"><div><h2>Плейлист</h2><span class="small muted">${items.length ? `${items.length} ${items.length === 1 ? 'трек' : items.length < 5 ? 'трека' : 'треков'}` : 'Плейлист пока пуст'}</span></div><span class="radio-access">Авто-Диджей</span></div>
+      ${libraryTracks || emptyBox('Пока тихо', 'Загрузите первый трек — он появится здесь и станет доступен всем посетителям.')}</section>` : '';
   radioPlayerUi.live = live;
   radioPlayerUi.state = player;
   radioPlayerUi.volume = Number.isFinite(Number(player.volume)) ? Math.max(0, Math.min(1, Number(player.volume))) : 0.7;
   const volumeControl = canManageRadio ? `<section class="panel radio-volume-panel"><div class="radio-section-title"><h2>Громкость эфира</h2><span class="radio-access">Web Developer</span></div>
     <label class="radio-volume-control" for="radioGlobalVolume"><span>Для всех слушателей</span><span class="radio-volume-input"><input id="radioGlobalVolume" type="range" min="0" max="100" step="1" value="${Math.round(radioPlayerUi.volume * 100)}" aria-label="Общая громкость радио"><b id="radioVolumeValue">${Math.round(radioPlayerUi.volume * 100)}%</b></span></label></section>` : '';
-  render(`<div class="panel radio-intro"><div class="radio-intro-copy"><span class="media-kicker">PODOLSK RP · RADIO</span><h1>Радио форума</h1><p class="muted">Авто-Диджей случайно выбирает треки и включает их для всех посетителей — вход на форум не нужен.</p></div></div>
-    ${volumeControl}${livePanel}${upload}${playlist}`);
+  const requestPanel = `<section class="panel radio-order-panel">
+    <div class="radio-discovery-heading"><div><h2>Заказать композицию</h2><span class="small muted">Выбери трек из плейлиста</span></div>
+      <label class="radio-search"><span class="sr-only">Поиск по трекам</span><input id="radioTrackSearch" type="search" placeholder="Поиск..." autocomplete="off"><button type="button" aria-label="Поиск"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button></label>
+    </div>
+    <div class="radio-order-list" id="radioOrderList">${trackRows || emptyBox('Плейлист пуст', 'Пока нет композиций, которые можно заказать.')}</div>
+  </section>`;
+  const historyPanel = `<section class="panel radio-history-panel">
+    <div class="radio-section-title"><div><h2>История треков</h2><span class="small muted">Что уже звучало в эфире</span></div><span class="radio-access">ПОСЛЕДНИЕ 20</span></div>
+    <div class="radio-history-list" id="radioHistoryList">${historyRows || emptyBox('Эфир только начинается', 'Здесь появятся уже прозвучавшие композиции.')}</div>
+  </section>`;
+  const reviewPanel = requestData.canReview ? `<section class="panel radio-review-panel">
+    <div class="radio-section-title"><div><h2>Заявки от игроков</h2><span class="small muted">${(requestData.items || []).filter(item => item.status === 'pending').length} ожидают решения</span></div><span class="radio-access">Web Developer</span></div>
+    <div class="radio-review-list">${reviewRows || emptyBox('Новых заявок нет', 'Здесь появятся композиции, которые предложили игроки.')}</div>
+  </section>` : '';
+  render(`<div class="panel radio-intro"><div class="radio-intro-copy"><span class="media-kicker">PODOLSK RP · RADIO</span><h1>Радио форума</h1><p class="muted">Авто-Диджей выбирает треки из плейлиста. Предложи композицию — Web Developer решит, поставить ли её в эфир.</p></div></div>
+    <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
+    ${reviewPanel}${volumeControl}${livePanel}${upload}${playlist}`);
   setRadioMusicDucked(radioVoice.voiceActive);
   showRadioRemoteAudio();
   applyRadioPlayerState(player);
+  const search = $('#radioTrackSearch');
+  if (search) search.oninput = () => {
+    const query = search.value.trim().toLocaleLowerCase('ru-RU');
+    $$('.radio-order-row', $('#radioOrderList')).forEach(row => { row.hidden = !row.dataset.radioSearch.includes(query); });
+  };
+  $$('[data-radio-request]', content).forEach(button => button.onclick = async () => {
+    button.disabled = true;
+    try {
+      await api('POST', '/radio/requests', { trackId: button.dataset.radioRequest });
+      toast('Заявка отправлена Web Developer', 'ok');
+      await viewRadio();
+    } catch (error) { toast(error.message, 'err'); button.disabled = false; }
+  });
+  $$('[data-radio-review]', content).forEach(button => button.onclick = async () => {
+    button.disabled = true;
+    try {
+      await api('POST', `/radio/requests/${enc(button.dataset.radioReview)}/review`, { status: button.dataset.status });
+      toast(button.dataset.status === 'approved' ? 'Трек встанет следующим после джингла' : 'Заявка отклонена', 'ok');
+      await viewRadio();
+    } catch (error) { toast(error.message, 'err'); button.disabled = false; }
+  });
   const volumeSlider = $('#radioGlobalVolume');
   if (volumeSlider) {
     volumeSlider.oninput = () => {
@@ -1958,9 +2149,10 @@ async function viewRadio() {
     button.disabled = true; button.textContent = 'Читаем аудиофайл…';
     try {
       const title = $('input[name="title"]', form).value.trim();
+      const artist = $('input[name="artist"]', form).value.trim();
       const durationMs = await readRadioDuration(file);
       button.textContent = 'Загружаем трек…';
-      const response = await fetch('/api/radio/upload?name=' + enc(title) + '&durationMs=' + durationMs, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+      const response = await fetch('/api/radio/upload?name=' + enc(title) + '&artist=' + enc(artist) + '&durationMs=' + durationMs, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Не удалось загрузить трек');
       toast('Трек добавлен в радио', 'ok'); await viewRadio();

@@ -370,6 +370,7 @@ async function handleRadioUpload(req, res, ip) {
   const id = crypto.randomBytes(12).toString('hex');
   const search = req.url ? new URL(req.url, 'http://localhost').searchParams : new URLSearchParams();
   const title = search.get('name') || '';
+  const artist = search.get('artist') || '';
   const durationText = search.get('durationMs');
   const durationMs = durationText == null ? 0 : Number(durationText);
   if (!Number.isSafeInteger(durationMs) || durationMs < 0 || durationMs > 12 * 60 * 60 * 1000) {
@@ -377,7 +378,7 @@ async function handleRadioUpload(req, res, ip) {
   }
   try { await putBlob(id, mime, buf); }
   catch (e) { console.error('Не удалось сохранить аудиофайл:', e.message); return send(res, 500, { error: 'Не удалось сохранить аудиофайл' }); }
-  const result = Core.handle(db, me, 'POST', '/radio/tracks', { fileId: id, title, mime, size: buf.length, durationMs });
+  const result = Core.handle(db, me, 'POST', '/radio/tracks', { fileId: id, title, artist, mime, size: buf.length, durationMs });
   if (result.status >= 400) {
     try { await delBlob(id); } catch (e) { console.error('Не удалось удалить несохранённый аудиофайл:', e.message); }
     return send(res, result.status, result.data);
@@ -731,11 +732,13 @@ function serveStatic(req, res, pathname) {
 const RADIO_PEER_ID = /^[a-f0-9]{24}$/;
 const radioSignalQueues = new Map();
 let radioBroadcast = null;
-let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto' };
+let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '' };
+const RADIO_TRACK_CROSSFADE_MS = 1500;
+const RADIO_IDENT_CROSSFADE_MS = 650;
 const RADIO_IDENT_TRACKS = [
-  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-1.mp3', durationMs: 7080 },
-  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-2.mp3', durationMs: 10080 },
-  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-3.mp3', durationMs: 8490 }
+  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-1.mp3', durationMs: 8990 },
+  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-2.mp3', durationMs: 11730 },
+  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-3.mp3', durationMs: 10340 }
 ];
 function nextRadioIdent() {
   const index = Number.isInteger(radioPlayerState.identIndex)
@@ -744,6 +747,29 @@ function nextRadioIdent() {
   radioPlayerState.identIndex = index;
   return RADIO_IDENT_TRACKS[index];
 }
+function findRadioTrack(id) {
+  return RADIO_IDENT_TRACKS.find(track => track.id === id) || (db.radioTracks || []).find(track => track.id === id) || null;
+}
+function isRadioIdent(track) {
+  return !!track && RADIO_IDENT_TRACKS.some(item => item.id === track.id);
+}
+function radioCrossfadeDuration(track) {
+  const durationMs = isRadioIdent(track) ? track.durationMs : Number(track && track.durationMs) || 0;
+  const preferred = isRadioIdent(track) ? RADIO_IDENT_CROSSFADE_MS : RADIO_TRACK_CROSSFADE_MS;
+  return durationMs > 0 ? Math.min(preferred, Math.floor(durationMs / 4)) : 0;
+}
+function chooseNextRadioTrack(excludeId) {
+  const request = (db.radioRequests || []).find(item => item.status === 'approved' && findRadioTrack(item.trackId));
+  if (request) return { track: findRadioTrack(request.trackId), requestId: request.id };
+  return { track: chooseRadioTrack(excludeId), requestId: '' };
+}
+function syncApprovedRadioRequest() {
+  const request = (db.radioRequests || []).find(item => item.status === 'approved' && findRadioTrack(item.trackId));
+  if (request && radioPlayerState.nextRequestId !== request.id) {
+    radioPlayerState.nextTrackId = request.trackId;
+    radioPlayerState.nextRequestId = request.id;
+  }
+}
 function chooseRadioTrack(excludeId) {
   const tracks = db.radioTracks || [];
   if (!tracks.length) return null;
@@ -751,33 +777,56 @@ function chooseRadioTrack(excludeId) {
   return choices[Math.floor(Math.random() * choices.length)] || null;
 }
 function setRadioPlayerTrack(track, mode, now) {
-  radioPlayerState = { ...radioPlayerState, trackId: track.id, startedAt: now, mode };
+  radioPlayerState = { ...radioPlayerState, trackId: track.id, startedAt: now, mode, nextTrackId: '', nextRequestId: '' };
+  const ident = RADIO_IDENT_TRACKS.find(item => item.id === track.id);
+  if (ident) {
+    radioPlayerState.identIndex = RADIO_IDENT_TRACKS.indexOf(ident);
+    const next = chooseNextRadioTrack(radioPlayerState.lastTrackId);
+    radioPlayerState.nextTrackId = next.track ? next.track.id : '';
+    radioPlayerState.nextRequestId = next.requestId;
+    return;
+  }
+  radioPlayerState.nextTrackId = nextRadioIdent().id;
+  const request = (db.radioRequests || []).find(item => item.status === 'approved' && item.trackId === track.id);
+  if (request) {
+    request.status = 'played';
+    request.playedAt = now;
+  }
+  db.radioHistory = db.radioHistory || [];
+  db.radioHistory.unshift({
+    id: crypto.randomBytes(8).toString('hex'),
+    trackId: track.id,
+    title: track.title,
+    artist: track.artist || '',
+    playedAt: now
+  });
+  db.radioHistory = db.radioHistory.slice(0, 30);
+  scheduleSave();
+  broadcast('change');
 }
 function ensureRadioPlayer(now = Date.now()) {
   const tracks = db.radioTracks || [];
   if (!tracks.length) {
-    radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto' };
+    radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '' };
     return null;
   }
-  const ident = RADIO_IDENT_TRACKS.find(track => track.id === radioPlayerState.trackId);
-  if (ident) {
-    if (now - radioPlayerState.startedAt >= ident.durationMs) {
-      const next = chooseRadioTrack(radioPlayerState.lastTrackId);
-      setRadioPlayerTrack(next, 'auto', now);
-      return next;
-    }
-    return ident;
-  }
-  let current = tracks.find(track => track.id === radioPlayerState.trackId);
+  let current = findRadioTrack(radioPlayerState.trackId);
   if (!current) {
     current = chooseRadioTrack(radioPlayerState.lastTrackId || '');
     setRadioPlayerTrack(current, 'auto', now);
-  } else {
-    const durationMs = Number(current.durationMs) || 0;
-    if (durationMs > 0 && now - radioPlayerState.startedAt >= durationMs) {
-      radioPlayerState.lastTrackId = current.id;
-      current = nextRadioIdent();
-      setRadioPlayerTrack(current, 'ident', now);
+    return current;
+  }
+  if (isRadioIdent(current)) syncApprovedRadioRequest();
+  const durationMs = isRadioIdent(current) ? current.durationMs : Number(current.durationMs) || 0;
+  const crossfadeMs = radioCrossfadeDuration(current);
+  const transitionAt = radioPlayerState.startedAt + durationMs - crossfadeMs;
+  if (durationMs > 0 && now >= transitionAt) {
+    if (!isRadioIdent(current)) radioPlayerState.lastTrackId = current.id;
+    const next = findRadioTrack(radioPlayerState.nextTrackId)
+      || (isRadioIdent(current) ? chooseNextRadioTrack(radioPlayerState.lastTrackId).track : nextRadioIdent());
+    if (next) {
+      setRadioPlayerTrack(next, isRadioIdent(next) ? 'ident' : 'auto', transitionAt);
+      current = next;
     }
   }
   return current;
@@ -790,9 +839,16 @@ function radioPlayerRoute(method, pathname, me, body) {
     const now = Date.now(), current = ensureRadioPlayer(now);
     const track = current && (RADIO_IDENT_TRACKS.find(item => item.id === current.id)
       || allowed.data.items.find(item => item.id === current.id));
+    const nextTrack = current && findRadioTrack(radioPlayerState.nextTrackId);
+    const durationMs = current && (isRadioIdent(current) ? current.durationMs : Number(current.durationMs) || 0);
+    const crossfadeMs = current ? radioCrossfadeDuration(current) : 0;
     return { status: 200, data: { active: !!track, track: track || null,
       mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
       serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0,
+      nextTrack: nextTrack && (RADIO_IDENT_TRACKS.find(item => item.id === nextTrack.id)
+        || allowed.data.items.find(item => item.id === nextTrack.id)) || null,
+      transitionAt: durationMs > 0 ? radioPlayerState.startedAt + durationMs - crossfadeMs : 0,
+      crossfadeMs, history: (db.radioHistory || []).slice(0, 20),
       volume: db.radioSettings.volume } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/play') {
