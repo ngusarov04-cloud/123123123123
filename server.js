@@ -216,6 +216,38 @@ async function getBlob(id) {
   if (pgPool) { const r = await pgPool.query('SELECT data FROM podolsk_forum_files WHERE id = $1', [id]); return r.rowCount ? r.rows[0].data : null; }
   try { return fs.readFileSync(path.join(UPLOAD_DIR, id)); } catch { return null; }
 }
+async function publishMediaSubmission(submission) {
+  const file = submission.url ? null : db.files && db.files[submission.fileId];
+  if (!submission.url && (!file || file.dead)) throw new Error('Файл заявки не найден');
+  const data = file ? await getBlob(file.id) : null;
+  if (file && !data) throw new Error('Файл заявки не найден в хранилище');
+  const fields = [
+    { name: 'Игровой ник', value: submission.author, inline: true },
+    { name: 'Формат', value: submission.type, inline: true },
+    { name: 'Организация', value: submission.org || 'Не указана', inline: true },
+    { name: 'Автор заявки', value: String(db.users[submission.userId] && (db.users[submission.userId].displayName || db.users[submission.userId].username) || submission.userId).slice(0, 100), inline: true }
+  ];
+  const payload = {
+    username: 'Podolsk RP · Media',
+    allowed_mentions: { parse: [] },
+    content: submission.url || undefined,
+    embeds: [{ title: '🎬 ' + submission.title, url: submission.url || undefined, description: (submission.description || '').slice(0, 4096) || undefined, color: 0x3fb950, fields, timestamp: new Date().toISOString() }]
+  };
+  const url = new URL(MEDIA_WEBHOOK_URL);
+  url.searchParams.set('wait', 'true');
+  let response;
+  if (data) {
+    const form = new FormData();
+    form.append('payload_json', JSON.stringify(payload));
+    form.append('files[0]', new Blob([data], { type: file.mime }), file.name || 'video');
+    response = await fetch(url, { method: 'POST', body: form });
+  } else {
+    response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error('Discord вернул HTTP ' + response.status + (result.message ? ': ' + result.message : ''));
+  return result;
+}
 async function delBlob(id) {
   if (!FILE_ID.test(id)) return;
   if (pgPool) await pgPool.query('DELETE FROM podolsk_forum_files WHERE id = $1', [id]);
@@ -567,26 +599,56 @@ const server = http.createServer(async (req, res) => {
       let body = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
       const me = sessionUser(req);
-      /* ── заявка на публикацию: отправляется в выделенный Discord webhook ── */
-      if (p === '/api/media/submit' && req.method === 'POST') {
-        if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord, чтобы отправить заявку' });
-        if (!MEDIA_WEBHOOK_URL) return send(res, 503, { error: 'Медиа-канал ещё не подключён. Администратору нужно задать MEDIA_WEBHOOK_URL в переменных сервера.' });
-        const title = String(body.title || '').trim().slice(0, 100);
-        const author = String(body.author || '').trim().slice(0, 50);
-        const link = String(body.url || '').trim();
-        const type = String(body.type || 'Видео').slice(0, 40);
-        const org = String(body.org || '').trim().slice(0, 60);
-        const description = String(body.description || '').trim().slice(0, 1500);
-        let parsed; try { parsed = new URL(link); } catch {}
-        if (!title || !author || !parsed || !['http:', 'https:'].includes(parsed.protocol)) return send(res, 400, { error: 'Укажите название, игровой ник и корректную ссылку http/https' });
-        const payload = { username: 'Podolsk RP · Media', allowed_mentions: { parse: [] }, embeds: [{ title: '🎬 Новая заявка на публикацию', color: 0x4f8cff, fields: [
-          { name: 'Название', value: title, inline: false }, { name: 'Игровой ник', value: author, inline: true },
-          { name: 'Тип', value: type, inline: true }, { name: 'Организация', value: org || 'Не указана', inline: true },
-          { name: 'Ссылка на материал', value: link, inline: false }, { name: 'Описание', value: description || 'Не указано', inline: false },
-          { name: 'Отправитель форума', value: `${String(me.name || 'Участник').slice(0, 70)} · ${String(me.id).slice(0, 24)}`, inline: false }
-        ], timestamp: new Date().toISOString() }] };
-        try { const wr = await fetch(MEDIA_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); if (!wr.ok) throw new Error('HTTP ' + wr.status); return send(res, 200, { ok: true }); }
-        catch (e) { console.error('Media webhook:', e.message); return send(res, 502, { error: 'Не удалось отправить заявку в Discord. Попробуйте позже.' }); }
+      /* ── Решение по заявке в форуме и публикация видео через Discord webhook ── */
+      const mediaReview = p.match(/^\/api\/media\/submissions\/([\w-]+)\/review$/);
+      if (mediaReview && req.method === 'POST') {
+        const access = Core.handle(db, me, 'GET', '/media/submissions');
+        if (access.status >= 400) return send(res, access.status, access.data);
+        if (!access.data.canReview) return send(res, 403, { error: 'Нет права рассматривать медиа-заявки' });
+        if (body.status === 'approved' && !MEDIA_WEBHOOK_URL) return send(res, 503, { error: 'Медиа-канал не подключён: задайте MEDIA_WEBHOOK_URL.' });
+        const r = Core.handle(db, me, 'POST', '/media/submissions/' + mediaReview[1] + '/review', body);
+        if (r.status >= 400) return send(res, r.status, r.data);
+        const submission = db.mediaSubmissions.find(x => x.id === mediaReview[1]);
+        if (body.status === 'approved') submission.deliveryStatus = 'sending';
+        scheduleSave(); broadcast('change'); broadcast('notify');
+        if (body.status === 'approved') {
+          try {
+            const posted = await publishMediaSubmission(submission);
+            submission.deliveryStatus = 'sent';
+            submission.discordMessageId = posted.id || '';
+            scheduleSave();
+            return send(res, 200, { ok: true, submission: r.data.submission, delivered: true });
+          } catch (e) {
+            submission.deliveryStatus = 'failed';
+            scheduleSave(); broadcast('change');
+            console.error('Media webhook:', e.message);
+            return send(res, 502, { error: 'Заявка одобрена, но Discord не принял ссылку. Используйте повторную отправку.', deliveryFailed: true });
+          }
+        }
+        return send(res, 200, r.data);
+      }
+      const mediaPublish = p.match(/^\/api\/media\/submissions\/([\w-]+)\/publish$/);
+      if (mediaPublish && req.method === 'POST') {
+        const submission = db.mediaSubmissions.find(x => x.id === mediaPublish[1]);
+        if (!submission || submission.status !== 'approved') return send(res, 404, { error: 'Одобренная заявка не найдена' });
+        const who = Core.handle(db, me, 'GET', '/media/submissions').data;
+        if (!who.canReview) return send(res, 403, { error: 'Нет права повторно отправлять видео' });
+        if (submission.deliveryStatus !== 'failed') return send(res, 409, { error: submission.deliveryStatus === 'sent' ? 'Видео уже отправлено в Discord' : 'Отправка уже выполняется или ещё не началась' });
+        if (!MEDIA_WEBHOOK_URL) return send(res, 503, { error: 'Медиа-канал не подключён: задайте MEDIA_WEBHOOK_URL.' });
+        submission.deliveryStatus = 'sending';
+        scheduleSave(); broadcast('change');
+        try {
+          const posted = await publishMediaSubmission(submission);
+          submission.deliveryStatus = 'sent';
+          submission.discordMessageId = posted.id || '';
+          scheduleSave(); broadcast('change');
+          return send(res, 200, { ok: true });
+        } catch (e) {
+          submission.deliveryStatus = 'failed';
+          scheduleSave(); broadcast('change');
+          console.error('Media webhook retry:', e.message);
+          return send(res, 502, { error: 'Discord не принял ссылку. Попробуйте повторить отправку.' });
+        }
       }
       /* ── состояние хранилища (только Владелец и Web Developer) ── */
       if (p === '/api/admin/storage' && req.method === 'GET') {
@@ -622,7 +684,7 @@ const server = http.createServer(async (req, res) => {
         collectFiles();
         // Прочитанность уведомлений — личное дело участника: остальным обновляться незачем.
         if (p.startsWith('/api/admin/notifications')) broadcast('notify');
-        else if (p !== '/api/notifications/read') broadcast('change');
+        else if (p !== '/api/notifications/read') { broadcast('change'); broadcast('notify'); }
       }
       return send(res, r.status, r.data);
     }
@@ -639,6 +701,14 @@ const server = http.createServer(async (req, res) => {
     await initDatabase();
     // Новые поля (режим техработ, ссылки сообщества, роль Web Developer) для уже существующих баз.
     Core.migrate(db);
+    let interruptedMediaSends = false;
+    for (const submission of db.mediaSubmissions || []) {
+      if (submission.deliveryStatus === 'sending') {
+        submission.deliveryStatus = 'failed';
+        interruptedMediaSends = true;
+      }
+    }
+    if (interruptedMediaSends) console.warn('Некоторые медиа-файлы не подтвердили отправку в Discord; их можно повторить из очереди.');
     if (env.TELEGRAM_URL && !db.site.telegramUrl) db.site.telegramUrl = env.TELEGRAM_URL;
     if (db.site.maintenance) console.log('⚙ Включён режим технических работ — посетители видят страницу ожидания');
     collectFiles();
