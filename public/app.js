@@ -185,7 +185,7 @@ function setRadioMusicDucked(duck) {
 function applyRadioMusicVolume() {
   const volume = Math.max(0, Math.min(1, Number(radioPlayerUi.volume) || 0));
   const audio = $('#radioSharedAudio');
-  if (audio) audio.volume = radioVoice.voiceActive ? volume * .25 : volume;
+  if (audio) audio.volume = radioVoice.voiceActive ? volume * .5 : volume;
 }
 function stopRadioMeter() {
   cancelAnimationFrame(radioVoice.meterFrame); radioVoice.meterFrame = 0;
@@ -198,17 +198,29 @@ function monitorRadioVoice(stream) {
   if (!AudioContextType) return;
   try {
     const context = new AudioContextType(), analyser = context.createAnalyser();
-    const source = context.createMediaStreamSource(stream), silent = context.createGain();
+    const source = context.createMediaStreamSource(stream), highpass = context.createBiquadFilter(), silent = context.createGain();
+    highpass.type = 'highpass'; highpass.frequency.value = 140;
     analyser.fftSize = 512; silent.gain.value = 0;
-    source.connect(analyser); analyser.connect(silent); silent.connect(context.destination);
+    source.connect(highpass); highpass.connect(analyser); analyser.connect(silent); silent.connect(context.destination);
     radioVoice.meter = context; context.resume().catch(() => {});
     const samples = new Uint8Array(analyser.fftSize);
+    const frameMs = analyser.fftSize / context.sampleRate * 1000;
+    const speechFrames = Math.ceil(80 / frameMs), silenceFrames = Math.ceil(300 / frameMs);
+    let speechCount = 0, silenceCount = 0;
     const measure = () => {
       analyser.getByteTimeDomainData(samples);
       let sum = 0;
       for (const sample of samples) { const value = (sample - 128) / 128; sum += value * value; }
       const rms = Math.sqrt(sum / samples.length);
-      setRadioMusicDucked(radioVoice.voiceActive ? rms > .018 : rms > .028);
+      if (radioVoice.voiceActive) {
+        speechCount = 0;
+        silenceCount = rms < .023 ? silenceCount + 1 : 0;
+        if (silenceCount >= silenceFrames) { silenceCount = 0; setRadioMusicDucked(false); }
+      } else {
+        silenceCount = 0;
+        speechCount = rms > .035 ? speechCount + 1 : 0;
+        if (speechCount >= speechFrames) { speechCount = 0; setRadioMusicDucked(true); }
+      }
       radioVoice.meterFrame = requestAnimationFrame(measure);
     };
     measure();
