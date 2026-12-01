@@ -37,7 +37,7 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 6;
+  const MIG = 7;
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
@@ -52,6 +52,9 @@
     if (admin && !(admin.perms || []).includes('mediaReview')) admin.perms = (admin.perms || []).concat('mediaReview');
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
     if (!Array.isArray(db.radioTracks)) db.radioTracks = [];
+    if (!db.radioSettings || typeof db.radioSettings !== 'object' || Array.isArray(db.radioSettings)) db.radioSettings = {};
+    const radioVolume = Number(db.radioSettings.volume);
+    db.radioSettings.volume = Number.isFinite(radioVolume) ? Math.min(1, Math.max(0, radioVolume)) : 0.7;
     // Вложения и уведомления (версия 4).
     if (!db.files) db.files = {};
     if (!db.notifications) {
@@ -72,7 +75,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], radioTracks: [],
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], radioTracks: [], radioSettings: { volume: 0.7 },
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },

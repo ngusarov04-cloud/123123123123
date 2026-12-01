@@ -118,6 +118,24 @@ test('radio tracks are public, while upload and removal are restricted to Web De
   assert.deepEqual(Core.handle(db, null, 'GET', '/radio/tracks').data.items, []);
 });
 
+test('radio volume setting is migrated, persisted in range, and defaults for older databases', () => {
+  const db = Core.seed({ demo: true });
+  db._mig = 6;
+  delete db.radioSettings;
+  Core.migrate(db);
+  assert.equal(db.radioSettings.volume, 0.7);
+
+  db._mig = 6;
+  db.radioSettings.volume = 1.4;
+  Core.migrate(db);
+  assert.equal(db.radioSettings.volume, 1);
+
+  db._mig = 6;
+  db.radioSettings.volume = -0.2;
+  Core.migrate(db);
+  assert.equal(db.radioSettings.volume, 0);
+});
+
 test('Discord role sync changes effective permissions without overwriting manual roles', () => {
   const { db, player } = demo();
   const owner = db.users['demo-owner'];

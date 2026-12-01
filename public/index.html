@@ -836,10 +836,18 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-intro-copy p { margin:0; }
 .radio-now { min-width:0; padding:15px 17px; border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border)); border-radius:14px; background:color-mix(in srgb,var(--accent-bg) 55%,var(--surface)); }
 .radio-now span { display:block; margin-bottom:5px; color:var(--accent); font:800 9px var(--font); letter-spacing:.12em; }
-.radio-now strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
-.radio-now .radio-audio { margin-top:10px; }
+.radio-now-track { display:flex; min-width:0; align-items:center; gap:9px; }
+.radio-now strong { display:block; min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+.radio-now .radio-on-air { display:inline-flex; flex:0 0 auto; align-items:center; margin:0; padding:5px 8px; border:1px solid color-mix(in srgb,var(--accent) 30%,var(--border)); border-radius:999px; background:var(--accent-bg); color:var(--accent); font:800 9px var(--font); letter-spacing:0; white-space:nowrap; }
+.radio-now .radio-on-air.speaking { border-color:color-mix(in srgb,var(--success) 40%,var(--border)); background:color-mix(in srgb,var(--success) 12%,var(--surface)); color:var(--success); }
+.radio-now .radio-audio,.radio-voice-player { display:none; }
 .radio-now p { margin:7px 0 0; }
 .radio-enable-sound { width:100%; margin-top:10px; }
+.radio-volume-control { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; color:var(--text-muted); font-size:11px; }
+.radio-volume-control span { display:inline; margin:0; color:inherit; font:inherit; letter-spacing:0; }
+.radio-volume-input { display:flex!important; align-items:center; gap:8px; }
+.radio-volume-input input { width:clamp(90px,18vw,140px); margin:0; accent-color:var(--accent); }
+.radio-volume-input b { min-width:36px; color:var(--text); text-align:right; font-size:11px; }
 .radio-section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
 .radio-section-title h2 { margin:0 0 3px; }
 .radio-access { padding:5px 9px; border:1px solid color-mix(in srgb,var(--accent) 30%,var(--border)); border-radius:999px; background:var(--accent-bg); color:var(--accent); font-size:10px; font-weight:800; white-space:nowrap; }

@@ -769,7 +769,8 @@ function radioPlayerRoute(method, pathname, me, body) {
     const track = current && allowed.data.items.find(item => item.id === current.id);
     return { status: 200, data: { active: !!track, track: track || null,
       mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
-      serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0 } };
+      serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0,
+      volume: db.radioSettings.volume } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/play') {
     if (!Core.canManageRadio(db, me)) return fail(403, 'Запускать треки для всех может только Web Developer');
@@ -787,6 +788,14 @@ function radioPlayerRoute(method, pathname, me, body) {
     track.durationMs = durationMs;
     scheduleSave();
     return { status: 200, data: { ok: true } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/volume') {
+    if (!Core.canManageRadio(db, me)) return fail(403, 'Менять громкость радио может только Web Developer');
+    const volume = Number(body.volume);
+    if (!Number.isFinite(volume) || volume < 0 || volume > 1) return fail(400, 'Громкость должна быть от 0 до 100%');
+    db.radioSettings.volume = volume;
+    scheduleSave();
+    return { status: 200, data: { ok: true, volume } };
   }
   return fail(404, 'Не найдено');
 }
@@ -811,6 +820,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
   if (method === 'GET' && pathname === '/api/radio/live') {
     const isBroadcaster = !!(radioBroadcast && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me));
     return { status: 200, data: { active: !!radioBroadcast, speaker: radioBroadcast ? radioBroadcast.speaker : '',
+      voiceActive: !!(radioBroadcast && radioBroadcast.voiceActive),
       startedAt: radioBroadcast ? radioBroadcast.startedAt : 0, listenerCount: radioBroadcast ? radioBroadcast.listeners.size : 0,
       sessionId: radioBroadcast ? radioBroadcast.sessionId : '', isBroadcaster,
       broadcasterSessionId: isBroadcaster ? radioBroadcast.sessionId : '' } };
@@ -820,7 +830,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
     if (radioBroadcast) return fail(409, 'В эфире уже говорит ' + radioBroadcast.speaker);
     const sessionId = crypto.randomBytes(16).toString('hex');
     radioBroadcast = { userId: me.id, speaker: me.forumName || me.displayName || me.username || 'Ведущий',
-      sessionId, startedAt: now, lastSeenAt: now, listeners: new Map() };
+      sessionId, startedAt: now, lastSeenAt: now, voiceActive: false, listeners: new Map() };
     radioSignalQueues.set('host', []);
     return { status: 200, data: { ok: true, sessionId } };
   }
@@ -865,7 +875,9 @@ function radioLiveRoute(method, pathname, search, me, body) {
     if (!data || data.length > 32000) return fail(400, 'Сигнал слишком большой');
     if (body.peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me)) {
       if (!radioBroadcast.listeners.has(body.to) || !['offer', 'candidate', 'end', 'voice'].includes(body.type)) return fail(400, 'Неверный адрес или тип сигнала');
+      if (body.type === 'voice' && typeof body.data.active !== 'boolean') return fail(400, 'Неверное состояние голоса');
       radioBroadcast.lastSeenAt = now;
+      if (body.type === 'voice') radioBroadcast.voiceActive = body.data.active;
       if (body.type === 'end') {
         radioBroadcast.listeners.delete(body.to);
         radioSignalQueues.delete(body.to);
