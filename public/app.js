@@ -384,8 +384,32 @@ function openLightbox(srcs, idx) {
   document.addEventListener('keydown', key); document.body.style.overflow = 'hidden';
   document.body.appendChild(lb); show(idx); $('.lb-close', lb).focus();
 }
+function openTermModal(term) {
+  const summary = $('.term-detail summary', term);
+  const content = $('.term-expanded', term);
+  if (!summary || !content) return;
+  const title = $('b', summary)?.childNodes[0]?.textContent?.trim() || 'RP-термин';
+  const modal = document.createElement('div');
+  modal.className = 'term-modal';
+  modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', title);
+  modal.innerHTML = `<section class="term-modal-card"><div class="term-modal-kicker">Podolsk RP · Словарь терминов</div><h2 class="term-modal-title"></h2><div class="term-modal-body"></div><button class="term-modal-close" type="button" aria-label="Закрыть">×</button></section>`;
+  $('.term-modal-title', modal).textContent = title;
+  $('.term-modal-body', modal).innerHTML = content.innerHTML;
+  const previous = document.activeElement;
+  const close = () => { modal.classList.add('is-closing'); modal.remove(); document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; if (previous?.focus) previous.focus(); };
+  const onKey = ev => { if (ev.key === 'Escape') close(); };
+  modal.addEventListener('click', ev => { if (ev.target === modal || ev.target.closest('.term-modal-close')) close(); });
+  document.addEventListener('keydown', onKey); document.body.style.overflow = 'hidden';
+  document.body.appendChild(modal); $('.term-modal-close', modal).focus();
+}
 document.addEventListener('click', e => {
-  if (e.target.closest('.term-detail summary')) { try { const C = window.AudioContext || window.webkitAudioContext; if (C) { const c = new C(), o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(720, c.currentTime); o.frequency.exponentialRampToValueAtTime(460, c.currentTime + .045); g.gain.setValueAtTime(.035, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .055); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .06); o.onended = () => c.close(); } } catch {} }
+  const termSummary = e.target.closest('.term-detail summary');
+  if (termSummary) {
+    e.preventDefault();
+    const term = termSummary.closest('.term-detail');
+    if (term) openTermModal(term);
+    try { const C = window.AudioContext || window.webkitAudioContext; if (C) { const c = new C(), o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(720, c.currentTime); o.frequency.exponentialRampToValueAtTime(460, c.currentTime + .045); g.gain.setValueAtTime(.035, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .055); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .06); o.onended = () => c.close(); } } catch {}
+  }
   const b = e.target.closest('.media-img'); if (!b) return;
   const all = $$('.media-img', b.closest('.media-imgs'));
   openLightbox(all.map(x => x.dataset.src), all.indexOf(b));

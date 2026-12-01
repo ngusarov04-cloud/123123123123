@@ -75,14 +75,21 @@ label { display: block; color: var(--text-muted); font-size: 12px; margin-bottom
 
 /* шапка */
 .top { position: sticky; top: 0; z-index: 100; background: var(--header); border-bottom: 1px solid var(--border); }
-.top-in { max-width: 1064px; min-height: 62px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; gap: 16px; }
+.top-in { width: 100%; max-width: none; min-height: 62px; margin: 0; padding: 8px 24px; display: flex; align-items: center; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font: 800 16px var(--display); white-space: nowrap; }
 .brand img { width: 38px; height: 38px; border-radius: 10px; }
 .brand em { font-style: normal; color: var(--accent); }
-.mainnav { display: flex; gap: 4px; margin-left: 14px; }
-.mainnav a { padding: 9px 12px; border-radius: 10px; color: var(--text-muted); font-weight: 600; transition: color .15s, background .15s; }
-.mainnav a:hover { color: var(--text); background: var(--surface-2); }
-.mainnav a.active { background: var(--accent-bg); color: var(--accent); }
+.mainnav { display: none; }
+.sidebar { position: fixed; z-index: 90; left: 14px; top: 78px; bottom: 16px; width: 224px; padding: 12px; display: flex; flex-direction: column; gap: 5px; overflow-y: auto; background: color-mix(in srgb,var(--surface) 94%,transparent); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 16px 42px rgba(0,0,0,.18); backdrop-filter: blur(16px); }
+.sidebar-label { padding: 7px 12px 9px; color: var(--text-dim); font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.sidebar a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; border-radius: 12px; color: var(--text-muted); font-weight: 700; transition: color .18s,background .18s,transform .18s; }
+.sidebar a .nav-icon { width: 22px; text-align: center; font-size: 17px; line-height: 1; }
+.sidebar a:hover { color: var(--text); background: var(--surface-2); transform: translateX(2px); }
+.sidebar a.active { color: var(--accent); background: var(--accent-bg); box-shadow: inset 3px 0 var(--accent); }
+#app.wrap,#auth.wrap,#siteFooter { margin-left: 254px; margin-right: 24px; }
+#app.wrap { max-width: 1064px; }
+#siteFooter { max-width: 1064px; }
+
 .actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 #themeBtn { width: 38px; height: 38px; padding: 0; }
 .menu { position: relative; }
@@ -280,7 +287,11 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
   .auth-hero img { object-position: center 36%; }
   .auth-shell { margin: 14px 12px; }
   .top-in { flex-wrap: wrap; }
-  .mainnav { order: 3; width: 100%; overflow-x: auto; margin: 0; padding-bottom: 6px; }
+  .sidebar { position: static; width: auto; margin: 10px 12px 0; padding: 7px; flex-direction: row; overflow-x: auto; overflow-y: hidden; border-radius: 13px; }
+  .sidebar-label { display: none; }
+  .sidebar a { flex: 0 0 auto; min-height: 40px; padding: 8px 11px; }
+  .sidebar a .nav-icon { width: auto; }
+  #app.wrap,#auth.wrap,#siteFooter { margin-left: auto; margin-right: auto; }
   .row { grid-template-columns: minmax(0,1fr) 60px 70px; }
   .row .views { display: none; }
   .row .last { display: none; }
@@ -725,6 +736,18 @@ a.np-item:hover { background: var(--surface-2); }
 .term-detail summary span { display:block; margin-top:4px; font-size:12px; color:var(--text-muted); }
 .term-expanded { padding:0 15px 15px; color:var(--text); line-height:1.65; animation:ruleRise .24s ease both; }
 .term-detail[open] { border-color:var(--accent); box-shadow:0 8px 26px rgba(37,99,235,.10); }
+/* Большое модальное раскрытие RP-терминов */
+.term-modal { position:fixed; inset:0; z-index:500; display:grid; place-items:center; padding:24px; background:rgba(3,7,16,.76); backdrop-filter:blur(12px); animation:termBackdropIn .28s ease both; }
+.term-modal-card { position:relative; width:min(760px,94vw); max-height:min(78vh,760px); overflow:auto; padding:clamp(26px,5vw,48px); border:1px solid color-mix(in srgb,var(--accent) 42%,var(--border)); border-radius:24px; background:radial-gradient(ellipse at 90% 0%,color-mix(in srgb,var(--accent-bg) 85%,transparent),transparent 48%),var(--surface); box-shadow:0 32px 100px rgba(0,0,0,.52),0 0 0 1px rgba(255,255,255,.025) inset; animation:termCardIn .48s cubic-bezier(.16,1,.3,1) both; }
+.term-modal-kicker { color:var(--accent); font:800 11px var(--font); letter-spacing:.2em; text-transform:uppercase; margin-bottom:14px; }
+.term-modal-title { margin:0 54px 18px 0; font:800 clamp(30px,5vw,48px)/1.12 var(--display); letter-spacing:-.04em; }
+.term-modal-body { color:var(--text); font-size:clamp(16px,2vw,19px); line-height:1.85; white-space:pre-wrap; overflow-wrap:anywhere; }
+.term-modal-close { position:absolute; top:20px; right:20px; width:42px; height:42px; display:grid; place-items:center; border:1px solid var(--border); border-radius:13px; background:var(--surface-2); color:var(--text); font-size:22px; cursor:pointer; transition:transform .2s,background .2s,border-color .2s; }
+.term-modal-close:hover { transform:rotate(90deg); border-color:var(--accent); background:var(--accent-bg); }
+@keyframes termBackdropIn { from {opacity:0} to {opacity:1} }
+@keyframes termCardIn { from {opacity:0;transform:translateY(34px) scale(.94);filter:blur(8px)} to {opacity:1;transform:translateY(0) scale(1);filter:blur(0)} }
+@media(max-width:600px) { .top-in { padding:8px 12px; } .term-modal { padding:14px; } .term-modal-card { max-height:86vh; border-radius:19px; } .term-modal-close { top:14px; right:14px; } }
+@media(prefers-reduced-motion:reduce) { .term-modal,.term-modal-card { animation:none; } }
 .media-intro { overflow:hidden; position:relative; background:linear-gradient(115deg,var(--surface),color-mix(in srgb,var(--accent-bg) 70%,var(--surface))); }
 .media-kicker { color:var(--accent); font:800 11px var(--font); letter-spacing:.16em; }
 .media-intro h1 { margin:8px 0; font-size:clamp(25px,4vw,36px); }
@@ -753,14 +776,6 @@ a.np-item:hover { background: var(--surface-2); }
       <span class="brand-logo"><img src="logo.png" alt=""><i class="brand-badge" title="Официальный форум проекта" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.9-4.9 1.4 1.4-6.3 6.3Z"/></svg></i></span>
       <span class="brand-text"><span>Podolsk <em>RP</em></span><small>Официальный форум</small></span>
     </a>
-    <nav class="mainnav" aria-label="Основная навигация">
-      <a href="#/" data-nav="home">Форум</a>
-      <a href="#/hot" data-nav="hot">Обсуждаемое</a>
-      <a href="#/rules" data-nav="rules">Правила</a>
-      <a href="#/media" data-nav="media">Медиа</a>
-      <a href="#/members" data-nav="members">Игроки</a>
-      <a href="#/team" data-nav="team">Команда</a>
-    </nav>
     <div class="actions">
       <form id="topSearch" class="top-search" role="search"><input id="topSearchQ" type="search" placeholder="Поиск игроков…" aria-label="Поиск игроков" maxlength="40" autocomplete="off"></form>
       <button id="createBtn" class="primary" type="button">＋ Тема</button>
@@ -776,6 +791,16 @@ a.np-item:hover { background: var(--surface-2); }
     </div>
   </div>
 </header>
+
+<aside class="sidebar" aria-label="Боковая навигация">
+  <div class="sidebar-label">Навигация</div>
+  <a href="#/" data-nav="home"><span class="nav-icon">⌂</span><span>Форум</span></a>
+  <a href="#/hot" data-nav="hot"><span class="nav-icon">◉</span><span>Обсуждаемое</span></a>
+  <a href="#/rules" data-nav="rules"><span class="nav-icon">❖</span><span>Правила</span></a>
+  <a href="#/media" data-nav="media"><span class="nav-icon">▶</span><span>Медиа</span></a>
+  <a href="#/members" data-nav="members"><span class="nav-icon">♙</span><span>Игроки</span></a>
+  <a href="#/team" data-nav="team"><span class="nav-icon">♧</span><span>Команда</span></a>
+</aside>
 
 <div id="restartBanner" class="restart-banner hidden" role="status" aria-live="polite">
   <div class="rb-icon" aria-hidden="true">
