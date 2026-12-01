@@ -849,6 +849,7 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-volume-input input { width:clamp(90px,18vw,140px); margin:0; accent-color:var(--accent); }
 .radio-volume-input b { min-width:36px; color:var(--text); text-align:right; font-size:11px; }
 .radio-footer { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:18px 0 0; padding:13px 16px; border-color:color-mix(in srgb,var(--accent) 30%,var(--border)); background:linear-gradient(110deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),var(--surface)); }
+.radio-footer-cover { width:42px; height:42px; flex:0 0 42px; border:1px solid var(--border); border-radius:9px; object-fit:cover; }
 .radio-footer-copy { display:grid; min-width:0; flex:1; gap:4px; }
 .radio-footer-kicker { color:var(--accent); font:800 9px var(--font); letter-spacing:.12em; }
 #radioNowPlaying { overflow:hidden; color:var(--text); font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
@@ -862,12 +863,17 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-track { padding:14px; background:var(--surface-2); }
 .radio-track + .radio-track { margin-top:10px; }
 .radio-track-head { display:flex; align-items:center; gap:12px; margin-bottom:10px; }
-.radio-track-art { display:grid; width:42px; height:42px; flex:0 0 42px; place-items:center; border-radius:12px; background:var(--accent-bg); color:var(--accent); }
+.radio-track-art { display:grid; width:42px; height:42px; flex:0 0 42px; place-items:center; overflow:hidden; border-radius:12px; background:var(--accent-bg); color:var(--accent); }
 .radio-track-art svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+.radio-track-art img,.radio-order-art img,.radio-history-art img { width:100%; height:100%; border-radius:inherit; object-fit:cover; }
 .radio-track-info { flex:1; min-width:0; }
 .radio-track-info h3 { margin:0 0 3px; overflow-wrap:anywhere; font-size:14px; }
 .radio-track-info .small { overflow-wrap:anywhere; }
 .radio-play-all { flex:0 0 auto; padding:8px 11px; font-size:11px; white-space:nowrap; }
+.radio-cover-select { flex:0 0 auto; white-space:nowrap; }
+.radio-cover-preview { display:flex; align-items:center; gap:9px; margin-top:9px; color:var(--text-muted); font-size:11px; }
+.radio-cover-preview img { width:48px; height:48px; flex:0 0 48px; border:1px solid var(--border); border-radius:9px; object-fit:cover; }
+.radio-cover-preview span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .radio-delete { display:grid; width:32px; height:32px; flex:0 0 32px; place-items:center; padding:0; border:1px solid var(--border); border-radius:50%; background:var(--surface); color:var(--text-muted); font:600 19px/1 var(--font); cursor:pointer; }
 .radio-delete:hover { border-color:var(--danger); color:var(--danger); }
 .radio-library .empty { margin-top:6px; }
@@ -894,7 +900,7 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-search svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
 .radio-order-list,.radio-history-list { max-height:430px; overflow:auto; overscroll-behavior:contain; scrollbar-color:var(--border) transparent; scrollbar-width:thin; }
 .radio-order-row,.radio-history-row { display:flex; min-height:66px; align-items:center; gap:11px; padding:10px 0; border-top:1px solid var(--border); }
-.radio-order-art,.radio-history-art { display:grid; width:40px; height:40px; flex:0 0 40px; place-items:center; border:1px solid color-mix(in srgb,var(--accent) 18%,var(--border)); border-radius:11px; background:linear-gradient(145deg,color-mix(in srgb,var(--accent-bg) 92%,var(--surface)),var(--surface-2)); color:var(--accent); }
+.radio-order-art,.radio-history-art { display:grid; width:40px; height:40px; flex:0 0 40px; place-items:center; overflow:hidden; border:1px solid color-mix(in srgb,var(--accent) 18%,var(--border)); border-radius:11px; background:linear-gradient(145deg,color-mix(in srgb,var(--accent-bg) 92%,var(--surface)),var(--surface-2)); color:var(--accent); }
 .radio-order-art svg,.radio-history-art svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 .radio-order-info,.radio-history-info { display:grid; min-width:0; flex:1; gap:3px; }
 .radio-order-info strong,.radio-history-info strong { overflow:hidden; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
@@ -915,56 +921,6 @@ a.np-item:hover { background: var(--surface-2); }
 @media(max-width:760px) { .radio-discovery-grid { grid-template-columns:1fr; } .radio-order-list,.radio-history-list { max-height:360px; } }
 @media(max-width:440px) { .radio-discovery-heading { align-items:flex-start; flex-direction:column; } .radio-search { width:100%; } .radio-review-row { align-items:flex-start; flex-direction:column; } }
 @media(prefers-reduced-motion:reduce) { .radio-request-button { transition:none; } }
-
-
-
-/* Радио: компактный эфирный плеер с неизменяемой шкалой прогресса. */
-.radio-footer { position:relative; gap:16px; }
-.radio-footer-copy { gap:7px; }
-.radio-progress { position:relative; width:100%; height:5px; overflow:hidden; border-radius:99px; background:var(--surface-3,var(--border)); }
-.radio-progress > span { display:block; width:0; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--accent),#8b9cff); box-shadow:0 0 12px color-mix(in srgb,var(--accent) 45%,transparent); transition:width .25s linear; }
-.radio-progress-times { display:flex; justify-content:space-between; color:var(--text-dim); font:600 10px var(--mono); font-variant-numeric:tabular-nums; }
-.radio-order-panel { position:relative; overflow:hidden; }
-.radio-order-panel::before { content:''; position:absolute; inset:0 0 auto; height:2px; background:linear-gradient(90deg,transparent,var(--accent),#9c8cff,transparent); opacity:.75; }
-.radio-order-panel .radio-discovery-heading { align-items:flex-end; padding-bottom:12px; border-bottom:1px solid var(--border); }
-.radio-order-panel .radio-discovery-heading h2 { margin:4px 0; font-size:20px; }
-.radio-order-row { min-height:74px; gap:12px; padding:12px 10px; border:1px solid transparent; border-radius:13px; transition:background .18s,border-color .18s,transform .18s; }
-.radio-order-row:hover { border-color:color-mix(in srgb,var(--accent) 28%,var(--border)); background:color-mix(in srgb,var(--accent) 5%,var(--surface)); transform:translateX(2px); }
-.radio-order-art { width:44px; height:44px; flex-basis:44px; border-radius:13px; box-shadow:inset 0 0 18px color-mix(in srgb,var(--accent) 10%,transparent); }
-.radio-order-info { gap:4px; }
-.radio-order-info strong { font-size:13px; }
-.radio-order-info > span { font-size:11px; }
-.radio-order-info .radio-request-state { width:max-content; max-width:100%; padding:3px 7px; border:1px solid color-mix(in srgb,var(--accent) 24%,transparent); border-radius:99px; background:var(--accent-bg); }
-.radio-order-duration { color:var(--text-dim); font:600 10px var(--mono); font-variant-numeric:tabular-nums; }
-.radio-request-button { box-shadow:0 3px 12px color-mix(in srgb,var(--accent) 12%,transparent); }
-.radio-request-button:not(:disabled) { font-size:0; }
-.radio-request-button:not(:disabled)::before { content:'+'; font:500 22px/1 var(--font); }
-.radio-request-button:disabled { border-radius:11px; }
-/* Правила: выразительные разделы и читаемые карточки без изменения текста. */
-#rbody { display:grid; gap:14px; }
-.rsec { position:relative; overflow:hidden; padding:clamp(17px,2.4vw,25px); }
-.rsec > h2 { display:flex; align-items:center; gap:9px; margin:0 0 16px; padding-bottom:13px; border-bottom:1px solid var(--border); font-size:clamp(18px,2vw,22px); }
-.rsec > h2 em { display:inline-grid; min-width:34px; height:34px; place-items:center; padding:0 8px; border:1px solid color-mix(in srgb,var(--accent) 35%,var(--border)); border-radius:10px; background:var(--accent-bg); font:800 12px var(--mono); }
-.rsec > .sub { margin:-7px 0 14px; padding-left:44px; }
-.rule { grid-template-columns:52px minmax(0,1fr) auto; gap:13px; align-items:center; min-height:52px; margin:7px 0; padding:12px 14px; border-radius:13px; background:color-mix(in srgb,var(--surface-2) 70%,transparent); }
-.rule:hover { background:color-mix(in srgb,var(--accent) 6%,var(--surface-2)); transform:translateX(2px); }
-.rule .rn { display:inline-grid; min-width:40px; min-height:28px; place-items:center; padding:4px 7px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--accent); font-size:11px; }
-.rule .rt { font-size:13px; line-height:1.55; }
-.rule > .tag { justify-self:end; }
-.terms { gap:12px; }
-.term,.legend div { border-radius:13px; background:var(--surface-2); }
-.term { overflow:hidden; padding:0; }
-.term summary { padding:14px; }
-.term-expanded { padding:0 14px 14px; color:var(--text-muted); font-size:13px; line-height:1.6; }
-.legend div { padding:14px 16px; line-height:1.55; }
-.toc button { border-radius:99px; transition:background .15s,border-color .15s,transform .15s; }
-.toc button:hover { transform:translateY(-1px); }
-@media(max-width:600px) { .rule { grid-template-columns:42px minmax(0,1fr); gap:9px; padding:10px; } .rule > .tag { grid-column:2; justify-self:start; } .radio-order-duration { display:none; } }
-
-/* Поднимаем нижний блок ниже радио, оставляя между ними свободное пространство. */
-#siteFooter {
-  margin-top: clamp(180px, 24vh, 280px) !important;
-}
 
 </style>
 </head>
@@ -1023,10 +979,12 @@ a.np-item:hover { background: var(--surface-2); }
 <main id="app" class="wrap">
   <div id="content"></div>
   <section id="radioFooterInfo" class="panel radio-footer hidden" aria-live="polite">
-    <div class="radio-footer-copy"><span class="radio-footer-kicker">СЕЙЧАС ИГРАЕТ</span><strong id="radioNowPlaying">Подключаем радио…</strong><div class="radio-progress" aria-label="Прогресс композиции"><span id="radioProgressFill"></span></div><div class="radio-progress-times"><span id="radioElapsed">0:00</span><span id="radioRemaining">—:—</span></div></div>
+    <img id="radioNowPlayingCover" class="radio-footer-cover hidden" alt="" aria-hidden="true">
+    <div class="radio-footer-copy"><span class="radio-footer-kicker">СЕЙЧАС ИГРАЕТ</span><strong id="radioNowPlaying">Подключаем радио…</strong></div>
     <span id="radioOnAirBadge" class="radio-on-air">Авто-Диджей</span>
     <audio id="radioSharedAudio" preload="auto" aria-label="Общий эфир радио"></audio>
     <audio id="radioNextAudio" preload="auto" aria-hidden="true"></audio>
+    <audio id="radioJingleFx" preload="auto" aria-hidden="true"></audio>
     <div id="radioRemoteAudio" class="radio-audio-output"></div>
     <button type="button" id="radioEnableSound" class="primary radio-enable-sound hidden">Включить звук</button>
   </section>

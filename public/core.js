@@ -19,8 +19,7 @@
     users: 'Назначать роли и блокировать участников',
     settings: 'Настройки форума: роли, префиксы, разделы',
     notify: 'Отправлять уведомления всем (колокольчик)',
-    mediaReview: 'Рассматривать заявки в медиа-разделе',
-    radioManage: 'Управление радио: эфир, плейлист и заявки'
+    mediaReview: 'Рассматривать заявки в медиа-разделе'
   };
   const ALL = Object.keys(PERMS);
   const OWNER = 'owner';
@@ -33,13 +32,12 @@
   const isColor = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
   /** Роли, которым доступен режим технических работ. */
   const MAINT_ROLES = ['owner', 'webdev'];
-  const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify', 'mediaReview', 'radioManage'] };
-  const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Radio Host', emoji: '🎙️', color: '#a78bfa', rank: 35, perms: ['radioManage'] };
+  const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify', 'mediaReview'] };
   const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 9;
+  const MIG = 8;
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
@@ -50,8 +48,6 @@
     const wd = db.roles.find(r => r.id === 'webdev');
     if (wd && !(wd.perms || []).includes('notify')) wd.perms = (wd.perms || []).concat('notify');
     if (wd && !(wd.perms || []).includes('mediaReview')) wd.perms = (wd.perms || []).concat('mediaReview');
-    if (wd && !(wd.perms || []).includes('radioManage')) wd.perms = (wd.perms || []).concat('radioManage');
-    if (!db.roles.some(r => r.id === 'radiohost')) db.roles.push(JSON.parse(JSON.stringify(RADIO_HOST_ROLE)));
     const admin = db.roles.find(r => r.id === 'admin');
     if (admin && !(admin.perms || []).includes('mediaReview')) admin.perms = (admin.perms || []).concat('mediaReview');
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
@@ -86,7 +82,6 @@
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
         JSON.parse(JSON.stringify(WEBDEV_ROLE)),
-        JSON.parse(JSON.stringify(RADIO_HOST_ROLE)),
         { id: 'admin', name: 'Администратор', emoji: '🛡️', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'mediaReview'] },
         { id: 'moderator', name: 'Модератор', emoji: '⚔️', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
         { id: 'helper', name: 'Хелпер', emoji: '✨', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
@@ -193,7 +188,7 @@
   const prefixOf = (db, id) => pubPrefix(db.prefixes.find(p => p.id === id));
   const nameOf = u => u.forumName || u.displayName || u.username || u.id;
   const canMaint = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => MAINT_ROLES.includes(id));
-  const canManageRadio = (db, u) => !!u && !u.banned && !roleIdsOf(db, u).includes(OWNER) && (roleIdsOf(db, u).includes('webdev') || permsOf(db, u).includes('radioManage'));
+  const canManageRadio = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes('webdev');
   function pubUser(db, u) {
     const role = highestRole(db, u);
     return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, style: styleOf(db, u), deco: u.dDeco || null, gtag: u.dTag || null, role: pubRole(role), roles: rolesOf(db, u).map(pubRole), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length,
@@ -328,6 +323,7 @@
   const pubRadioTrack = (db, track) => {
     const uploader = db.users[track.uploaderId];
     return { id: track.id, title: track.title, artist: track.artist || '', fileUrl: '/radio-files/' + track.fileId,
+      coverUrl: track.coverFileId ? '/radio-covers/' + track.coverFileId : '',
       mime: track.mime, size: track.size, durationMs: track.durationMs || 0, uploadedAt: track.uploadedAt,
       uploader: uploader ? nameOf(uploader) : 'Удалённый аккаунт' };
   };
@@ -477,6 +473,13 @@
       request.status = body.status;
       request.reviewedAt = Date.now();
       request.reviewerId = me.id;
+      const approved = body.status === 'approved';
+      notifyUser(db, request.userId, approved ? 'radio_request_approved' : 'radio_request_rejected',
+        approved ? 'Заявка на трек одобрена' : 'Заявка на трек отклонена',
+        approved
+          ? `Композиция «${request.trackTitle}» одобрена и прозвучит после текущего трека и джингла.`
+          : `Заявка на композицию «${request.trackTitle}» отклонена.`,
+        '#/radio');
       wrote(me);
       return { ok: true, request: pubRadioRequest(db, request) };
     }
@@ -496,13 +499,27 @@
       wrote(me);
       return { ok: true, track: pubRadioTrack(db, track) };
     }
+    if (method === 'POST' && (m = p.match(/^\/radio\/tracks\/([\w-]+)\/cover$/))) {
+      need(canManageRadio(db, me), 403, 'Менять обложки треков может только Web Developer');
+      const track = (db.radioTracks || []).find(item => item.id === m[1]);
+      need(track, 404, 'Трек не найден');
+      need(/^[a-f0-9]{24}$/.test(String(body.fileId || '')), 400, 'Не удалось сохранить обложку');
+      need(['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(body.mime), 400, 'Неподдерживаемый формат обложки');
+      need(Number.isInteger(body.size) && body.size > 0 && body.size <= 5 * 1048576, 400, 'Обложка должна быть не больше 5 МБ');
+      const previousCoverFileId = track.coverFileId || '';
+      track.coverFileId = body.fileId;
+      track.coverMime = body.mime;
+      track.coverSize = body.size;
+      wrote(me);
+      return { ok: true, previousCoverFileId, track: pubRadioTrack(db, track) };
+    }
     if (method === 'DELETE' && (m = p.match(/^\/radio\/tracks\/([\w-]+)$/))) {
       need(canManageRadio(db, me), 403, 'Удалять треки может только Web Developer');
       const track = (db.radioTracks || []).find(item => item.id === m[1]);
       need(track, 404, 'Трек не найден');
       db.radioTracks = db.radioTracks.filter(item => item.id !== m[1]);
       wrote(me);
-      return { ok: true, fileId: track.fileId };
+      return { ok: true, fileId: track.fileId, coverFileId: track.coverFileId || '' };
     }
     if (GET && p === '/media/submissions') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы посмотреть заявки');

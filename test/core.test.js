@@ -108,6 +108,20 @@ test('radio tracks are public, while upload and removal are restricted to Web De
   assert.equal(added.data.track.uploader, admin.displayName);
   assert.equal(added.data.track.fileUrl, '/radio-files/0123456789abcdef01234567');
   assert.equal(added.data.track.durationMs, 180000);
+  const coverId = '2123456789abcdef01234567';
+  const coverPath = `/radio/tracks/${added.data.track.id}/cover`;
+  assert.equal(Core.handle(db, helper, 'POST', coverPath, {
+    fileId: coverId, mime: 'image/png', size: 2048
+  }).status, 403);
+  const cover = Core.handle(db, admin, 'POST', coverPath, {
+    fileId: coverId, mime: 'image/png', size: 2048
+  });
+  assert.equal(cover.status, 200);
+  assert.equal(cover.data.track.coverUrl, '/radio-covers/' + coverId);
+  assert.equal(Core.handle(db, null, 'GET', '/radio/tracks').data.items[0].coverUrl, '/radio-covers/' + coverId);
+  assert.equal(Core.handle(db, admin, 'POST', coverPath, {
+    fileId: '3123456789abcdef01234567', mime: 'text/html', size: 2048
+  }).status, 400);
   assert.equal(Core.handle(db, admin, 'POST', '/radio/tracks', {
     title: 'Неверная длительность', fileId: '1123456789abcdef01234567', mime: 'audio/mpeg', size: 1024, durationMs: -1
   }).status, 400);
@@ -115,19 +129,8 @@ test('radio tracks are public, while upload and removal are restricted to Web De
   const removed = Core.handle(db, admin, 'DELETE', `/radio/tracks/${added.data.track.id}`);
   assert.equal(removed.status, 200);
   assert.equal(removed.data.fileId, '0123456789abcdef01234567');
+  assert.equal(removed.data.coverFileId, coverId);
   assert.deepEqual(Core.handle(db, null, 'GET', '/radio/tracks').data.items, []);
-});
-
-
-test('Radio Host role receives radio management access through its dedicated permission', () => {
-  const { db, player } = demo();
-  const hostRole = db.roles.find(role => role.id === 'radiohost');
-  assert.ok(hostRole);
-  assert.ok(hostRole.perms.includes('radioManage'));
-  player.roleId = 'radiohost';
-  player.extraRoles = [];
-  assert.equal(Core.canManageRadio(db, player), true);
-  assert.equal(Core.handle(db, player, 'GET', '/radio/requests').data.canReview, true);
 });
 
 test('radio volume setting is migrated, persisted in range, and defaults for older databases', () => {
@@ -186,7 +189,14 @@ test('only Web Developers can approve or reject radio requests', () => {
   const second = Core.handle(db, player, 'POST', '/radio/requests', { trackId: requestTrack('Второй') }).data.request;
   assert.equal(Core.handle(db, helper, 'POST', `/radio/requests/${first.id}/review`, { status: 'approved' }).status, 403);
   assert.equal(Core.handle(db, admin, 'POST', `/radio/requests/${first.id}/review`, { status: 'approved' }).data.request.status, 'approved');
+  const approvalNote = Core.handle(db, player, 'GET', '/notifications').data.items.find(note => note.type === 'radio_request_approved');
+  assert.ok(approvalNote);
+  assert.match(approvalNote.text, /Первый/);
+  assert.ok(!Core.handle(db, helper, 'GET', '/notifications').data.items.some(note => note.type === 'radio_request_approved'));
   assert.equal(Core.handle(db, admin, 'POST', `/radio/requests/${second.id}/review`, { status: 'rejected' }).data.request.status, 'rejected');
+  const rejectionNote = Core.handle(db, player, 'GET', '/notifications').data.items.find(note => note.type === 'radio_request_rejected');
+  assert.ok(rejectionNote);
+  assert.match(rejectionNote.text, /Второй/);
   assert.equal(Core.handle(db, admin, 'POST', `/radio/requests/${first.id}/review`, { status: 'rejected' }).status, 409);
 });
 

@@ -286,7 +286,10 @@ function collectFiles() {
 async function sweepBlobs() {
   try {
     const known = new Set(Object.keys(db.files || {}));
-    for (const track of db.radioTracks || []) known.add(track.fileId);
+    for (const track of db.radioTracks || []) {
+      known.add(track.fileId);
+      if (track.coverFileId) known.add(track.coverFileId);
+    }
     let ids;
     if (pgPool) ids = (await pgPool.query("SELECT id FROM podolsk_forum_files WHERE created_at < NOW() - INTERVAL '1 day'")).rows.map(r => r.id);
     else {
@@ -356,6 +359,7 @@ async function handleUpload(req, res, ip, u) {
   send(res, 200, { file });
 }
 const RADIO_MAX = 25 * 1048576;
+const RADIO_COVER_MAX = 5 * 1048576;
 async function handleRadioUpload(req, res, ip) {
   const me = sessionUser(req);
   const access = Core.handle(db, me, 'GET', '/radio/tracks');
@@ -386,6 +390,36 @@ async function handleRadioUpload(req, res, ip) {
   ensureRadioPlayer();
   scheduleSave(); broadcast('change');
   return send(res, 200, result.data);
+}
+async function handleRadioCoverUpload(req, res, ip, url) {
+  const me = sessionUser(req);
+  if (!Core.canManageRadio(db, me)) return send(res, 403, { error: 'Добавлять обложки может только Web Developer' });
+  if (limited(ip, 'radio-cover-u', 20)) return send(res, 429, { error: 'Слишком много загрузок обложек. Подождите минуту' });
+  const trackId = url.searchParams.get('trackId') || '';
+  const track = (db.radioTracks || []).find(item => item.id === trackId);
+  if (!track) return send(res, 404, { error: 'Трек не найден' });
+  let buf;
+  try { buf = await readRaw(req, RADIO_COVER_MAX); }
+  catch (e) {
+    res.setHeader('Connection', 'close');
+    return send(res, e.code === 413 ? 413 : 400, { error: e.code === 413 ? 'Обложка больше 5 МБ' : 'Не удалось получить изображение' });
+  }
+  const image = sniff(buf);
+  if (!image || image.kind !== 'image') return send(res, 415, { error: 'Поддерживаются изображения JPG, PNG, GIF и WebP' });
+  const id = crypto.randomBytes(12).toString('hex');
+  try { await putBlob(id, image.mime, buf); }
+  catch (e) { console.error('Не удалось сохранить обложку радио:', e.message); return send(res, 500, { error: 'Не удалось сохранить обложку' }); }
+  const result = Core.handle(db, me, 'POST', `/radio/tracks/${trackId}/cover`, { fileId: id, mime: image.mime, size: buf.length });
+  if (result.status >= 400) {
+    try { await delBlob(id); } catch (e) { console.error('Не удалось удалить несохранённую обложку:', e.message); }
+    return send(res, result.status, result.data);
+  }
+  if (result.data.previousCoverFileId) {
+    try { await delBlob(result.data.previousCoverFileId); }
+    catch (e) { console.error('Не удалось удалить предыдущую обложку радио:', e.message); }
+  }
+  scheduleSave(); broadcast('change');
+  return send(res, 200, { ok: true, track: result.data.track });
 }
 async function serveFile(req, res, ip, id) {
   let info;
@@ -436,6 +470,18 @@ async function serveRadioFile(req, res, id) {
   headers['Content-Length'] = end - start + 1;
   res.writeHead(status, headers);
   res.end(req.method === 'HEAD' ? undefined : buf.subarray(start, end + 1));
+}
+async function serveRadioCover(req, res, id) {
+  const track = (db.radioTracks || []).find(item => item.coverFileId === id);
+  if (!track) return send(res, 404, 'Not found');
+  const buf = await getBlob(id);
+  if (!buf) return send(res, 404, 'Not found');
+  res.writeHead(200, {
+    'Content-Type': track.coverMime || 'image/jpeg', 'Content-Length': buf.length,
+    'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; sandbox",
+    'Cache-Control': 'public, max-age=86400'
+  });
+  res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
 /* ---------- сессии ---------- */
@@ -848,7 +894,10 @@ function radioPlayerRoute(method, pathname, me, body) {
       nextTrack: nextTrack && (RADIO_IDENT_TRACKS.find(item => item.id === nextTrack.id)
         || allowed.data.items.find(item => item.id === nextTrack.id)) || null,
       transitionAt: durationMs > 0 ? radioPlayerState.startedAt + durationMs - crossfadeMs : 0,
-      crossfadeMs, history: (db.radioHistory || []).slice(0, 20),
+      crossfadeMs, history: (db.radioHistory || []).slice(0, 20).map(item => {
+        const historyTrack = findRadioTrack(item.trackId);
+        return { ...item, coverUrl: historyTrack && historyTrack.coverFileId ? '/radio-covers/' + historyTrack.coverFileId : '' };
+      }),
       volume: db.radioSettings.volume } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/play') {
@@ -1029,6 +1078,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/upload' && req.method === 'POST') return handleUpload(req, res, ip, u);
       if (p === '/api/radio/upload' && req.method === 'POST') return handleRadioUpload(req, res, ip);
+      if (p === '/api/radio/cover' && req.method === 'POST') return handleRadioCoverUpload(req, res, ip, u);
       if (p === '/api/radio/tracks' && req.method === 'POST') return send(res, 405, { error: 'Используйте загрузку аудиофайла' });
       let body = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
@@ -1047,6 +1097,10 @@ const server = http.createServer(async (req, res) => {
         if (result.status >= 400) return send(res, result.status, result.data);
         try { await delBlob(result.data.fileId); }
         catch (e) { console.error('Не удалось удалить аудиофайл радио:', e.message); }
+        if (result.data.coverFileId) {
+          try { await delBlob(result.data.coverFileId); }
+          catch (e) { console.error('Не удалось удалить обложку радио:', e.message); }
+        }
         scheduleSave(); broadcast('change');
         return send(res, 200, { ok: true });
       }
@@ -1144,6 +1198,8 @@ const server = http.createServer(async (req, res) => {
     if (fm && (req.method === 'GET' || req.method === 'HEAD')) return serveFile(req, res, ip, fm[1]);
     const rfm = p.match(/^\/radio-files\/([a-f0-9]{24})$/);
     if (rfm && (req.method === 'GET' || req.method === 'HEAD')) return serveRadioFile(req, res, rfm[1]);
+    const rcm = p.match(/^\/radio-covers\/([a-f0-9]{24})$/);
+    if (rcm && (req.method === 'GET' || req.method === 'HEAD')) return serveRadioCover(req, res, rcm[1]);
     if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, p);
     send(res, 405, 'Method not allowed');
   } catch (e) { console.error(e); try { send(res, 500, { error: 'Внутренняя ошибка сервера' }); } catch {} }
