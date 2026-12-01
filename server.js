@@ -715,7 +715,7 @@ function broadcast(type) {
 setInterval(() => { for (const c of eventClients) { try { c.write(': ping\n\n'); } catch { eventClients.delete(c); } } }, 25e3).unref();
 
 /* ---------- статика ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wav': 'audio/wav' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname); if (rel === '/') rel = '/index.html';
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
@@ -732,12 +732,18 @@ const RADIO_PEER_ID = /^[a-f0-9]{24}$/;
 const radioSignalQueues = new Map();
 let radioBroadcast = null;
 let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto' };
-const RADIO_IDENT_TRACK = {
-  id: 'podolsk-radio-ident',
-  title: 'Вы слушаете Радио Подольска',
-  fileUrl: '/radio-ident.wav',
-  durationMs: 7259
-};
+const RADIO_IDENT_TRACKS = [
+  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-1.mp3', durationMs: 7080 },
+  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-2.mp3', durationMs: 10080 },
+  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-3.mp3', durationMs: 8490 }
+];
+function nextRadioIdent() {
+  const index = Number.isInteger(radioPlayerState.identIndex)
+    ? (radioPlayerState.identIndex + 1) % RADIO_IDENT_TRACKS.length
+    : 0;
+  radioPlayerState.identIndex = index;
+  return RADIO_IDENT_TRACKS[index];
+}
 function chooseRadioTrack(excludeId) {
   const tracks = db.radioTracks || [];
   if (!tracks.length) return null;
@@ -753,13 +759,14 @@ function ensureRadioPlayer(now = Date.now()) {
     radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto' };
     return null;
   }
-  if (radioPlayerState.trackId === RADIO_IDENT_TRACK.id) {
-    if (now - radioPlayerState.startedAt >= RADIO_IDENT_TRACK.durationMs) {
+  const ident = RADIO_IDENT_TRACKS.find(track => track.id === radioPlayerState.trackId);
+  if (ident) {
+    if (now - radioPlayerState.startedAt >= ident.durationMs) {
       const next = chooseRadioTrack(radioPlayerState.lastTrackId);
       setRadioPlayerTrack(next, 'auto', now);
       return next;
     }
-    return RADIO_IDENT_TRACK;
+    return ident;
   }
   let current = tracks.find(track => track.id === radioPlayerState.trackId);
   if (!current) {
@@ -769,8 +776,8 @@ function ensureRadioPlayer(now = Date.now()) {
     const durationMs = Number(current.durationMs) || 0;
     if (durationMs > 0 && now - radioPlayerState.startedAt >= durationMs) {
       radioPlayerState.lastTrackId = current.id;
-      setRadioPlayerTrack(RADIO_IDENT_TRACK, 'ident', now);
-      current = RADIO_IDENT_TRACK;
+      current = nextRadioIdent();
+      setRadioPlayerTrack(current, 'ident', now);
     }
   }
   return current;
@@ -781,9 +788,8 @@ function radioPlayerRoute(method, pathname, me, body) {
   if (allowed.status >= 400) return { status: allowed.status, data: allowed.data };
   if (method === 'GET' && pathname === '/api/radio/player') {
     const now = Date.now(), current = ensureRadioPlayer(now);
-    const track = current && (current.id === RADIO_IDENT_TRACK.id
-      ? RADIO_IDENT_TRACK
-      : allowed.data.items.find(item => item.id === current.id));
+    const track = current && (RADIO_IDENT_TRACKS.find(item => item.id === current.id)
+      || allowed.data.items.find(item => item.id === current.id));
     return { status: 200, data: { active: !!track, track: track || null,
       mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
       serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0,

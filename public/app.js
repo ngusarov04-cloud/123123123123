@@ -35,7 +35,7 @@ const enc = encodeURIComponent;
 let me = null, meta = { roles: [], prefixes: [], perms: {}, site: {} };
 const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peers: new Map(),
   pollTimer: 0, heartbeatTimer: 0, pollBusy: false, joining: false, joinRetryAt: 0,
-  remoteStream: null, pendingCandidates: [], meter: null, meterFrame: 0, voiceActive: false };
+  remoteStream: null, pendingCandidates: [], voiceActive: false };
 const radioLiveUi = { timer: 0, busy: false };
 const radioPlayerUi = { busy: false, trackId: '', unlocked: false, live: null, state: null, volume: 0.7 };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
@@ -182,49 +182,26 @@ function setRadioMusicDucked(duck) {
     for (const peerId of radioVoice.peers.keys()) sendRadioSignal(peerId, 'voice', { active }, 'host');
   }
 }
+function setRadioTalkActive(active) {
+  if (radioVoice.mode !== 'host' || !radioVoice.stream) return;
+  const tracks = radioVoice.stream.getAudioTracks().filter(track => track.readyState === 'live');
+  if (!tracks.length) return toast('Микрофон недоступен. Перезапустите эфир.', 'err');
+  for (const track of tracks) track.enabled = !!active;
+  setRadioMusicDucked(active);
+  const button = $('[data-radio-talk]', content);
+  if (button) {
+    button.textContent = active ? 'Закончить говорить' : 'Говорить';
+    button.setAttribute('aria-pressed', String(!!active));
+  }
+  const status = $('#radioLiveStatus');
+  if (status) status.textContent = active
+    ? 'Вы говорите в эфире. Нажмите «Закончить говорить», чтобы выключить микрофон.'
+    : 'Эфир идёт. Микрофон выключен, музыка играет на обычной громкости.';
+}
 function applyRadioMusicVolume() {
   const volume = Math.max(0, Math.min(1, Number(radioPlayerUi.volume) || 0));
   const audio = $('#radioSharedAudio');
   if (audio) audio.volume = radioVoice.voiceActive ? volume * .5 : volume;
-}
-function stopRadioMeter() {
-  cancelAnimationFrame(radioVoice.meterFrame); radioVoice.meterFrame = 0;
-  if (radioVoice.meter) { radioVoice.meter.close().catch(() => {}); radioVoice.meter = null; }
-  setRadioMusicDucked(false);
-}
-function monitorRadioVoice(stream) {
-  stopRadioMeter();
-  const AudioContextType = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextType) return;
-  try {
-    const context = new AudioContextType(), analyser = context.createAnalyser();
-    const source = context.createMediaStreamSource(stream), highpass = context.createBiquadFilter(), silent = context.createGain();
-    highpass.type = 'highpass'; highpass.frequency.value = 140;
-    analyser.fftSize = 512; silent.gain.value = 0;
-    source.connect(highpass); highpass.connect(analyser); analyser.connect(silent); silent.connect(context.destination);
-    radioVoice.meter = context; context.resume().catch(() => {});
-    const samples = new Uint8Array(analyser.fftSize);
-    const frameMs = analyser.fftSize / context.sampleRate * 1000;
-    const speechFrames = Math.ceil(80 / frameMs), silenceFrames = Math.ceil(300 / frameMs);
-    let speechCount = 0, silenceCount = 0;
-    const measure = () => {
-      analyser.getByteTimeDomainData(samples);
-      let sum = 0;
-      for (const sample of samples) { const value = (sample - 128) / 128; sum += value * value; }
-      const rms = Math.sqrt(sum / samples.length);
-      if (radioVoice.voiceActive) {
-        speechCount = 0;
-        silenceCount = rms < .023 ? silenceCount + 1 : 0;
-        if (silenceCount >= silenceFrames) { silenceCount = 0; setRadioMusicDucked(false); }
-      } else {
-        silenceCount = 0;
-        speechCount = rms > .035 ? speechCount + 1 : 0;
-        if (speechCount >= speechFrames) { speechCount = 0; setRadioMusicDucked(true); }
-      }
-      radioVoice.meterFrame = requestAnimationFrame(measure);
-    };
-    measure();
-  } catch { stopRadioMeter(); }
 }
 function radioSignal(to, type, data, peerId) {
   return api('POST', '/radio/live/signal', { sessionId: radioVoice.sessionId, peerId: peerId || (radioVoice.mode === 'host' ? 'host' : radioVoice.peerId), to, type, data });
@@ -257,7 +234,7 @@ function radioListenerLabel(count) {
   return `${n} ${word}`;
 }
 function radioLiveButtonHtml(live) {
-  if (radioVoice.mode === 'host') return '<button type="button" class="danger" data-radio-stop>Завершить эфир</button>';
+  if (radioVoice.mode === 'host') return `<button type="button" class="primary" data-radio-talk aria-pressed="${radioVoice.voiceActive}">${radioVoice.voiceActive ? 'Закончить говорить' : 'Говорить'}</button><button type="button" class="danger" data-radio-stop>Завершить эфир</button>`;
   if (live.isBroadcaster) return `<button type="button" class="danger" data-radio-stop data-session="${esc(live.broadcasterSessionId)}">Завершить эфир</button>`;
   if (live.active) return '';
   return me && me.canManageRadio && !DEMO ? '<button type="button" class="primary" id="radioStartLive">Начать эфир</button>' : '';
@@ -265,9 +242,12 @@ function radioLiveButtonHtml(live) {
 function bindRadioLiveControls(live) {
   const controls = $('.radio-live-controls', content);
   if (!controls) return;
-  controls.innerHTML = radioLiveButtonHtml(live);
+  const html = radioLiveButtonHtml(live);
+  if (controls.innerHTML !== html) controls.innerHTML = html;
   const start = $('#radioStartLive', controls);
   if (start) start.onclick = startRadioVoice;
+  const talk = $('[data-radio-talk]', controls);
+  if (talk) talk.onclick = () => setRadioTalkActive(!radioVoice.voiceActive);
   $$('[data-radio-stop]', controls).forEach(button => button.onclick = async () => {
     button.disabled = true;
     if (radioVoice.mode !== 'idle') {
@@ -287,7 +267,8 @@ function updateRadioLiveCard(live) {
   if (indicator && stateText) {
     indicator.classList.toggle('on', !!live.active);
     $('span', indicator).textContent = live.active ? 'В ЭФИРЕ' : 'ЭФИР ОФЛАЙН';
-    stateText.textContent = radioVoice.mode === 'host' ? 'Вы в эфире. Говорите в микрофон.'
+    stateText.textContent = radioVoice.mode === 'host'
+      ? radioVoice.voiceActive ? 'Вы говорите в эфире. Нажмите «Закончить говорить», чтобы выключить микрофон.' : 'Эфир идёт. Микрофон выключен, музыка играет на обычной громкости.'
       : radioVoice.mode === 'listener' ? (radioVoice.remoteStream ? `Слушаете ведущего ${live.speaker}.` : 'Подключаем ведущего автоматически…')
         : live.active ? `Подключаем ведущего ${live.speaker} автоматически…` : 'Голосовой эфир сейчас не идёт';
     if (count) count.textContent = radioListenerLabel(live.listenerCount);
@@ -545,9 +526,10 @@ async function startRadioVoice() {
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    for (const track of stream.getAudioTracks()) track.enabled = false;
     const result = await api('POST', '/radio/live/start', {});
     radioVoice.mode = 'host'; radioVoice.sessionId = result.sessionId; radioVoice.stream = stream; radioVoice.signalErrorShown = false;
-    monitorRadioVoice(stream); startRadioTimers(); await viewRadio();
+    startRadioTimers(); await viewRadio();
   } catch (error) {
     if (radioVoice.mode !== 'idle') await stopRadioVoice(true);
     else if (stream) stream.getTracks().forEach(track => track.stop());
@@ -587,7 +569,7 @@ async function stopRadioVoice(notifyServer = true) {
   }
   for (const id of radioVoice.peers.keys()) closeRadioPeer(id);
   if (radioVoice.stream) radioVoice.stream.getTracks().forEach(track => track.stop());
-  stopRadioMeter(); radioVoice.remoteStream = null; radioVoice.mode = 'idle';
+  radioVoice.remoteStream = null; radioVoice.mode = 'idle'; radioVoice.voiceActive = false; applyRadioMusicVolume();
   radioVoice.sessionId = ''; radioVoice.peerId = ''; radioVoice.stream = null; radioVoice.signalErrorShown = false; radioVoice.pendingCandidates = [];
   radioVoice.joining = false;
   const target = $('#radioRemoteAudio'); if (target) target.innerHTML = '';
@@ -1920,7 +1902,8 @@ async function viewRadio() {
       <div class="wide"><button class="primary" type="submit">Загрузить в радио</button></div>
     </form></section>` : '';
   const liveButton = radioLiveButtonHtml(live);
-  const liveMessage = radioVoice.mode === 'host' ? 'Вы в эфире. Говорите в микрофон.'
+  const liveMessage = radioVoice.mode === 'host'
+    ? radioVoice.voiceActive ? 'Вы говорите в эфире. Нажмите «Закончить говорить», чтобы выключить микрофон.' : 'Эфир идёт. Микрофон выключен, музыка играет на обычной громкости.'
     : radioVoice.mode === 'listener' ? `Ведущий ${esc(live.speaker)} подключён автоматически.`
       : live.active ? `Подключаем ведущего ${esc(live.speaker)} автоматически…`
         : 'Голосовой эфир сейчас не идёт';
@@ -1928,7 +1911,7 @@ async function viewRadio() {
       <h2>Голосовой эфир</h2><p id="radioLiveStatus" class="muted">${liveMessage}</p>
       <div class="small muted"><span id="radioListenerCount">${live.listenerCount} ${live.listenerCount === 1 ? 'слушатель' : 'слушателей'}</span> · микрофон не записывается</div></div>
       <div class="radio-live-controls">${liveButton}</div>
-      <p class="radio-mic-note">Для эфира разрешите доступ к микрофону. Голос передаётся слушателям автоматически и не сохраняется.</p>
+      <p class="radio-mic-note">Для передачи голоса нажмите «Говорить», а затем «Закончить говорить». Когда микрофон выключен, музыка играет на обычной громкости.</p>
     </section>` : '';
   const playlist = canManageRadio ? `<section class="panel radio-library"><div class="radio-section-title"><div><h2>Плейлист</h2><span class="small muted">${tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'трек' : tracks.length < 5 ? 'трека' : 'треков'}` : 'Плейлист пока пуст'}</span></div><span class="radio-access">Авто-Диджей</span></div>
       ${tracks || emptyBox('Пока тихо', 'Загрузите первый трек — он появится здесь и станет доступен всем посетителям.')}</section>` : '';
@@ -1954,18 +1937,7 @@ async function viewRadio() {
       catch (error) { toast(error.message, 'err'); await refreshRadioPlayer(); }
     };
   }
-  const startLive = $('#radioStartLive');
-  if (startLive) startLive.onclick = startRadioVoice;
-  $$('[data-radio-stop]', content).forEach(button => button.onclick = async () => {
-    button.disabled = true;
-    if (radioVoice.mode !== 'idle') {
-      if (await stopRadioVoice(true)) toast('Эфир завершён', 'ok');
-    } else {
-      try { await api('POST', '/radio/live/stop', { sessionId: button.dataset.session }); toast('Эфир завершён', 'ok'); }
-      catch (error) { toast(error.message, 'err'); }
-    }
-    await viewRadio();
-  });
+  bindRadioLiveControls(live);
   $$('[data-radio-play]', content).forEach(button => button.onclick = () => {
     const track = items.find(item => item.id === button.dataset.radioPlay);
     if (track) playRadioTrackForAll(track, button);

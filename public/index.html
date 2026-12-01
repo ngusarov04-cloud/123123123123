@@ -520,15 +520,15 @@ button.maint-off:hover:not(:disabled) { background: #4fd062; border-color: #8ce5
 .foot-col a::before { content: ""; width: 5px; height: 5px; flex: 0 0 5px; border-radius: 50%; background: var(--text-dim); transition: background .18s,transform .18s; }
 .foot-col a:hover { color: var(--accent); background: var(--accent-bg); transform: translateX(3px); }
 .foot-col a:hover::before { background: var(--accent); transform: scale(1.25); }
-.foot-brand p { margin: 12px 0 16px; max-width: 46ch; }
-.primerp { font: 800 clamp(26px, 5vw, 46px)/1 var(--display); letter-spacing: .05em; max-width: 100%; }
-.primerp span { position: relative; display: inline-block; background: linear-gradient(100deg, #6ea8ff 0%, #c4b5fd 30%, #ffffff 50%, #c4b5fd 70%, #6ea8ff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 6s linear infinite; filter: drop-shadow(0 4px 18px rgba(110,168,255,.35)); }
-.primerp span::after { content: attr(data-t); position: absolute; inset: 0; color: transparent; -webkit-text-stroke: 1px rgba(110,168,255,.35); transform: translate(4px, 4px); z-index: -1; }
+.foot-brand p { margin: 0 0 16px; max-width: 46ch; }
+.foot-brand-lockup { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.foot-brand-lockup img { width: 42px; height: 42px; flex: 0 0 42px; border: 1px solid color-mix(in srgb,var(--accent) 35%,var(--border)); border-radius: 12px; object-fit: cover; box-shadow: 0 5px 16px rgba(0,0,0,.2); }
+.primerp { font: 800 clamp(22px, 2.4vw, 30px)/1 var(--display); letter-spacing: .035em; max-width: 100%; }
+.primerp span { position: relative; display: inline-block; background: linear-gradient(100deg, #6ea8ff 0%, #c4b5fd 30%, #ffffff 50%, #c4b5fd 70%, #6ea8ff 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 6s linear infinite; filter: drop-shadow(0 2px 8px rgba(110,168,255,.22)); }
+.primerp span::after { content: attr(data-t); position: absolute; inset: 0; color: transparent; -webkit-text-stroke: .6px rgba(110,168,255,.28); transform: translate(2px, 2px); z-index: -1; }
 :root[data-theme="light"] .primerp span { background-image: linear-gradient(100deg, #1f5fd6 0%, #7c3aed 30%, #0ea5e9 50%, #7c3aed 70%, #1f5fd6 100%); }
 @keyframes shine { to { background-position: -220% 0; } }
-.primerp-sub { display: flex; align-items: center; gap: 10px; margin-top: 10px; font: 700 10.5px var(--font); letter-spacing: .2em; text-transform: uppercase; color: var(--text-dim); }
-.primerp-sub i { flex: 0 0 26px; height: 1px; background: linear-gradient(90deg, transparent, var(--accent)); }
-.primerp-sub i:last-child { background: linear-gradient(90deg, var(--accent), transparent); }
+.primerp-sub { margin-top: 5px; font: 700 9px var(--font); letter-spacing: .13em; text-transform: uppercase; color: var(--text-dim); }
 .social { display: flex; flex-wrap: wrap; gap: 10px; }
 .social a { display: inline-flex; align-items: center; gap: 9px; padding: 10px 16px; border-radius: 12px; color: #fff; font-weight: 800; transition: transform .18s, box-shadow .18s, filter .18s; }
 .social a:hover { transform: translateY(-2px); filter: brightness(1.08); }
@@ -540,6 +540,7 @@ button.maint-off:hover:not(:disabled) { background: #4fd062; border-color: #8ce5
 .foot-bottom span:first-child { font-weight: 700; color: var(--text); }
 .site-footer { border-top-color: color-mix(in srgb,var(--accent) 32%,var(--border)); background: radial-gradient(ellipse at 17% 0%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 42%),linear-gradient(180deg,var(--surface),var(--header)); box-shadow: 0 -18px 56px rgba(25,70,145,.08); }
 .foot-in { width: min(100%, 1200px); padding: 46px 24px 38px; grid-template-columns: minmax(0,1.35fr) repeat(2,minmax(0,1fr)); gap: 20px; align-items: stretch; }
+#siteFooter .foot-in, #siteFooter .foot-bottom { width: min(1200px,calc(100% - 252px)); margin-left: max(208px,calc(50% - 600px)); margin-right: auto; }
 .foot-brand { align-self: center; padding: 8px 16px 8px 0; }
 .foot-col { display: grid; align-content: start; gap: 5px; padding: 18px; border: 1px solid color-mix(in srgb,var(--border) 82%,transparent); border-radius: 18px; background: color-mix(in srgb,var(--surface) 68%,transparent); box-shadow: inset 0 1px rgba(255,255,255,.025); }
 .foot-col h3 { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; color: var(--text); }
@@ -589,6 +590,7 @@ body.auth-mode .site-footer { margin-top: 20px; }
 @media (max-width: 860px) {
   .foot-in { grid-template-columns: 1fr 1fr; }
   .foot-brand { grid-column: 1 / -1; }
+  #siteFooter .foot-in, #siteFooter .foot-bottom { width: min(100%,1200px); margin-left: auto; margin-right: auto; }
   .edit-grid { grid-template-columns: 1fr; }
   .edit-preview { position: static; order: -1; }
   .top-search input, .top-search input:focus { width: 150px; }
@@ -605,6 +607,10 @@ body.auth-mode .site-footer { margin-top: 20px; }
   #siteFooter { margin-top: 28px; }
   .cookie-bar { flex-direction: column; align-items: stretch; }
   .profile-actions { margin-left: 0; width: 100%; }
+}
+@media (min-width: 861px) and (max-width: 1100px) {
+  .foot-in { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .foot-brand { grid-column: 1 / -1; }
 }
 
 /* ===== плашка «рестарт завершён» ===== */
@@ -873,7 +879,7 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-live-indicator.on { color:var(--success); }
 .radio-live-indicator.on i { background:var(--success); box-shadow:0 0 12px color-mix(in srgb,var(--success) 70%,transparent); animation:radioPulse 1.5s ease-in-out infinite; }
 @keyframes radioPulse { 50% { opacity:.45; transform:scale(.8); } }
-.radio-live-controls { display:flex; justify-content:flex-end; }
+.radio-live-controls { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
 .radio-mic-note { grid-column:1/-1; margin:0; color:var(--text-dim); font-size:11px; }
 @media(max-width:600px) { .radio-live-panel { grid-template-columns:1fr; gap:12px; } .radio-live-controls { justify-content:flex-start; } .radio-mic-note { grid-column:1; } }
 @media(max-width:600px) { .radio-footer { align-items:flex-start; flex-wrap:wrap; } .radio-footer-copy { flex-basis:100%; } .radio-track { padding:12px; } .radio-track-head { flex-wrap:wrap; } .radio-play-all { margin-left:54px; } }
@@ -981,8 +987,13 @@ a.np-item:hover { background: var(--surface-2); }
   <div class="foot-glow" aria-hidden="true"></div>
   <div class="foot-in">
     <div class="foot-brand">
-      <div class="primerp" aria-label="PODOLSKRP"><span data-t="PODOLSKRP">PODOLSKRP</span></div>
-      <div class="primerp-sub"><i></i>Создано сообществом · для сообщества<i></i></div>
+      <div class="foot-brand-lockup">
+        <img src="logo.png" width="42" height="42" alt="">
+        <div>
+          <div class="primerp" aria-label="PODOLSK RP"><span data-t="PODOLSK RP">PODOLSK RP</span></div>
+          <div class="primerp-sub">Создано сообществом · для сообщества</div>
+        </div>
+      </div>
       <p class="muted small">Podolsk RP — официальный форум ролевого проекта. Новости, правила, обращения и истории персонажей в одном месте.</p>
       <div class="social" id="socialLinks"></div>
     </div>
