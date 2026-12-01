@@ -18,7 +18,8 @@
     staffPost: 'Создавать темы в служебных разделах',
     users: 'Назначать роли и блокировать участников',
     settings: 'Настройки форума: роли, префиксы, разделы',
-    notify: 'Отправлять уведомления всем (колокольчик)'
+    notify: 'Отправлять уведомления всем (колокольчик)',
+    mediaReview: 'Рассматривать заявки в медиа-разделе'
   };
   const ALL = Object.keys(PERMS);
   const OWNER = 'owner';
@@ -31,12 +32,12 @@
   const isColor = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
   /** Роли, которым доступен режим технических работ. */
   const MAINT_ROLES = ['owner', 'webdev'];
-  const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify'] };
+  const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify', 'mediaReview'] };
   const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 4;
+  const MIG = 5;
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
@@ -46,6 +47,10 @@
     if (!db.roles.some(r => r.id === 'webdev')) db.roles.push(JSON.parse(JSON.stringify(WEBDEV_ROLE)));
     const wd = db.roles.find(r => r.id === 'webdev');
     if (wd && !(wd.perms || []).includes('notify')) wd.perms = (wd.perms || []).concat('notify');
+    if (wd && !(wd.perms || []).includes('mediaReview')) wd.perms = (wd.perms || []).concat('mediaReview');
+    const admin = db.roles.find(r => r.id === 'admin');
+    if (admin && !(admin.perms || []).includes('mediaReview')) admin.perms = (admin.perms || []).concat('mediaReview');
+    if (!db.mediaSubmissions) db.mediaSubmissions = [];
     // Вложения и уведомления (версия 4).
     if (!db.files) db.files = {};
     if (!db.notifications) {
@@ -66,12 +71,12 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [],
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [],
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
         JSON.parse(JSON.stringify(WEBDEV_ROLE)),
-        { id: 'admin', name: 'Администратор', emoji: '🛡️', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users'] },
+        { id: 'admin', name: 'Администратор', emoji: '🛡️', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'mediaReview'] },
         { id: 'moderator', name: 'Модератор', emoji: '⚔️', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
         { id: 'helper', name: 'Хелпер', emoji: '✨', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
         { id: 'leader', name: 'Лидер', emoji: '🏅', color: '#bc8cff', rank: 30, perms: [] },
@@ -209,7 +214,7 @@
     need(me, 401, 'Войдите через Discord, чтобы прикреплять файлы');
     need(!me.banned, 403, 'Доступ к форуму для вашего аккаунта ограничен');
     need(!db.site.maintenance || isStaffUser(db, me), 503, 'На форуме идут технические работы');
-    const pending = Object.values(db.files || {}).filter(f => f.userId === me.id && !f.postId && !f.dead).length;
+    const pending = Object.values(db.files || {}).filter(f => f.userId === me.id && !f.postId && !f.mediaSubmissionId && !f.dead).length;
     need(pending < 24, 429, 'Слишком много неотправленных файлов. Отправьте сообщение или подождите');
   }
   function addFile(db, me, f) {
@@ -228,6 +233,11 @@
       const s = secOf(db, t.sectionId);
       return { file: f, private: !!(s && s.private) };
     }
+    if (f.mediaSubmissionId) {
+      const submission = (db.mediaSubmissions || []).find(x => x.id === f.mediaSubmissionId);
+      need(submission && me && (submission.userId === me.id || can(db, me, 'mediaReview')), 404, 'Не найдено');
+      return { file: f, private: true };
+    }
     need(me && (f.userId === me.id || staffView(db, me)), 404, 'Не найдено');
     return { file: f, private: true };
   }
@@ -237,10 +247,12 @@
     if (!ids.length) return [];
     const now = Date.now(), live = new Set();
     db.posts.forEach(p => { if (p.attachments && p.attachments.length) live.add(p.id); });
+    const liveMedia = new Set((db.mediaSubmissions || []).filter(s => s.status === 'pending' || (s.status === 'approved' && s.deliveryStatus !== 'sent')).map(s => s.fileId));
     const gone = ids.filter(id => {
       const f = files[id];
       if (f.dead) return true;
       if (f.postId) return !live.has(f.postId);
+      if (f.mediaSubmissionId) return !liveMedia.has(id) && now - f.createdAt > 30 * 864e5;
       return now - f.createdAt > 6 * 3600e3;
     });
     gone.forEach(id => { delete files[id]; });
@@ -250,6 +262,24 @@
   /* ---------- уведомления (колокольчик) ---------- */
   const pubNote = (db, n) => { const a = db.users[n.authorId]; return { id: n.id, type: n.type, title: n.title, text: n.text || '', link: n.link || '', createdAt: n.createdAt, author: a ? nameOf(a) : 'Администрация' }; };
   const isLink = s => /^#\//.test(s) || isUrl(s);
+  function notifyUser(db, userId, type, title, text, link) {
+    const recipient = db.users[userId];
+    if (!recipient || recipient.system || recipient.pending || recipient.banned) return;
+    const n = { id: nextId(db, 'n'), type, title: clamp(title, 80), text: clamp(text, 500), link: clamp(link, 300), createdAt: Date.now(), authorId: '0', targetUserId: userId };
+    db.notifications = db.notifications || [];
+    db.notifications.push(n);
+    if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
+  }
+  const pubMedia = (db, s) => {
+    const f = db.files && db.files[s.fileId];
+    const author = db.users[s.userId];
+    return { id: s.id, title: s.title, author: s.author, type: s.type, org: s.org, description: s.description,
+      file: f && !f.dead ? pubFile(f) : null, fileUrl: f && !f.dead ? '/files/' + f.id : '',
+      userId: s.userId, username: author ? nameOf(author) : 'Удалённый аккаунт', status: s.status,
+      reason: s.reason || '', createdAt: s.createdAt, reviewedAt: s.reviewedAt || null,
+      reviewer: s.reviewerId && db.users[s.reviewerId] ? nameOf(db.users[s.reviewerId]) : '',
+      deliveryStatus: s.deliveryStatus || '', discordMessageId: s.discordMessageId || '' };
+  };
 
   function recalc(db, t) {
     const ps = db.posts.filter(p => p.topicId === t.id);
@@ -323,7 +353,7 @@
 
     /* --- уведомления: список виден всем, прочитанность хранится у участника --- */
     if (GET && p === '/notifications') {
-      const items = (db.notifications || []).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 30).map(n => pubNote(db, n));
+      const items = (db.notifications || []).filter(n => !n.targetUserId || (me && n.targetUserId === me.id)).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 30).map(n => pubNote(db, n));
       return { items, seenAt: me ? (me.notifSeenAt || 0) : null, now: Date.now(), canSend: can(db, me, 'notify') };
     }
     if (method === 'POST' && p === '/notifications/read') {
@@ -349,6 +379,57 @@
       need((db.notifications || []).some(n => n.id === m[1]), 404, 'Уведомление не найдено');
       db.notifications = db.notifications.filter(n => n.id !== m[1]);
       return { ok: true };
+    }
+    if (GET && p === '/media/submissions') {
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы посмотреть заявки');
+      const review = can(db, me, 'mediaReview');
+      return { canReview: review, items: (db.mediaSubmissions || [])
+        .filter(s => review || s.userId === me.id)
+        .sort((a, b) => b.createdAt - a.createdAt).slice(0, 100).map(s => pubMedia(db, s)) };
+    }
+    if (method === 'POST' && p === '/media/submissions') {
+      checkWrite(db, me);
+      const title = text(body.title, 'Название видео', 2, 100);
+      const author = text(body.author, 'Игровой ник', 2, 50);
+      const type = text(body.type, 'Тип публикации', 2, 40);
+      const org = clamp(body.org, 60), description = clamp(body.description, 1500);
+      const f = db.files && db.files[String(body.fileId || '')];
+      need(f && !f.dead && f.userId === me.id && !f.postId && !f.mediaSubmissionId, 400, 'Сначала загрузите видео');
+      need(f.kind === 'video', 400, 'В заявке можно отправить только видео');
+      const now = Date.now(), id = nextId(db, 'm');
+      const submission = { id, userId: me.id, title, author, type, org, description, fileId: f.id,
+        status: 'pending', createdAt: now, reviewedAt: null, reviewerId: '', reason: '', deliveryStatus: '' };
+      db.mediaSubmissions = db.mediaSubmissions || [];
+      db.mediaSubmissions.push(submission);
+      f.mediaSubmissionId = id;
+      wrote(me);
+      Object.values(db.users).forEach(user => {
+        if (user.id !== me.id && can(db, user, 'mediaReview')) {
+          notifyUser(db, user.id, 'media_submitted', 'Новая медиа-заявка', `${nameOf(me)} отправил(а) видео «${title}» на проверку.`, '#/media');
+        }
+      });
+      return { ok: true, submission: pubMedia(db, submission) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/media\/submissions\/([\w-]+)\/review$/))) {
+      need(can(db, me, 'mediaReview'), 403, 'Нет права рассматривать медиа-заявки');
+      const submission = (db.mediaSubmissions || []).find(s => s.id === m[1]);
+      need(submission, 404, 'Заявка не найдена');
+      need(submission.status === 'pending', 409, 'Эта заявка уже рассмотрена');
+      const status = String(body.status || '');
+      need(status === 'approved' || status === 'rejected', 400, 'Выберите одобрение или отказ');
+      const reason = clamp(body.reason, 500);
+      need(status !== 'rejected' || reason.length >= 3, 400, 'Укажите причину отказа');
+      submission.status = status;
+      submission.reason = status === 'rejected' ? reason : '';
+      submission.reviewedAt = Date.now();
+      submission.reviewerId = me.id;
+      submission.deliveryStatus = status === 'approved' ? 'pending' : '';
+      const actor = nameOf(me);
+      notifyUser(db, submission.userId, status === 'approved' ? 'media_approved' : 'media_rejected',
+        status === 'approved' ? 'Видео одобрено' : 'Видео отклонено',
+        status === 'approved' ? `«${submission.title}» одобрено пользователем ${actor}.` : `«${submission.title}» отклонено. Причина: ${reason}`,
+        '#/media');
+      return { ok: true, submission: pubMedia(db, submission) };
     }
     /* --- убрать загруженный, но не отправленный файл --- */
     if (method === 'DELETE' && (m = p.match(/^\/uploads\/([a-f0-9]{24})$/))) {
@@ -470,6 +551,8 @@
         staff: isStaffUser(db, u), recentTopics,
         status: u.status || '', about: u.about || '', gameNick: u.gameNick || '', accent: u.accent || '',
         discordName: u.username || '', isMe: !!me && me.id === u.id,
+        canManageRoles: !!me && can(db, me, 'users') && (roleOf(db, me.roleId).id === OWNER || roleOf(db, u.roleId).rank < roleOf(db, me.roleId).rank),
+        roleIds: roleIdsOf(db, u),
         style: styleOf(db, u), discord: discordOf(u)
       }};
     }
@@ -554,7 +637,10 @@
       const post = { id, topicId: t.id, authorId: me.id, content, createdAt: now, editedAt: null };
       attachFiles(files, post, t);
       db.posts.push(post);
+      const previous = db.posts[db.posts.length - 2];
       recalc(db, t); wrote(me);
+      if (t.authorId !== me.id) notifyUser(db, t.authorId, 'reply_topic', 'Ответили на вашу тему', `${nameOf(me)} ответил(а) в теме «${t.title}».`, '#/topic/' + t.id);
+      if (previous && previous.authorId !== me.id && previous.authorId !== t.authorId) notifyUser(db, previous.authorId, 'reply_post', 'Ответили на ваше сообщение', `${nameOf(me)} ответил(а) в теме «${t.title}».`, '#/topic/' + t.id);
       return { id };
     }
 
@@ -649,6 +735,10 @@
         const next = p === '/admin/users' ? current.concat(wanted) : kept.concat(wanted);
         if (current.includes(OWNER) && !next.includes(OWNER)) need(Object.values(db.users).filter(u => u.roleId === OWNER && !u.system).length > 1, 400, 'Нельзя снять роль с последнего владельца. Сначала назначьте другого');
         setRoles(target, next, db);
+        const updated = roleIdsOf(db, target);
+        if (current.slice().sort().join(',') !== updated.slice().sort().join(',')) {
+          notifyUser(db, target.id, 'role_changed', 'Вам изменили роли', `${nameOf(me)} обновил(а) ваши роли: ${rolesOf(db, target).map(r => r.name).join(', ')}.`, '#/player/' + target.id);
+        }
       } else {
         target = db.users[id] = { id, username: id, displayName: 'Ожидает первого входа', avatar: null, roleId: DEFAULT_ROLE, extraRoles: [], pending: true, createdAt: Date.now() };
         setRoles(target, wanted, db);

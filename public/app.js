@@ -179,7 +179,13 @@ const NOTE_TYPES = {
   news: { ico: '📣', label: 'Новость', c: '#c4b5fd' },
   event: { ico: '🎉', label: 'Событие', c: '#ff7ab8' },
   important: { ico: '⚠️', label: 'Важно', c: '#f0883e' },
-  info: { ico: '💬', label: 'Информация', c: '#2ea8a0' }
+  info: { ico: '💬', label: 'Информация', c: '#2ea8a0' },
+  reply_topic: { ico: '🗨️', label: 'Ответ в теме', c: '#6ea8ff' },
+  reply_post: { ico: '💬', label: 'Ответ на сообщение', c: '#22d3ee' },
+  media_submitted: { ico: '🎬', label: 'Новая медиа-заявка', c: '#ff7ab8' },
+  media_approved: { ico: '✅', label: 'Видео одобрено', c: '#3fb950' },
+  media_rejected: { ico: '❌', label: 'Видео отклонено', c: '#f85149' },
+  role_changed: { ico: '👤', label: 'Изменение ролей', c: '#bc8cff' }
 };
 const notif = { items: [], seenAt: 0, ready: false, canSend: false, forUser: null, shown: new Set(), open: false };
 const unreadCount = () => notif.items.filter(n => n.createdAt > notif.seenAt).length;
@@ -426,8 +432,13 @@ function setTitle(t) {
   document.title = t + ' · Podolsk RP';
 }
 function setActive(key) {
-  const top = ['rules', 'members', 'team', 'hot', 'media'].includes(key) ? key : key === '' || key === 'none' ? '' : 'home';
-  $$('.mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === top));
+  const top = ['rules', 'members', 'team', 'hot', 'media'].includes(key) ? key
+    : key === 'home' || key === 'my' || key.startsWith('section/') ? 'home' : '';
+  $$('.mainnav a, .sidebar a').forEach(a => {
+    const active = a.dataset.nav === top;
+    a.classList.toggle('active', active);
+    if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
 }
 function render(html, keepScroll) {
   const y = window.scrollY;
@@ -647,10 +658,18 @@ async function viewTeam() {
 }
 
 /* ---------- профиль игрока ---------- */
-async function viewPlayer(id) {
+async function viewPlayer(id, keepScroll = false) {
   const { profile: u } = await get('/forum/members/' + enc(id));
   setTitle('Профиль · ' + u.name); setActive('members');
   const roleIcons = ROLE_ICONS;
+  const canGrant = r => me && (me.role.id === 'owner' || r.rank < me.role.rank);
+  const roleEditor = u.canManageRoles ? `<section class="panel profile-activity role-editor">
+      <div class="toolbar"><div><h2>Роли участника</h2><div class="muted small">Изменения сохраняются сразу, без перезагрузки страницы.</div></div></div>
+      <form id="profileRolesForm"><div class="role-checks">${meta.roles.slice().sort((a, b) => b.rank - a.rank).map(r => `<label class="role-check ${canGrant(r) ? '' : 'locked'}" style="--rc:${esc(r.color)}">
+        <input type="checkbox" name="roleIds" value="${esc(r.id)}" ${u.roleIds.includes(r.id) ? 'checked' : ''} ${canGrant(r) ? '' : 'disabled'}>
+        <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}</span></label>`).join('')}</div>
+        <div class="btnrow"><button type="submit" class="primary sm">Сохранить роли</button></div></form>
+    </section>` : '';
   const roleNames = { owner: 'Команда проекта', webdev: 'Разработка сайта', admin: 'Администрация', moderator: 'Модерация', helper: 'Поддержка', leader: 'Лидер организации', media: 'Медиа-команда', player: 'Игрок проекта' };
   const d = u.discord || {};
   // Цвет профиля: свой цвет на форуме, иначе — цвет баннера из Discord.
@@ -679,10 +698,17 @@ async function viewPlayer(id) {
       </div>
       ${u.isMe && !me.banned ? `<div class="profile-actions btnrow flush" style="flex-direction:column;align-items:stretch"><a class="btn" href="#/settings/profile">✏️ Редактировать профиль</a>${DEMO ? '' : '<button type="button" class="sm" id="dSync">🔄 Обновить из Discord</button>'}</div>` : ''}
     </section>
+    ${roleEditor}
     ${u.about ? `<section class="panel profile-activity"><h2>О себе</h2><p class="profile-about">${formatMessage(u.about)}</p></section>` : u.isMe ? `<section class="panel profile-activity">${emptyBox('Расскажите о себе', '<a href="#/settings/profile">Заполните профиль</a> — добавьте статус, игровой ник и пару слов о себе.')}</section>` : ''}
     <section class="panel profile-activity"><div class="toolbar"><h2>Последние темы игрока</h2><span class="tag">${u.topics} всего</span></div>
       ${u.recentTopics.length ? u.recentTopics.map(t => `<a class="recent profile-topic" href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.sectionTitle)} · ${ago(t.createdAt)} · ${t.replies} ответов</span></a>`).join('') : emptyBox('Пока без тем', 'Когда игрок создаст свою первую тему, она появится здесь.')}
-    </section>`);
+    </section>`, keepScroll);
+  const roleForm = $('#profileRolesForm');
+  if (roleForm) roleForm.onsubmit = async e => {
+    e.preventDefault();
+    const roleIds = $$('input[name="roleIds"]:checked', roleForm).map(input => input.value);
+    if (await act(e.submitter, () => api('POST', '/admin/users/' + enc(u.id) + '/roles', { roleIds }), 'Роли обновлены')) await viewPlayer(id, true);
+  };
   const sync = $('#dSync');
   if (sync) sync.onclick = async () => {
     if (await act(sync, async () => {
@@ -1178,7 +1204,7 @@ async function doLiveRefresh() {
   // Списки (главная, разделы, обсуждаемое…) обновляем, только если человек ничего не печатает и не открыл меню.
   const busy = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || $('details[open]');
   if (busy) { livePending = true; return; }
-  if (['', 'section', 'hot', 'my', 'members', 'team', 'player'].includes(page || '')) route(true);
+  if (['', 'section', 'hot', 'my', 'members', 'team', 'player', 'media'].includes(page || '')) route(true);
 }
 function startLive() {
   if (DEMO) {
@@ -1324,28 +1350,75 @@ async function viewConfig(kind, keepScroll) {
   });
 }
 
-/* ---------- отправка материалов в медиа-команду ---------- */
+/* ---------- отправка материалов и проверка медиа-заявок ---------- */
 async function viewMedia() {
   setTitle('Медиа-раздел'); setActive('media');
-  render(`<div class="panel media-intro"><span class="media-kicker">🎬 PODOLSK RP · MEDIA</span><h1>Публикация медиа</h1><p class="muted">Заполните карточку видео — заявка автоматически отправится в канал медиа-команды Discord.</p><div class="media-steps"><div><b>01</b><span>Подготовьте ссылку на видео</span></div><div><b>02</b><span>Заполните информацию</span></div><div><b>03</b><span>Отправьте на проверку</span></div></div></div>
-  <div class="panel media-form-panel"><h2>📝 Информация о видео</h2><form id="mediaSubmitForm" class="form-grid">
+  if (!me) {
+    render(`<div class="panel media-intro"><span class="media-kicker">PODOLSK RP · MEDIA</span><h1>Медиа-раздел</h1><p class="muted">Войдите через Discord, чтобы отправить видео и следить за решением команды.</p><a class="btn discord" href="#/login">Войти через Discord</a></div>`);
+    return;
+  }
+  const response = await get('/media/submissions');
+  const statusLabel = { pending: 'На рассмотрении', approved: 'Одобрено', rejected: 'Отклонено' };
+  const cards = response.items.map(item => `<article class="card media-request" data-media-id="${esc(item.id)}">
+    <div class="media-request-head"><div><span class="media-kicker">${esc(item.type)}${item.org ? ' · ' + esc(item.org) : ''}</span><h3>${esc(item.title)}</h3><span class="small muted">${esc(item.author)} · ${esc(item.username)} · ${ago(item.createdAt)}</span></div>
+      <span class="tag ${item.status === 'approved' ? 'ok' : item.status === 'rejected' ? 'p-ban' : 'pin'}">${statusLabel[item.status] || 'На рассмотрении'}</span></div>
+    ${item.fileUrl ? `<video class="media-preview" src="${esc(item.fileUrl)}" controls preload="metadata"></video>` : '<div class="notice err">Файл видео недоступен.</div>'}
+    ${item.description ? `<p class="media-request-desc">${esc(item.description)}</p>` : ''}
+    ${item.status === 'rejected' ? `<div class="notice err"><b>Причина:</b> ${esc(item.reason)}</div>` : ''}
+    ${item.status === 'approved' ? `<div class="small ${item.deliveryStatus === 'sent' ? 'muted' : 'media-delivery-warning'}">${item.deliveryStatus === 'sent' ? 'Видео отправлено в Discord' : item.deliveryStatus === 'sending' ? 'Отправляем видео в Discord…' : item.deliveryStatus === 'pending' ? 'Ожидает отправки в Discord' : 'Видео не отправлено в Discord'}</div>` : ''}
+    ${response.canReview && item.status === 'pending' ? `<form class="media-review-form"><label>Причина отказа (нужна только при отклонении)<textarea name="reason" rows="2" maxlength="500" placeholder="Например: видео не соответствует правилам публикации"></textarea></label><div class="btnrow"><button type="button" class="primary sm" data-review="approved">Одобрить и отправить в Discord</button><button type="button" class="danger sm" data-review="rejected">Отклонить</button></div></form>` : ''}
+    ${response.canReview && item.status === 'approved' && item.deliveryStatus === 'failed' ? `<button type="button" class="sm" data-publish>Повторить отправку в Discord</button>` : ''}
+  </article>`).join('');
+  const uploadEnabled = !!meta.upload && !DEMO;
+  render(`<div class="panel media-intro"><span class="media-kicker">PODOLSK RP · MEDIA</span><h1>Медиа-раздел</h1><p class="muted">Загрузите видео и отправьте его на проверку. После одобрения файл автоматически появится в Discord.</p>
+    <div class="media-steps"><div><b>01</b><span>Загрузите видеофайл</span></div><div><b>02</b><span>Дождитесь решения команды</span></div><div><b>03</b><span>Одобренное видео появится в Discord</span></div></div></div>
+  <div class="panel media-form-panel"><h2>Информация о видео</h2><form id="mediaSubmitForm" class="form-grid">
     <div><label for="mediaTitle">Название видео *</label><input id="mediaTitle" name="title" required maxlength="100" placeholder="Например: Погоня за нарушителем"></div>
-    <div><label for="mediaAuthor">Ваш игровой ник *</label><input id="mediaAuthor" name="author" required maxlength="50" value="${esc(me?.gameName || me?.name || '')}" placeholder="Имя Фамилия"></div>
-    <div class="wide"><label for="mediaUrl">Ссылка на видео *</label><input id="mediaUrl" name="url" type="url" required maxlength="500" placeholder="https://youtu.be/... или https://vk.com/video..."><div class="hint">Подойдут YouTube, VK Видео и другие публичные ссылки.</div></div>
-    <div><label for="mediaType">Тип публикации *</label><select id="mediaType" name="type" required><option value="Видео">Видео</option><option value="Клип / Shorts">Клип / Shorts</option><option value="Трансляция">Трансляция</option><option value="Скриншоты">Скриншоты</option></select></div>
+    <div><label for="mediaAuthor">Ваш игровой ник *</label><input id="mediaAuthor" name="author" required maxlength="50" value="${esc(me.gameName || me.name || '')}" placeholder="Имя Фамилия"></div>
+    <div class="wide"><label for="mediaVideo">Видео *</label><input id="mediaVideo" name="video" type="file" required accept="video/mp4,video/webm,video/quicktime" ${uploadEnabled ? '' : 'disabled'}><div class="hint">${uploadEnabled ? `MP4, WebM или MOV · до ${mb(meta.upload.videoMax)} МБ.` : 'Загрузка доступна на работающем сервере после входа через Discord.'}</div><div id="mediaUploadProgress" class="hint" role="status"></div></div>
+    <div><label for="mediaType">Тип публикации *</label><select id="mediaType" name="type" required><option value="Видео">Видео</option><option value="Клип / Shorts">Клип / Shorts</option><option value="Трансляция">Трансляция</option></select></div>
     <div><label for="mediaOrg">Организация / фракция</label><input id="mediaOrg" name="org" maxlength="60" placeholder="Необязательно"></div>
-    <div class="wide"><label for="mediaDesc">Описание и дополнительная информация</label><textarea id="mediaDesc" name="description" rows="4" maxlength="1500" placeholder="Кратко расскажите, что происходит в видео, укажите участников и важные детали…"></textarea></div>
-    <div class="wide media-consent"><label><input type="checkbox" id="mediaConfirm" required> Подтверждаю, что ссылка открывается и материал можно публиковать на площадках проекта.</label></div>
-    <div class="wide"><button class="primary media-send" type="submit">🚀 Отправить в медиа-команду</button><span class="hint">Для отправки необходимо войти через Discord.</span></div>
+    <div class="wide"><label for="mediaDesc">Описание</label><textarea id="mediaDesc" name="description" rows="4" maxlength="1500" placeholder="Кратко расскажите, что происходит в видео, укажите участников и важные детали…"></textarea></div>
+    <div class="wide media-consent"><label><input type="checkbox" id="mediaConfirm" required> Подтверждаю, что материал можно публиковать на площадках проекта.</label></div>
+    <div class="wide"><button class="primary media-send" type="submit" ${uploadEnabled ? '' : 'disabled'}>Отправить на проверку</button><span class="hint">Рассмотрение и решение доступны команде прямо на форуме.</span></div>
   </form></div>
-  <div class="panel media-guide"><h2>📌 Как правильно заполнить заявку</h2><ol><li><b>Название:</b> коротко и по делу, без CAPS LOCK.</li><li><b>Ссылка:</b> проверьте доступ — видео должно открываться без запроса доступа.</li><li><b>Тип публикации:</b> выберите формат материала.</li><li><b>Описание:</b> укажите контекст, участников, организацию и таймкоды, если они важны.</li><li><b>Проверка:</b> после отправки заявка появится в закрытом канале команды. Дождитесь ответа модератора.</li></ol></div>`);
+  <section class="panel media-queue"><div class="toolbar"><div><h2>${response.canReview ? 'Очередь медиа-заявок' : 'Мои заявки'}</h2><div class="small muted">${response.canReview ? 'Одобрение публикует видео в подключённый Discord-канал.' : 'Здесь появятся ответы команды по вашим видео.'}</div></div></div>
+    ${cards || emptyBox('Заявок пока нет', response.canReview ? 'Новые видео появятся здесь после отправки.' : 'Загрузите видео выше, чтобы отправить его команде.')}</section>`);
   const form = $('#mediaSubmitForm');
+  if (!form) return;
   form.addEventListener('submit', async e => {
-    e.preventDefault(); const btn = $('button[type="submit"]', form); const data = Object.fromEntries(new FormData(form));
-    btn.disabled = true; btn.textContent = 'Отправляем…';
-    try { await api('POST', '/media/submit', data); toast('Заявка отправлена в медиа-команду!', 'ok'); form.reset(); }
-    catch (err) { toast(err.message, 'err'); }
-    finally { btn.disabled = false; btn.textContent = '🚀 Отправить в медиа-команду'; }
+    e.preventDefault();
+    if (!uploadEnabled) return toast('Загрузка видео сейчас недоступна', 'err');
+    const btn = $('button[type="submit"]', form), file = $('#mediaVideo').files[0];
+    if (!file) return toast('Выберите видеофайл', 'err');
+    if (!ATT_TYPES.includes(String(file.type).toLowerCase()) || !file.type.startsWith('video/')) return toast('Поддерживаются MP4, WebM и MOV', 'err');
+    if (file.size > meta.upload.videoMax) return toast(`Видео больше ${mb(meta.upload.videoMax)} МБ`, 'err');
+    const data = Object.fromEntries(new FormData(form)); btn.disabled = true; btn.textContent = 'Загрузка видео…';
+    const progress = $('#mediaUploadProgress');
+    let uploaded = null;
+    try {
+      const uploadItem = { name: file.name, pct: 0 };
+      uploadItem.onprogress = () => { progress.textContent = 'Загружено: ' + uploadItem.pct + '%'; };
+      uploaded = await xhrUpload(uploadItem, file);
+      await api('POST', '/media/submissions', { title: data.title, author: data.author, type: data.type, org: data.org, description: data.description, fileId: uploaded.id });
+      form.reset(); toast('Видео отправлено на проверку', 'ok'); await viewMedia();
+    } catch (err) {
+      if (uploaded) { try { await api('DELETE', '/uploads/' + enc(uploaded.id)); } catch {} }
+      toast(err.message, 'err');
+    }
+    finally { btn.disabled = false; btn.textContent = 'Отправить на проверку'; }
+  });
+  $$('.media-review-form', content).forEach(formEl => {
+    formEl.querySelectorAll('[data-review]').forEach(button => button.onclick = async () => {
+      const status = button.dataset.review, reason = $('textarea[name="reason"]', formEl).value.trim();
+      if (status === 'rejected' && reason.length < 3) return toast('Укажите причину отказа', 'err');
+      const id = formEl.closest('[data-media-id]').dataset.mediaId;
+      if (await act(button, () => api('POST', `/media/submissions/${enc(id)}/review`, { status, reason }), status === 'approved' ? 'Видео одобрено и отправлено в Discord' : 'Заявка отклонена')) await viewMedia();
+    });
+  });
+  $$('[data-publish]', content).forEach(button => button.onclick = async () => {
+    const id = button.closest('[data-media-id]').dataset.mediaId;
+    if (await act(button, () => api('POST', `/media/submissions/${enc(id)}/publish`, {}), 'Видео отправлено в Discord')) await viewMedia();
   });
 }
 
