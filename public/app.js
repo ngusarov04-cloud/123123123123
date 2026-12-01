@@ -376,14 +376,14 @@ function mediaHtml(list) {
     ${vids.map(a => `<div class="media-vid"><video src="${u(a)}" controls preload="metadata" playsinline></video><a class="small" href="${u(a)}" download="${esc(a.name)}">Не воспроизводится? Скачать (${fmtSize(a.size)})</a></div>`).join('')}</div>`;
 }
 /** Просмотр фото на весь экран: стрелки и Esc, соседние фото из того же сообщения. */
-function openLightbox(srcs, idx) {
+function openLightbox(srcs, idx, alts = []) {
   const prevFocus = document.activeElement;
   const lb = document.createElement('div'); lb.className = 'lb'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true'); lb.setAttribute('aria-label', 'Просмотр фото');
   lb.innerHTML = `<img alt=""><button type="button" class="lb-btn lb-close" aria-label="Закрыть">✕</button>
     ${srcs.length > 1 ? '<button type="button" class="lb-btn lb-prev" aria-label="Назад">‹</button><button type="button" class="lb-btn lb-next" aria-label="Вперёд">›</button>' : ''}
     <div class="lb-cap"><span></span><a target="_blank" rel="noopener">Открыть оригинал</a></div>`;
   const img = $('img', lb), cap = $('.lb-cap span', lb), orig = $('.lb-cap a', lb);
-  const show = i => { idx = (i + srcs.length) % srcs.length; img.src = srcs[idx]; orig.href = srcs[idx]; cap.textContent = srcs.length > 1 ? `${idx + 1} из ${srcs.length}` : ''; };
+  const show = i => { idx = (i + srcs.length) % srcs.length; img.src = srcs[idx]; img.alt = alts[idx] || 'Фото'; orig.href = srcs[idx]; cap.textContent = srcs.length > 1 ? `${idx + 1} из ${srcs.length}` : ''; };
   const close = () => { lb.remove(); document.removeEventListener('keydown', key); document.body.style.overflow = ''; if (prevFocus && prevFocus.focus) prevFocus.focus(); };
   const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft' && srcs.length > 1) show(idx - 1); else if (e.key === 'ArrowRight' && srcs.length > 1) show(idx + 1); };
   lb.onclick = e => { if (e.target === lb || e.target.closest('.lb-close')) close(); else if (e.target.closest('.lb-prev')) show(idx - 1); else if (e.target.closest('.lb-next')) show(idx + 1); };
@@ -398,7 +398,7 @@ function openTermModal(term) {
   const modal = document.createElement('div');
   modal.className = 'term-modal';
   modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', title);
-  modal.innerHTML = `<section class="term-modal-card"><div class="term-modal-kicker">Podolsk RP · Словарь терминов</div><h2 class="term-modal-title"></h2><div class="term-modal-body"></div><button class="term-modal-close" type="button" aria-label="Закрыть">×</button></section>`;
+  modal.innerHTML = `<section class="term-modal-card"><div class="term-modal-kicker">Podolsk RP · Словарь терминов</div><h2 class="term-modal-title"></h2><div class="term-modal-body"></div><button class="term-modal-close" type="button" aria-label="Закрыть" title="Закрыть · Esc">×</button></section>`;
   $('.term-modal-title', modal).textContent = title;
   $('.term-modal-body', modal).innerHTML = content.innerHTML;
   const previous = document.activeElement;
@@ -418,7 +418,7 @@ document.addEventListener('click', e => {
   }
   const b = e.target.closest('.media-img'); if (!b) return;
   const all = $$('.media-img', b.closest('.media-imgs'));
-  openLightbox(all.map(x => x.dataset.src), all.indexOf(b));
+  openLightbox(all.map(x => x.dataset.src), all.indexOf(b), all.map(x => x.dataset.alt || $('img', x)?.alt || 'Фото'));
 });
 
 /* ---------- каркас и роутер ---------- */
@@ -560,6 +560,13 @@ async function viewHome() {
       <p>Создайте персонажа, найдите работу, вступите в организацию и проживите свою историю в подмосковном городе.</p>
       <div class="hero-stats">${stat(o.stats.topics, 'тем')}${stat(o.stats.posts, 'сообщений')}${stat(o.stats.online, 'сейчас на форуме')}</div>
     </div>
+    <section class="panel home-gallery">
+      <div class="home-gallery-head"><div><span class="media-kicker">PODOLSK RP · В ГОРОДЕ</span><h2>Кадры из игры</h2><p class="muted small">Ночные улицы и моменты из жизни города. Нажмите на снимок, чтобы рассмотреть его.</p></div><span class="gallery-count">2 СКРИНШОТА</span></div>
+      <div class="media-imgs home-gallery-grid">
+        <button type="button" class="media-img home-gallery-shot" data-src="podolsk-city-night.png" data-alt="Ночная улица Подольска с автомобилем на дороге" aria-label="Открыть скриншот: Ночной город"><img src="podolsk-city-night.png" alt="Ночная улица Подольска с автомобилем на дороге" loading="lazy" decoding="async"><span>Ночной город</span></button>
+        <button type="button" class="media-img home-gallery-shot" data-src="podolsk-city-drive.png" data-alt="Поездка по ночному Подольску" aria-label="Открыть скриншот: Поездка по городу"><img src="podolsk-city-drive.png" alt="Поездка по ночному Подольску" loading="lazy" decoding="async"><span>Поездка по городу</span></button>
+      </div>
+    </section>
     <div class="columns">
       <div>${categories.map(c => `
         <section class="board">
@@ -664,10 +671,13 @@ async function viewPlayer(id, keepScroll = false) {
   const roleIcons = ROLE_ICONS;
   const canGrant = r => me && (me.role.id === 'owner' || r.rank < me.role.rank);
   const roleEditor = u.canManageRoles ? `<section class="panel profile-activity role-editor">
-      <div class="toolbar"><div><h2>Роли участника</h2><div class="muted small">Изменения сохраняются сразу, без перезагрузки страницы.</div></div></div>
-      <form id="profileRolesForm"><div class="role-checks">${meta.roles.slice().sort((a, b) => b.rank - a.rank).map(r => `<label class="role-check ${canGrant(r) ? '' : 'locked'}" style="--rc:${esc(r.color)}">
-        <input type="checkbox" name="roleIds" value="${esc(r.id)}" ${u.roleIds.includes(r.id) ? 'checked' : ''} ${canGrant(r) ? '' : 'disabled'}>
-        <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}</span></label>`).join('')}</div>
+      <div class="toolbar"><div><h2>Роли участника</h2><div class="muted small">Изменения сохраняются сразу. Роли с пометкой Discord синхронизируются автоматически.</div></div></div>
+      <form id="profileRolesForm"><div class="role-checks">${meta.roles.slice().sort((a, b) => b.rank - a.rank).map(r => {
+        const synced = (u.discordRoleIds || []).includes(r.id);
+        return `<label class="role-check ${canGrant(r) && !synced ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Роль управляется Discord"' : ''}>
+        <input type="checkbox" name="roleIds" value="${esc(r.id)}" ${u.roleIds.includes(r.id) ? 'checked' : ''} ${canGrant(r) && !synced ? '' : 'disabled'}>
+        <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord</small>' : ''}</span></label>`;
+      }).join('')}</div>
         <div class="btnrow"><button type="submit" class="primary sm">Сохранить роли</button></div></form>
     </section>` : '';
   const roleNames = { owner: 'Команда проекта', webdev: 'Разработка сайта', admin: 'Администрация', moderator: 'Модерация', helper: 'Поддержка', leader: 'Лидер организации', media: 'Медиа-команда', player: 'Игрок проекта' };
@@ -998,6 +1008,8 @@ function topicRows(topics, showSection) {
 async function viewSection(id) {
   const { section: s, topics } = await get('/forum/sections/' + enc(id));
   setTitle(s.title); setActive('section/' + id);
+  const privacyKey = 'prpPrivateSectionNotice:' + s.id;
+  const showPrivacyNote = s.private && store.get(privacyKey) !== '1';
   const button = s.canCreate ? `<a href="#/new/${esc(s.id)}"><button type="button" class="primary">Создать тему</button></a>`
     : !me ? '<a href="#/login"><button type="button">Войти, чтобы писать</button></a>'
     : '<span class="tag lock">Создание тем недоступно</span>';
@@ -1005,9 +1017,11 @@ async function viewSection(id) {
     ${crumbs([{ t: 'Форум', href: '#/' }, { t: s.title }])}
     <div class="panel">
       <div class="toolbar"><div><h1>${esc(s.icon)} ${esc(s.title)}</h1><div class="muted small">${esc(s.desc)}</div></div>${button}</div>
-      ${s.private ? '<div class="notice">Темы этого раздела видят только автор и команда проекта.</div>' : ''}
+      ${showPrivacyNote ? '<div class="section-privacy-note" role="note"><span class="privacy-note-mark" aria-hidden="true">i</span><span class="privacy-note-text">Темы этого раздела видят только автор и команда проекта.</span><button class="privacy-note-dismiss" type="button" data-dismiss-privacy aria-label="Скрыть подсказку" title="Скрыть">×</button></div>' : ''}
       ${topicRows(topics)}
     </div>`);
+  const dismissPrivacy = $('[data-dismiss-privacy]', content);
+  if (dismissPrivacy) dismissPrivacy.onclick = () => { store.set(privacyKey, '1'); $('.section-privacy-note', content)?.remove(); };
 }
 
 async function viewMy() {
@@ -1236,9 +1250,12 @@ async function viewUsers(query = '') {
   const rankOf = id => (meta.roles.find(r => r.id === id) || { rank: 0 }).rank;
   const roleById = id => meta.roles.find(r => r.id === id);
   // Галочки ролей: роли выше вашего ранга видны, но недоступны для изменения.
-  const roleChecks = (selected, name) => `<div class="role-checks">${byRankDesc.map(r => `<label class="role-check ${grantable(r) ? '' : 'locked'}" style="--rc:${esc(r.color)}">
-      <input type="checkbox" name="${name}" value="${esc(r.id)}" ${selected.includes(r.id) ? 'checked' : ''} ${grantable(r) ? '' : 'disabled'}>
-      <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}</span></label>`).join('')}</div>`;
+  const roleChecks = (selected, name, syncedIds = []) => `<div class="role-checks">${byRankDesc.map(r => {
+    const synced = syncedIds.includes(r.id);
+    return `<label class="role-check ${grantable(r) && !synced ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Роль управляется Discord"' : ''}>
+      <input type="checkbox" name="${name}" value="${esc(r.id)}" ${selected.includes(r.id) ? 'checked' : ''} ${grantable(r) && !synced ? '' : 'disabled'}>
+      <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord</small>' : ''}</span></label>`;
+  }).join('')}</div>`;
   render(`
     <div class="panel">
       <h1>Участники</h1>
@@ -1251,7 +1268,7 @@ async function viewUsers(query = '') {
           ${avatar(u.name, u.avatar, '', u.deco)}
           <div class="grow">${nick(u, 'b')} ${u.banned ? '<span class="tag p-ban">Заблокирован</span>' : ''} ${u.pending ? '<span class="tag pin">Ждёт входа</span>' : ''}<div class="small muted">${esc(u.username)} · ${esc(u.id)}${u.lastLogin ? ' · вход ' + ago(u.lastLogin) : ''}</div>
             <div class="tags">${ids.map(id => colorTag(roleById(id))).join('')}</div></div>
-          ${editable ? `<details class="role-pop"><summary class="btn sm">🎖 Роли</summary><form class="role-pop-body">${roleChecks(ids, 'r')}<div class="btnrow flush"><button type="submit" class="primary sm">Сохранить роли</button></div></form></details>` : ''}
+          ${editable ? `<details class="role-pop"><summary class="btn sm">🎖 Роли</summary><form class="role-pop-body">${roleChecks(ids, 'r', u.discordRoleIds || [])}<div class="btnrow flush"><button type="submit" class="primary sm">Сохранить роли</button></div></form></details>` : ''}
           ${editable && u.id !== me.id ? `<button class="sm ${u.banned ? '' : 'danger'}" data-ban="${u.banned ? '' : '1'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
         </div>`; }).join('') : emptyBox('Никого не нашлось', 'Измените запрос.')}
     </div>
@@ -1351,17 +1368,18 @@ async function viewConfig(kind, keepScroll) {
 }
 
 /* ---------- отправка материалов и проверка медиа-заявок ---------- */
-async function viewMedia() {
+async function viewMedia(showArchived = false) {
   setTitle('Медиа-раздел'); setActive('media');
   if (!me) {
     render(`<div class="panel media-intro"><span class="media-kicker">PODOLSK RP · MEDIA</span><h1>Медиа-раздел</h1><p class="muted">Войдите через Discord, чтобы отправить видео и следить за решением команды.</p><a class="btn discord" href="#/login">Войти через Discord</a></div>`);
     return;
   }
-  const response = await get('/media/submissions');
+  const response = await get('/media/submissions' + (showArchived ? '?archived=1' : ''));
   const statusLabel = { pending: 'На рассмотрении', approved: 'Одобрено', rejected: 'Отклонено' };
   const cards = response.items.map(item => `<article class="card media-request" data-media-id="${esc(item.id)}">
     <div class="media-request-head"><div><span class="media-kicker">${esc(item.type)}${item.org ? ' · ' + esc(item.org) : ''}</span><h3>${esc(item.title)}</h3><span class="small muted">${esc(item.author)} · ${esc(item.username)} · ${ago(item.createdAt)}</span></div>
-      <span class="tag ${item.status === 'approved' ? 'ok' : item.status === 'rejected' ? 'p-ban' : 'pin'}">${statusLabel[item.status] || 'На рассмотрении'}</span></div>
+      <div class="media-request-tools"><span class="tag media-status-pill ${item.status === 'approved' ? 'ok' : item.status === 'rejected' ? 'p-ban' : 'pin'}">${statusLabel[item.status] || 'На рассмотрении'}</span>
+      ${response.canReview && item.status !== 'pending' ? `<button type="button" class="media-archive-btn" data-archive="${item.staffArchived ? '0' : '1'}" aria-label="${item.staffArchived ? 'Вернуть заявку в очередь' : 'Скрыть заявку из очереди'}" title="${item.staffArchived ? 'Вернуть в очередь' : 'Скрыть из очереди'}">${item.staffArchived ? '↶' : '×'}</button>` : ''}</div></div>
     ${item.url ? `<a class="media-video-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Открыть видео в новой вкладке</a>` : item.fileUrl ? `<video class="media-preview" src="${esc(item.fileUrl)}" controls preload="metadata"></video>` : '<div class="notice err">Ссылка на видео недоступна.</div>'}
     ${item.description ? `<p class="media-request-desc">${esc(item.description)}</p>` : ''}
     ${item.status === 'rejected' ? `<div class="notice err"><b>Причина:</b> ${esc(item.reason)}</div>` : ''}
@@ -1369,8 +1387,10 @@ async function viewMedia() {
     ${response.canReview && item.status === 'pending' ? `<form class="media-review-form"><label>Причина отказа (нужна только при отклонении)<textarea name="reason" rows="2" maxlength="500" placeholder="Например: видео не соответствует правилам публикации"></textarea></label><div class="btnrow"><button type="button" class="primary sm" data-review="approved">Одобрить и отправить в Discord</button><button type="button" class="danger sm" data-review="rejected">Отклонить</button></div></form>` : ''}
     ${response.canReview && item.status === 'approved' && item.deliveryStatus === 'failed' ? `<button type="button" class="sm" data-publish>Повторить отправку ссылки в Discord</button>` : ''}
   </article>`).join('');
-  const queue = `<section class="panel media-queue" id="mediaQueue"><div class="toolbar"><div><h2>${response.canReview ? 'Очередь медиа-заявок' : 'Мои заявки'}</h2><div class="small muted">${response.canReview ? 'Здесь команда проверяет ссылки и одобряет публикацию в Discord.' : 'Здесь появятся ответы команды по вашим видео.'}</div></div></div>
-    ${cards || emptyBox('Заявок пока нет', response.canReview ? 'Новые ссылки появятся здесь после отправки.' : 'Отправьте ссылку на видео выше, чтобы передать её команде.')}</section>`;
+  const archiveToggle = response.canReview && (response.archivedCount || showArchived)
+    ? `<button type="button" class="sm media-archive-toggle" data-toggle-archive>${showArchived ? '← Вернуться к очереди' : `Скрытые заявки · ${response.archivedCount}`}</button>` : '';
+  const queue = `<section class="panel media-queue" id="mediaQueue"><div class="toolbar"><div><h2>${response.canReview ? showArchived ? 'Скрытые медиа-заявки' : 'Очередь медиа-заявок' : 'Мои заявки'}</h2><div class="small muted">${response.canReview ? 'Рассмотренные заявки можно скрыть, не удаляя историю.' : 'Здесь появятся ответы команды по вашим видео.'}</div></div>${archiveToggle}</div>
+    ${cards || emptyBox(showArchived ? 'Скрытых заявок нет' : 'Заявок пока нет', response.canReview ? showArchived ? 'Все рассмотренные заявки уже возвращены в очередь.' : 'Новые ссылки появятся здесь после отправки.' : 'Отправьте ссылку на видео выше, чтобы передать её команде.')}</section>`;
   const formPanel = `<div class="panel media-form-panel"><h2>Информация о видео</h2><form id="mediaSubmitForm" class="form-grid">
     <div><label for="mediaTitle">Название видео *</label><input id="mediaTitle" name="title" required maxlength="100" placeholder="Например: Погоня за нарушителем"></div>
     <div><label for="mediaAuthor">Ваш игровой ник *</label><input id="mediaAuthor" name="author" required maxlength="50" value="${esc(me.gameName || me.name || '')}" placeholder="Имя Фамилия"></div>
@@ -1382,11 +1402,18 @@ async function viewMedia() {
     <div class="wide"><button class="primary media-send" type="submit">Отправить ссылку на проверку</button><span class="hint">Команда проверит видео в разделе «Очередь медиа-заявок».</span></div>
   </form></div>`;
   render(`<div class="panel media-intro"><span class="media-kicker">PODOLSK RP · MEDIA</span><h1>Медиа-раздел</h1><p class="muted">Прикрепите ссылку на видео. Команда проверит её на форуме, а после одобрения ссылка автоматически появится в Discord.</p>
-    ${response.canReview ? `<button class="media-review-jump" type="button">Открыть очередь заявок · ${response.items.filter(item => item.status === 'pending').length}</button>` : ''}
+    ${response.canReview && !showArchived ? `<button class="media-review-jump" type="button">Открыть очередь заявок · ${response.items.filter(item => item.status === 'pending').length}</button>` : ''}
     <div class="media-steps"><div><b>01</b><span>Прикрепите ссылку на видео</span></div><div><b>02</b><span>Дождитесь решения команды</span></div><div><b>03</b><span>Одобренная ссылка появится в Discord</span></div></div></div>
   ${response.canReview ? queue : ''}${formPanel}${response.canReview ? '' : queue}`);
   const queueJump = $('.media-review-jump', content);
   if (queueJump) queueJump.onclick = () => $('#mediaQueue').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const archiveToggleButton = $('[data-toggle-archive]', content);
+  if (archiveToggleButton) archiveToggleButton.onclick = () => viewMedia(!showArchived);
+  $$('[data-archive]', content).forEach(button => button.onclick = async () => {
+    const id = button.closest('[data-media-id]').dataset.mediaId, archived = button.dataset.archive === '1';
+    const message = archived ? 'Заявка скрыта из очереди' : 'Заявка возвращена в очередь';
+    if (await act(button, () => api('POST', `/media/submissions/${enc(id)}/archive`, { archived }), message)) await viewMedia(showArchived);
+  });
   const form = $('#mediaSubmitForm');
   if (!form) return;
   form.addEventListener('submit', async e => {
