@@ -1570,6 +1570,11 @@ async function watchServerBoot() {
 (function boot() {
   $('#discordLogin').onclick = () => { session.set('prpBack', lastPage); location.href = '/auth/discord'; };
   const root = document.documentElement;
+  const backToTop = $('#backToTop');
+  const updateBackToTop = () => backToTop.classList.toggle('visible', window.scrollY > 420);
+  backToTop.onclick = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  addEventListener('scroll', updateBackToTop, { passive: true });
+  updateBackToTop();
   $('#themeBtn').onclick = () => {
     const next = root.dataset.theme === 'light' ? 'dark' : 'light';
     root.dataset.theme = next; store.set('prpTheme', next);
