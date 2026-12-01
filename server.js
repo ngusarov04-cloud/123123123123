@@ -237,16 +237,25 @@ async function publishMediaSubmission(submission) {
   const data = file ? await getBlob(file.id) : null;
   if (file && !data) throw new Error('Файл заявки не найден в хранилище');
   const fields = [
-    { name: 'Игровой ник', value: submission.author, inline: true },
-    { name: 'Формат', value: submission.type, inline: true },
-    { name: 'Организация', value: submission.org || 'Не указана', inline: true },
-    { name: 'Автор заявки', value: String(db.users[submission.userId] && (db.users[submission.userId].displayName || db.users[submission.userId].username) || submission.userId).slice(0, 100), inline: true }
+    { name: 'Игровой ник', value: submission.author || 'Не указан', inline: false },
+    { name: 'Формат', value: submission.type || 'Видео', inline: false }
   ];
+  if (submission.org) fields.push({ name: 'Организация', value: submission.org, inline: false });
+  const applicant = String(db.users[submission.userId] && (db.users[submission.userId].displayName || db.users[submission.userId].username) || submission.userId).slice(0, 100);
+  fields.push({ name: 'Автор заявки', value: applicant, inline: false });
   const payload = {
     username: 'Podolsk RP · Media',
     allowed_mentions: { parse: [] },
-    content: submission.url ? '🎬 НОВОЕ ВИДЕО ОТ МЕДИА-ПАРТНЁРА' : undefined,
-    embeds: [{ title: submission.title, url: submission.url || undefined, description: (submission.description || '').slice(0, 4096) || undefined, color: 0x5865f2, fields, footer: { text: 'Podolsk RP · Медиа' }, timestamp: new Date().toISOString() }]
+    content: submission.url ? '🎬 Новое видео от медиапартнёра' : undefined,
+    embeds: [{
+      title: `🎬 ${submission.title}`,
+      url: submission.url || undefined,
+      description: (submission.description || 'Новый видеоматериал прошёл проверку и опубликован командой проекта.').slice(0, 4096),
+      color: 0x5865f2,
+      fields,
+      footer: { text: 'Podolsk RP · Медиа-партнёры' },
+      timestamp: new Date().toISOString()
+    }]
   };
   const url = new URL(MEDIA_WEBHOOK_URL);
   url.searchParams.set('wait', 'true');
