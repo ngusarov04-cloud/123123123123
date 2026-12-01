@@ -664,10 +664,13 @@ async function viewPlayer(id, keepScroll = false) {
   const roleIcons = ROLE_ICONS;
   const canGrant = r => me && (me.role.id === 'owner' || r.rank < me.role.rank);
   const roleEditor = u.canManageRoles ? `<section class="panel profile-activity role-editor">
-      <div class="toolbar"><div><h2>Роли участника</h2><div class="muted small">Изменения сохраняются сразу, без перезагрузки страницы.</div></div></div>
-      <form id="profileRolesForm"><div class="role-checks">${meta.roles.slice().sort((a, b) => b.rank - a.rank).map(r => `<label class="role-check ${canGrant(r) ? '' : 'locked'}" style="--rc:${esc(r.color)}">
-        <input type="checkbox" name="roleIds" value="${esc(r.id)}" ${u.roleIds.includes(r.id) ? 'checked' : ''} ${canGrant(r) ? '' : 'disabled'}>
-        <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}</span></label>`).join('')}</div>
+      <div class="toolbar"><div><h2>Роли участника</h2><div class="muted small">Изменения сохраняются сразу. Роли с пометкой Discord синхронизируются автоматически.</div></div></div>
+      <form id="profileRolesForm"><div class="role-checks">${meta.roles.slice().sort((a, b) => b.rank - a.rank).map(r => {
+        const synced = (u.discordRoleIds || []).includes(r.id);
+        return `<label class="role-check ${canGrant(r) && !synced ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Роль управляется Discord"' : ''}>
+        <input type="checkbox" name="roleIds" value="${esc(r.id)}" ${u.roleIds.includes(r.id) ? 'checked' : ''} ${canGrant(r) && !synced ? '' : 'disabled'}>
+        <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord</small>' : ''}</span></label>`;
+      }).join('')}</div>
         <div class="btnrow"><button type="submit" class="primary sm">Сохранить роли</button></div></form>
     </section>` : '';
   const roleNames = { owner: 'Команда проекта', webdev: 'Разработка сайта', admin: 'Администрация', moderator: 'Модерация', helper: 'Поддержка', leader: 'Лидер организации', media: 'Медиа-команда', player: 'Игрок проекта' };
@@ -1236,9 +1239,12 @@ async function viewUsers(query = '') {
   const rankOf = id => (meta.roles.find(r => r.id === id) || { rank: 0 }).rank;
   const roleById = id => meta.roles.find(r => r.id === id);
   // Галочки ролей: роли выше вашего ранга видны, но недоступны для изменения.
-  const roleChecks = (selected, name) => `<div class="role-checks">${byRankDesc.map(r => `<label class="role-check ${grantable(r) ? '' : 'locked'}" style="--rc:${esc(r.color)}">
-      <input type="checkbox" name="${name}" value="${esc(r.id)}" ${selected.includes(r.id) ? 'checked' : ''} ${grantable(r) ? '' : 'disabled'}>
-      <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}</span></label>`).join('')}</div>`;
+  const roleChecks = (selected, name, syncedIds = []) => `<div class="role-checks">${byRankDesc.map(r => {
+    const synced = syncedIds.includes(r.id);
+    return `<label class="role-check ${grantable(r) && !synced ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Роль управляется Discord"' : ''}>
+      <input type="checkbox" name="${name}" value="${esc(r.id)}" ${selected.includes(r.id) ? 'checked' : ''} ${grantable(r) && !synced ? '' : 'disabled'}>
+      <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord</small>' : ''}</span></label>`;
+  }).join('')}</div>`;
   render(`
     <div class="panel">
       <h1>Участники</h1>
@@ -1251,7 +1257,7 @@ async function viewUsers(query = '') {
           ${avatar(u.name, u.avatar, '', u.deco)}
           <div class="grow">${nick(u, 'b')} ${u.banned ? '<span class="tag p-ban">Заблокирован</span>' : ''} ${u.pending ? '<span class="tag pin">Ждёт входа</span>' : ''}<div class="small muted">${esc(u.username)} · ${esc(u.id)}${u.lastLogin ? ' · вход ' + ago(u.lastLogin) : ''}</div>
             <div class="tags">${ids.map(id => colorTag(roleById(id))).join('')}</div></div>
-          ${editable ? `<details class="role-pop"><summary class="btn sm">🎖 Роли</summary><form class="role-pop-body">${roleChecks(ids, 'r')}<div class="btnrow flush"><button type="submit" class="primary sm">Сохранить роли</button></div></form></details>` : ''}
+          ${editable ? `<details class="role-pop"><summary class="btn sm">🎖 Роли</summary><form class="role-pop-body">${roleChecks(ids, 'r', u.discordRoleIds || [])}<div class="btnrow flush"><button type="submit" class="primary sm">Сохранить роли</button></div></form></details>` : ''}
           ${editable && u.id !== me.id ? `<button class="sm ${u.banned ? '' : 'danger'}" data-ban="${u.banned ? '' : '1'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
         </div>`; }).join('') : emptyBox('Никого не нашлось', 'Измените запрос.')}
     </div>

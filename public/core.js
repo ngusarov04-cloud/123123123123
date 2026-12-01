@@ -133,16 +133,22 @@
 
   /* ---------- вспомогательное ---------- */
   const roleOf = (db, id) => db.roles.find(r => r.id === id) || db.roles.find(r => r.id === DEFAULT_ROLE);
-  /**
-   * Все роли участника: основная (u.roleId — всегда самая высокая по рангу) + дополнительные (u.extraRoles).
-   * Права складываются из всех ролей.
-   */
+  const manualRoleIdsOf = (db, u) => {
+    const extras = Array.isArray(u.extraRoles) ? u.extraRoles : [];
+    const ids = [...new Set([roleOf(db, u.roleId).id, ...extras])]
+      .filter(id => db.roles.some(r => r.id === id));
+    return ids.length > 1 ? ids.filter(id => id !== DEFAULT_ROLE) : ids;
+  };
+  const discordRoleIdsOf = (db, u) => [...new Set(Array.isArray(u.discordRoleIds) ? u.discordRoleIds : [])]
+    .filter(id => id !== OWNER && db.roles.some(r => r.id === id));
+  const roleIdsOf = (db, u) => {
+    const ids = [...new Set(manualRoleIdsOf(db, u).concat(discordRoleIdsOf(db, u)))];
+    return ids.length > 1 ? ids.filter(id => id !== DEFAULT_ROLE) : ids;
+  };
   function rolesOf(db, u) {
-    const out = [roleOf(db, u.roleId)];
-    (u.extraRoles || []).forEach(id => { const r = db.roles.find(x => x.id === id); if (r && !out.includes(r)) out.push(r); });
-    return out.sort((a, b) => b.rank - a.rank);
+    return roleIdsOf(db, u).map(id => db.roles.find(r => r.id === id)).filter(Boolean).sort((a, b) => b.rank - a.rank);
   }
-  const roleIdsOf = (db, u) => rolesOf(db, u).map(r => r.id);
+  const highestRole = (db, u) => rolesOf(db, u)[0] || roleOf(db, DEFAULT_ROLE);
   /** Записывает набор ролей: самая высокая становится основной, остальные — дополнительными. */
   function setRoles(u, ids, db) {
     const list = [...new Set(ids)].map(id => db.roles.find(r => r.id === id)).filter(Boolean).sort((a, b) => b.rank - a.rank);
@@ -166,7 +172,7 @@
    */
   function styleOf(db, u) {
     if (u.nameColor) return { c: u.nameColor, c2: u.nameColor2 || '', anim: !!(u.nameColor2 && u.nameAnim) };
-    const r = roleOf(db, u.roleId);
+    const r = highestRole(db, u);
     if (r.id === DEFAULT_ROLE) return null;
     return { c: r.color, c2: r.color2 || '', anim: !!(r.color2 && r.anim) };
   }
@@ -177,7 +183,7 @@
   const nameOf = u => u.forumName || u.displayName || u.username || u.id;
   const canMaint = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => MAINT_ROLES.includes(id));
   function pubUser(db, u) {
-    const role = roleOf(db, u.roleId);
+    const role = highestRole(db, u);
     return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, style: styleOf(db, u), deco: u.dDeco || null, gtag: u.dTag || null, role: pubRole(role), roles: rolesOf(db, u).map(pubRole), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length,
       staff: !u.banned && isStaffUser(db, u), canMaintenance: canMaint(db, u) };
   }
@@ -196,7 +202,7 @@
   function brief(db, id) {
     const u = db.users[id];
     if (!u) { const r = pubRole(roleOf(db, DEFAULT_ROLE)); return { id, name: 'Удалённый аккаунт', avatar: null, role: r, roles: [r] }; }
-    return { id: u.id, name: nameOf(u), avatar: u.avatar || null, role: pubRole(roleOf(db, u.roleId)), roles: rolesOf(db, u).map(pubRole),
+    return { id: u.id, name: nameOf(u), avatar: u.avatar || null, role: pubRole(highestRole(db, u)), roles: rolesOf(db, u).map(pubRole),
       style: styleOf(db, u), deco: u.dDeco || null, gtag: u.dTag || null };
   }
   const secOf = (db, id) => db.sections.find(s => s.id === id);
@@ -280,6 +286,22 @@
     db.notifications.push(n);
     if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
   }
+  function syncDiscordRoles(db, userId, ids) {
+    const user = db.users[userId];
+    if (!user || user.system || user.pending) return false;
+    const next = [...new Set((Array.isArray(ids) ? ids : []).map(String))]
+      .filter(id => id !== OWNER && db.roles.some(role => role.id === id)).sort();
+    const previous = [...new Set(Array.isArray(user.discordRoleIds) ? user.discordRoleIds : [])].sort();
+    if (previous.join(',') === next.join(',')) return false;
+    const before = roleIdsOf(db, user).slice().sort().join(',');
+    user.discordRoleIds = next;
+    const after = roleIdsOf(db, user).slice().sort().join(',');
+    if (before !== after) {
+      const names = rolesOf(db, user).map(role => role.name).join(', ') || 'без дополнительных ролей';
+      notifyUser(db, userId, 'role_changed', 'Роли обновлены из Discord', `Актуальные роли: ${names}.`, '#/player/' + userId);
+    }
+    return true;
+  }
   const pubMedia = (db, s) => {
     const f = db.files && db.files[s.fileId];
     const author = db.users[s.userId];
@@ -327,7 +349,7 @@
   const ONLINE_MS = 5 * 60e3;
   const isOnline = u => !!u.lastSeenAt && Date.now() - u.lastSeenAt < ONLINE_MS;
   const realUsers = db => Object.values(db.users).filter(u => !u.system && !u.pending);
-  const byRank = db => (a, b) => roleOf(db, b.roleId).rank - roleOf(db, a.roleId).rank || nameOf(a).localeCompare(nameOf(b), 'ru');
+  const byRank = db => (a, b) => highestRole(db, b).rank - highestRole(db, a).rank || nameOf(a).localeCompare(nameOf(b), 'ru');
   /** Персонал проекта (Владелец, Web Developer, администрация, модерация и т.д.), по убыванию ранга. */
   const teamList = db => realUsers(db).filter(u => !u.banned && isStaffUser(db, u)).sort(byRank(db));
   /** Темы, где за последние 7 дней было больше всего сообщений. */
@@ -493,7 +515,7 @@
     /* --- свой профиль: чтение и редактирование --- */
     if (GET && p === '/forum/profile') {
       need(me, 401, 'Войдите через Discord, чтобы редактировать профиль');
-      return { profile: { forumName: me.forumName || '', discordName: me.displayName || me.username || '', status: me.status || '', about: me.about || '', gameNick: me.gameNick || '', accent: me.accent || '', avatar: me.avatar || null, role: pubRole(roleOf(db, me.roleId)), roles: rolesOf(db, me).map(pubRole),
+      return { profile: { forumName: me.forumName || '', discordName: me.displayName || me.username || '', status: me.status || '', about: me.about || '', gameNick: me.gameNick || '', accent: me.accent || '', avatar: me.avatar || null, role: pubRole(highestRole(db, me)), roles: rolesOf(db, me).map(pubRole),
         nameColor: me.nameColor || '', nameColor2: me.nameColor2 || '', nameAnim: !!me.nameAnim, roleStyle: styleOf(db, Object.assign({}, me, { nameColor: '' })),
         discord: discordOf(me) } };
     }
@@ -547,7 +569,7 @@
     if (GET && (m = p.match(/^\/forum\/members\/([\w-]+)$/))) {
       const u = db.users[m[1]];
       need(u && !u.system && !u.pending && !u.banned, 404, 'Игрок не найден');
-      const role = roleOf(db, u.roleId);
+      const role = highestRole(db, u);
       const userPosts = db.posts.filter(x => x.authorId === u.id && db.topics.some(t => t.id === x.topicId && canSee(db, me, t)));
       const visibleUserTopics = db.topics.filter(t => t.authorId === u.id && canSee(db, me, t));
       const topicIds = new Set(visibleUserTopics.map(t => t.id));
@@ -560,8 +582,9 @@
         staff: isStaffUser(db, u), recentTopics,
         status: u.status || '', about: u.about || '', gameNick: u.gameNick || '', accent: u.accent || '',
         discordName: u.username || '', isMe: !!me && me.id === u.id,
-        canManageRoles: !!me && can(db, me, 'users') && (roleOf(db, me.roleId).id === OWNER || roleOf(db, u.roleId).rank < roleOf(db, me.roleId).rank),
+        canManageRoles: !!me && can(db, me, 'users') && (highestRole(db, me).id === OWNER || highestRole(db, u).rank < highestRole(db, me).rank),
         roleIds: roleIdsOf(db, u),
+        discordRoleIds: discordRoleIdsOf(db, u),
         style: styleOf(db, u), discord: discordOf(u)
       }};
     }
@@ -711,8 +734,8 @@
       need(can(db, me, 'users'), 403, 'Нет доступа');
       const s = (q.q || '').toLowerCase();
       const list = Object.values(db.users).filter(u => !u.system && (!s || (nameOf(u) + ' ' + u.username + ' ' + u.id).toLowerCase().includes(s)))
-        .sort((a, b) => roleOf(db, b.roleId).rank - roleOf(db, a.roleId).rank || (b.lastLogin || 0) - (a.lastLogin || 0)).slice(0, 100)
-        .map(u => ({ id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, roleId: u.roleId, roleIds: roleIdsOf(db, u), banned: !!u.banned, pending: !!u.pending, lastLogin: u.lastLogin || null }));
+        .sort((a, b) => highestRole(db, b).rank - highestRole(db, a).rank || (b.lastLogin || 0) - (a.lastLogin || 0)).slice(0, 100)
+        .map(u => ({ id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, roleId: highestRole(db, u).id, roleIds: roleIdsOf(db, u), discordRoleIds: discordRoleIdsOf(db, u), banned: !!u.banned, pending: !!u.pending, lastLogin: u.lastLogin || null }));
       return { users: list };
     }
 
@@ -731,17 +754,20 @@
       if (target) need(!target.system, 403, 'Системный аккаунт');
       const wanted = Array.isArray(body.roleIds) ? body.roleIds.map(String) : [String(body.roleId || '')];
       need(wanted.length <= 20, 400, 'Слишком много ролей');
-      const roles = wanted.map(x => db.roles.find(r => r.id === x));
+      const syncedIds = target ? discordRoleIdsOf(db, target) : [];
+      const requestedManual = wanted.filter(id => !syncedIds.includes(id));
+      const roles = requestedManual.map(x => db.roles.find(r => r.id === x));
       need(roles.every(Boolean), 400, 'Такой роли нет');
-      const mr = roleOf(db, me.roleId), isOwner = mr.id === OWNER;
+      const mr = highestRole(db, me), isOwner = mr.id === OWNER;
       const manageable = r => isOwner || r.rank < mr.rank;
       need(roles.every(manageable), 403, 'Нельзя выдать роль не ниже вашей');
       if (target) {
-        need(isOwner || roleOf(db, target.roleId).rank < mr.rank, 403, 'Нельзя менять роли участника с рангом не ниже вашего');
+        need(isOwner || highestRole(db, target).rank < mr.rank, 403, 'Нельзя менять роли участника с рангом не ниже вашего');
         const current = roleIdsOf(db, target);
+        const currentManual = manualRoleIdsOf(db, target);
         // Роли, которыми вы не управляете, остаются у участника.
-        const kept = current.filter(x => !manageable(roleOf(db, x)));
-        const next = p === '/admin/users' ? current.concat(wanted) : kept.concat(wanted);
+        const kept = currentManual.filter(x => syncedIds.includes(x) || !manageable(roleOf(db, x)));
+        const next = p === '/admin/users' ? currentManual.concat(requestedManual) : kept.concat(requestedManual);
         if (current.includes(OWNER) && !next.includes(OWNER)) need(Object.values(db.users).filter(u => u.roleId === OWNER && !u.system).length > 1, 400, 'Нельзя снять роль с последнего владельца. Сначала назначьте другого');
         setRoles(target, next, db);
         const updated = roleIdsOf(db, target);
@@ -759,8 +785,8 @@
       need(can(db, me, 'users'), 403, 'Нет доступа');
       const t = db.users[m[1]]; need(t && !t.system, 404, 'Участник не найден');
       need(t.id !== me.id, 400, 'Нельзя заблокировать себя');
-      const mr = roleOf(db, me.roleId);
-      need(mr.id === OWNER || roleOf(db, t.roleId).rank < mr.rank, 403, 'Нельзя заблокировать участника с рангом не ниже вашего');
+      const mr = highestRole(db, me);
+      need(mr.id === OWNER || highestRole(db, t).rank < mr.rank, 403, 'Нельзя заблокировать участника с рангом не ниже вашего');
       t.banned = !!body.banned;
       return { ok: true };
     }
@@ -780,7 +806,7 @@
       const color2 = String(body.color2 || '');
       need(!color2 || isColor(color2), 400, 'Второй цвет должен быть в формате #rrggbb');
       const anim = !!(color2 && body.anim);
-      const mr = roleOf(db, me.roleId);
+      const mr = highestRole(db, me);
       let r = body.id && db.roles.find(x => x.id === body.id);
       if (r && r.id === OWNER) { r.name = name; r.color = body.color; r.color2 = color2; r.anim = anim; r.emoji = emoji; return { ok: true }; }
       const rank = parseInt(body.rank, 10);
@@ -790,7 +816,7 @@
       if (!r) { r = { id: 'r' + (db.seq++), name, emoji, color: body.color, color2, anim, rank, perms }; db.roles.push(r); }
       else { r.name = name; r.emoji = emoji; r.color = body.color; r.color2 = color2; r.anim = anim; r.rank = rank; r.perms = perms; }
       // Ранг мог измениться — основной ролью у каждого снова становится самая высокая.
-      Object.values(db.users).forEach(u => { if (u.extraRoles && u.extraRoles.length) setRoles(u, roleIdsOf(db, u), db); });
+      Object.values(db.users).forEach(u => { if (u.extraRoles && u.extraRoles.length) setRoles(u, manualRoleIdsOf(db, u), db); });
       return { ok: true, id: r.id };
     }
     if (method === 'DELETE' && (m = p.match(/^\/admin\/roles\/([\w-]+)$/))) {
@@ -799,8 +825,8 @@
       need(db.roles.some(r => r.id === m[1]), 404, 'Роль не найдена');
       db.roles = db.roles.filter(r => r.id !== m[1]);
       Object.values(db.users).forEach(u => {
-        if (u.roleId !== m[1] && !(u.extraRoles || []).includes(m[1])) return;
-        setRoles(u, [u.roleId].concat(u.extraRoles || []).filter(x => x !== m[1]), db);
+        if (u.roleId === m[1] || (u.extraRoles || []).includes(m[1])) setRoles(u, manualRoleIdsOf(db, u), db);
+        if (Array.isArray(u.discordRoleIds)) u.discordRoleIds = u.discordRoleIds.filter(id => id !== m[1]);
       });
       return { ok: true };
     }
@@ -878,5 +904,5 @@
     return u;
   }
 
-  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, HttpError, uploadGate, addFile, fileAccess, gcFiles, MAX_ATT };
+  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, syncDiscordRoles, HttpError, uploadGate, addFile, fileAccess, gcFiles, MAX_ATT };
 });

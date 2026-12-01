@@ -77,3 +77,28 @@ test('legacy databases receive media-review permissions and submission storage',
   assert.ok(db.roles.find(role => role.id === 'admin').perms.includes('mediaReview'));
   assert.ok(db.roles.find(role => role.id === 'webdev').perms.includes('mediaReview'));
 });
+
+test('Discord role sync changes effective permissions without overwriting manual roles', () => {
+  const { db, player } = demo();
+  const owner = db.users['demo-owner'];
+  assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${player.id}/roles`, { roleIds: ['admin', 'helper'] }).status, 200);
+  db.notifications = [];
+
+  assert.equal(Core.syncDiscordRoles(db, player.id, ['admin', 'media', 'owner']), true);
+  assert.deepEqual(db.users[player.id].discordRoleIds, ['admin', 'media']);
+  const combined = Core.handle(db, player, 'GET', '/me').data.user;
+  assert.ok(combined.roles.some(role => role.id === 'admin'));
+  assert.ok(combined.roles.some(role => role.id === 'helper'));
+  assert.ok(combined.roles.some(role => role.id === 'media'));
+  assert.ok(combined.perms.includes('mediaReview'));
+  assert.ok(Core.handle(db, player, 'GET', '/notifications').data.items.some(note => note.type === 'role_changed'));
+
+  assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${player.id}/roles`, { roleIds: ['helper'] }).status, 200);
+  assert.equal(Core.syncDiscordRoles(db, player.id, []), true);
+  assert.deepEqual(db.users[player.id].discordRoleIds, []);
+  const afterRemoval = Core.handle(db, player, 'GET', '/me').data.user.roles.map(role => role.id);
+  assert.ok(afterRemoval.includes('admin'));
+  assert.ok(afterRemoval.includes('helper'));
+  assert.ok(!afterRemoval.includes('media'));
+  assert.equal(Core.syncDiscordRoles(db, player.id, []), false);
+});
