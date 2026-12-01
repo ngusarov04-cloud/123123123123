@@ -246,7 +246,7 @@ async function publishMediaSubmission(submission) {
   const payload = {
     username: 'Podolsk RP · Media',
     allowed_mentions: { parse: [] },
-    content: submission.url ? '🎬 Новое видео от медиапартнёра' : undefined,
+    content: submission.url ? '🎬 Новое видео от медиа-партнёра' : undefined,
     embeds: [{
       title: `🎬 ${submission.title}`,
       url: submission.url || undefined,
