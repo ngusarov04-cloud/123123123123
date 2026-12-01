@@ -831,23 +831,25 @@ a.np-item:hover { background: var(--surface-2); }
 .role-sync-source { display:inline-flex; margin-left:5px; padding:1px 5px; border-radius:5px; background:var(--accent-bg); color:var(--accent); font:800 9px var(--font); vertical-align:middle; }
 @media(max-width:600px) { .media-steps { grid-template-columns:1fr; } .home-gallery-grid { grid-template-columns:1fr; } .home-gallery-head { gap:8px; } .gallery-count { display:none; } .media-request-head { gap:8px; } .media-request-tools { gap:5px; } .media-archive-btn { width:32px; height:32px; } .section-privacy-note { align-items:flex-start; } .privacy-note-mark { margin-top:1px; } }
 @media(prefers-reduced-motion:reduce) { .term-detail,.term-detail summary b i,.media-send,.term-modal-close,.home-gallery-shot img,.media-archive-btn { transition:none; } }
-.radio-intro { display:grid; grid-template-columns:minmax(0,1fr) minmax(210px,.55fr); gap:20px; align-items:center; overflow:hidden; background:radial-gradient(ellipse at 82% 15%,color-mix(in srgb,var(--accent) 15%,transparent),transparent 54%),var(--surface); }
+.radio-intro { display:block; overflow:hidden; background:radial-gradient(ellipse at 82% 15%,color-mix(in srgb,var(--accent) 15%,transparent),transparent 54%),var(--surface); }
 .radio-intro-copy h1 { margin:4px 0 6px; }
 .radio-intro-copy p { margin:0; }
-.radio-now { min-width:0; padding:15px 17px; border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border)); border-radius:14px; background:color-mix(in srgb,var(--accent-bg) 55%,var(--surface)); }
-.radio-now span { display:block; margin-bottom:5px; color:var(--accent); font:800 9px var(--font); letter-spacing:.12em; }
-.radio-now-track { display:flex; min-width:0; align-items:center; gap:9px; }
-.radio-now strong { display:block; min-width:0; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
-.radio-now .radio-on-air { display:inline-flex; flex:0 0 auto; align-items:center; margin:0; padding:5px 8px; border:1px solid color-mix(in srgb,var(--accent) 30%,var(--border)); border-radius:999px; background:var(--accent-bg); color:var(--accent); font:800 9px var(--font); letter-spacing:0; white-space:nowrap; }
-.radio-now .radio-on-air.speaking { border-color:color-mix(in srgb,var(--success) 40%,var(--border)); background:color-mix(in srgb,var(--success) 12%,var(--surface)); color:var(--success); }
-.radio-now audio,.radio-remote-audio audio { display:none!important; }
-.radio-now p { margin:7px 0 0; }
-.radio-enable-sound { width:100%; margin-top:10px; }
+.radio-volume-panel { margin-top:14px; }
+.radio-volume-panel .radio-section-title { margin-bottom:10px; }
+.radio-volume-panel h2 { margin:0; }
 .radio-volume-control { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; color:var(--text-muted); font-size:11px; }
 .radio-volume-control span { display:inline; margin:0; color:inherit; font:inherit; letter-spacing:0; }
 .radio-volume-input { display:flex!important; align-items:center; gap:8px; }
 .radio-volume-input input { width:clamp(90px,18vw,140px); margin:0; accent-color:var(--accent); }
 .radio-volume-input b { min-width:36px; color:var(--text); text-align:right; font-size:11px; }
+.radio-footer { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:18px 0 0; padding:13px 16px; border-color:color-mix(in srgb,var(--accent) 30%,var(--border)); background:linear-gradient(110deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),var(--surface)); }
+.radio-footer-copy { display:grid; min-width:0; flex:1; gap:4px; }
+.radio-footer-kicker { color:var(--accent); font:800 9px var(--font); letter-spacing:.12em; }
+#radioNowPlaying { overflow:hidden; color:var(--text); font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
+.radio-footer .radio-on-air { display:inline-flex; flex:0 0 auto; align-items:center; margin:0; padding:5px 8px; border:1px solid color-mix(in srgb,var(--accent) 30%,var(--border)); border-radius:999px; background:var(--accent-bg); color:var(--accent); font:800 9px var(--font); white-space:nowrap; }
+.radio-footer .radio-on-air.speaking { border-color:color-mix(in srgb,var(--success) 40%,var(--border)); background:color-mix(in srgb,var(--success) 12%,var(--surface)); color:var(--success); }
+.radio-footer audio,.radio-audio-output,.radio-voice-player { display:none!important; }
+.radio-footer .radio-enable-sound { width:auto; flex:0 0 auto; margin:0; padding:7px 10px; font-size:11px; }
 .radio-section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
 .radio-section-title h2 { margin:0 0 3px; }
 .radio-access { padding:5px 9px; border:1px solid color-mix(in srgb,var(--accent) 30%,var(--border)); border-radius:999px; background:var(--accent-bg); color:var(--accent); font-size:10px; font-weight:800; white-space:nowrap; }
@@ -859,7 +861,6 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-track-info { flex:1; min-width:0; }
 .radio-track-info h3 { margin:0 0 3px; overflow-wrap:anywhere; font-size:14px; }
 .radio-track-info .small { overflow-wrap:anywhere; }
-.radio-audio { display:block; width:100%; height:38px; }
 .radio-play-all { flex:0 0 auto; padding:8px 11px; font-size:11px; white-space:nowrap; }
 .radio-delete { display:grid; width:32px; height:32px; flex:0 0 32px; place-items:center; padding:0; border:1px solid var(--border); border-radius:50%; background:var(--surface); color:var(--text-muted); font:600 19px/1 var(--font); cursor:pointer; }
 .radio-delete:hover { border-color:var(--danger); color:var(--danger); }
@@ -874,10 +875,8 @@ a.np-item:hover { background: var(--surface-2); }
 @keyframes radioPulse { 50% { opacity:.45; transform:scale(.8); } }
 .radio-live-controls { display:flex; justify-content:flex-end; }
 .radio-mic-note { grid-column:1/-1; margin:0; color:var(--text-dim); font-size:11px; }
-.radio-remote-audio { grid-column:1/-1; }
-.radio-voice-player { width:100%; height:38px; }
-@media(max-width:600px) { .radio-live-panel { grid-template-columns:1fr; gap:12px; } .radio-live-controls { justify-content:flex-start; } .radio-mic-note,.radio-remote-audio { grid-column:1; } }
-@media(max-width:600px) { .radio-intro { grid-template-columns:1fr; gap:14px; } .radio-now { padding:12px 14px; } .radio-track { padding:12px; } .radio-track-head { flex-wrap:wrap; } .radio-play-all { margin-left:54px; } }
+@media(max-width:600px) { .radio-live-panel { grid-template-columns:1fr; gap:12px; } .radio-live-controls { justify-content:flex-start; } .radio-mic-note { grid-column:1; } }
+@media(max-width:600px) { .radio-footer { align-items:flex-start; flex-wrap:wrap; } .radio-footer-copy { flex-basis:100%; } .radio-track { padding:12px; } .radio-track-head { flex-wrap:wrap; } .radio-play-all { margin-left:54px; } }
 @media(prefers-reduced-motion:reduce) { .radio-live-indicator.on i { animation:none; } }
 
 </style>
@@ -936,6 +935,13 @@ a.np-item:hover { background: var(--surface-2); }
 
 <main id="app" class="wrap">
   <div id="content"></div>
+  <section id="radioFooterInfo" class="panel radio-footer hidden" aria-live="polite">
+    <div class="radio-footer-copy"><span class="radio-footer-kicker">СЕЙЧАС ИГРАЕТ</span><strong id="radioNowPlaying">Подключаем радио…</strong></div>
+    <span id="radioOnAirBadge" class="radio-on-air">Авто-Диджей</span>
+    <audio id="radioSharedAudio" autoplay preload="auto" aria-label="Общий эфир радио"></audio>
+    <div id="radioRemoteAudio" class="radio-audio-output"></div>
+    <button type="button" id="radioEnableSound" class="primary radio-enable-sound hidden">Включить звук</button>
+  </section>
 </main>
 
 <section id="auth" class="wrap auth-shell hidden">
