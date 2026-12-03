@@ -741,7 +741,7 @@ function openEvents(req, res, ip) {
   });
   res.write('retry: 3000\n\n');
   eventClients.add(res);
-  req.on('close', () => { eventClients.delete(res); const n = (perIp.get(ip) || 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip); });
+  res.on('close', () => { eventClients.delete(res); const n = (perIp.get(ip) || 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip); });
 }
 let broadcastTimer = null;
 const pendingTypes = new Set();
@@ -876,6 +876,7 @@ function setRadioPlayerTrack(track, mode, now) {
         : chooseNextRadioTrack(radioPlayerState.lastTrackId);
     radioPlayerState.nextTrackId = next.track ? next.track.id : '';
     radioPlayerState.nextRequestId = next.requestId;
+    broadcast('radio');
     return;
   }
   radioPlayerState.nextTrackId = nextRadioIdent().id;
@@ -895,7 +896,7 @@ function setRadioPlayerTrack(track, mode, now) {
   db.radioHistory = db.radioHistory.slice(0, 30);
   syncRadioNextPreview(track);
   scheduleSave();
-  broadcast('change');
+  broadcast('radio');
 }
 function ensureRadioPlayer(now = Date.now()) {
   const tracks = db.radioTracks || [];
@@ -911,6 +912,7 @@ function ensureRadioPlayer(now = Date.now()) {
         nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null,
         lastTrackId: radioPlayerState.lastTrackId || '', identIndex: radioPlayerState.identIndex };
     }
+    broadcast('radio');
   }
   if (!tracks.length) {
     radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '',
@@ -1023,7 +1025,7 @@ function radioPlayerRoute(method, pathname, me, body) {
     radioPlayerState.nextTrackId = track.id;
     radioPlayerState.nextRequestId = '';
     radioPlayerState.nextManualTrackId = track.id;
-    broadcast('change');
+    broadcast('radio');
     return { status: 200, data: { ok: true } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/duration') {
@@ -1042,6 +1044,7 @@ function radioPlayerRoute(method, pathname, me, body) {
     if (!Number.isFinite(volume) || volume < 0 || volume > 1) return fail(400, 'Громкость должна быть от 0 до 100%');
     db.radioSettings.volume = volume;
     scheduleSave();
+    broadcast('radio');
     return { status: 200, data: { ok: true, volume } };
   }
   return fail(404, 'Не найдено');

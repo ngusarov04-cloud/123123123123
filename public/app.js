@@ -38,7 +38,7 @@ const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peer
   remoteStream: null, pendingCandidates: [], voiceActive: false };
 const radioLiveUi = { timer: 0, busy: false, advertisementBusy: false };
 const radioListeningUi = { timer: 0, busy: false, pending: false, listenerId: '' };
-const radioPlayerUi = { busy: false, trackId: '', unlocked: false, live: null, state: null, volume: 0.7,
+const radioPlayerUi = { busy: false, pendingRefresh: false, trackId: '', unlocked: false, live: null, state: null, volume: 0.7,
   volumeEditing: false, volumeSaving: 0, volumeSave: Promise.resolve(), volumeEditRevision: 0,
   localVolume: 1, crossfadeTimer: 0, crossfadeFrame: 0, fade: null, historyKey: '' };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
@@ -718,14 +718,21 @@ function applyRadioPlayerState(state) {
   scheduleRadioCrossfade(state);
 }
 async function refreshRadioPlayer() {
-  if (DEMO || radioPlayerUi.busy) return;
+  if (DEMO) return;
+  if (radioPlayerUi.busy) { radioPlayerUi.pendingRefresh = true; return; }
   radioPlayerUi.busy = true;
   try {
     const state = await api('GET', '/radio/player');
     applyRadioPlayerState(state);
   } catch (error) {
     console.warn('Не удалось получить состояние радио:', error.message);
-  } finally { radioPlayerUi.busy = false; }
+  } finally {
+    radioPlayerUi.busy = false;
+    if (radioPlayerUi.pendingRefresh) {
+      radioPlayerUi.pendingRefresh = false;
+      setTimeout(refreshRadioPlayer, 0);
+    }
+  }
 }
 function startRadioBackgroundSync() {
   if (DEMO) return;
@@ -2483,7 +2490,7 @@ async function viewRadio() {
         <div class="radio-upload-progress-copy"><span id="radioUploadStatus">Подготовка файла…</span><b id="radioUploadPercent">0%</b></div>
         <div class="radio-upload-progress-track"><i></i></div>
       </div>
-      <div class="wide radio-upload-submit"><button class="primary" type="submit">Добавить в библиотеку</button><span class="radio-upload-note">Название и исполнитель можно поправить до загрузки. Трек станет доступен в каталоге сразу.</span></div>
+      <div class="wide radio-upload-submit"><span class="radio-upload-note">Название и исполнитель можно поправить до загрузки. Трек станет доступен в каталоге сразу.</span><button class="primary" type="submit">Добавить в библиотеку</button></div>
     </form></section>` : '';
   const liveButton = radioLiveButtonHtml(live);
   const advertisementActive = player.mode === 'advertisement';
