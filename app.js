@@ -1621,7 +1621,7 @@ async function viewHome() {
     { src: 'podolsk-game-police.webp', title: 'Отдел полиции', alt: 'Здание отдела полиции в Подольске' },
     { src: 'podolsk-game-winter-houses.webp', title: 'Зимний район', alt: 'Заснеженные жилые многоэтажки Подольска' },
     { src: 'podolsk-game-bus-stop.webp', title: 'Доска объявлений', alt: 'Доска объявлений в зимнем районе Подольска' },
-    { src: 'podolsk-game-sports-ground.webp', title: 'Спортплощадка зимой', alt: 'Детская площадка в зимней Подольске' }
+    { src: 'podolsk-game-sports-ground.webp', title: 'Детская площадка зимой', alt: 'Детская площадка в зимнем Подольске' }
   ];
   render(`
     <div class="hero">
