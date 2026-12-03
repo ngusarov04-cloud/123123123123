@@ -745,7 +745,7 @@ function openEvents(req, res, ip) {
 }
 let broadcastTimer = null;
 const pendingTypes = new Set();
-/** Сообщает всем открытым вкладкам, что данные изменились (не чаще раза в 150 мс). type: 'change' | 'notify'. */
+/** Сообщает открытым вкладкам об изменениях данных, радио или уведомлений (с объединением событий). */
 function broadcast(type) {
   pendingTypes.add(type);
   if (broadcastTimer) return;
@@ -779,9 +779,14 @@ const RADIO_PEER_ID = /^[a-f0-9]{24}$/;
 const radioSignalQueues = new Map();
 let radioBroadcast = null;
 let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '',
-  nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '' };
+  nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null };
 const RADIO_TRACK_CROSSFADE_MS = 1500;
 const RADIO_IDENT_CROSSFADE_MS = 650;
+const RADIO_ADVERTISEMENT = {
+  id: 'podolsk-radio-advertisement', title: 'Рекламная пауза · Радио Подольска',
+  artist: 'Podolsk RP', fileUrl: '/radio-advertisement.mp3', durationMs: 24138
+};
+const RADIO_HOUR_MS = 60 * 60 * 1000;
 const RADIO_IDENT_TRACKS = [
   { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-1.mp3', durationMs: 9820 + RADIO_IDENT_CROSSFADE_MS },
   { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-2.mp3', durationMs: 12560 + RADIO_IDENT_CROSSFADE_MS },
@@ -795,12 +800,17 @@ function nextRadioIdent() {
   return RADIO_IDENT_TRACKS[index];
 }
 function findRadioTrack(id) {
-  return RADIO_IDENT_TRACKS.find(track => track.id === id) || (db.radioTracks || []).find(track => track.id === id) || null;
+  return id === RADIO_ADVERTISEMENT.id ? RADIO_ADVERTISEMENT
+    : RADIO_IDENT_TRACKS.find(track => track.id === id) || (db.radioTracks || []).find(track => track.id === id) || null;
 }
 function isRadioIdent(track) {
   return !!track && RADIO_IDENT_TRACKS.some(item => item.id === track.id);
 }
+function isRadioAdvertisement(track) {
+  return !!track && track.id === RADIO_ADVERTISEMENT.id;
+}
 function radioCrossfadeDuration(track) {
+  if (isRadioAdvertisement(track)) return 0;
   const durationMs = isRadioIdent(track) ? track.durationMs : Number(track && track.durationMs) || 0;
   const preferred = isRadioIdent(track) ? RADIO_IDENT_CROSSFADE_MS : RADIO_TRACK_CROSSFADE_MS;
   return durationMs > 0 ? Math.min(preferred, Math.floor(durationMs / 4)) : 0;
@@ -851,7 +861,7 @@ function setRadioPlayerTrack(track, mode, now) {
   const afterIdentTrackId = radioPlayerState.afterIdentTrackId;
   const afterIdentRequestId = radioPlayerState.afterIdentRequestId;
   radioPlayerState = { ...radioPlayerState, trackId: track.id, startedAt: now, mode,
-    nextTrackId: '', nextRequestId: '', nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '' };
+    nextTrackId: '', nextRequestId: '', nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null };
   const ident = RADIO_IDENT_TRACKS.find(item => item.id === track.id);
   if (ident) {
     radioPlayerState.identIndex = RADIO_IDENT_TRACKS.indexOf(ident);
@@ -887,9 +897,22 @@ function setRadioPlayerTrack(track, mode, now) {
 }
 function ensureRadioPlayer(now = Date.now()) {
   const tracks = db.radioTracks || [];
+  if (radioPlayerState.trackId === RADIO_ADVERTISEMENT.id) {
+    const advertisementEnd = radioPlayerState.startedAt + RADIO_ADVERTISEMENT.durationMs;
+    if (now < advertisementEnd) return RADIO_ADVERTISEMENT;
+    const resume = radioPlayerState.advertisementResume;
+    if (resume && findRadioTrack(resume.trackId)) {
+      const { positionMs, ...playback } = resume;
+      radioPlayerState = { ...playback, startedAt: advertisementEnd - positionMs, advertisementResume: null };
+    } else {
+      radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '',
+        nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null,
+        lastTrackId: radioPlayerState.lastTrackId || '', identIndex: radioPlayerState.identIndex };
+    }
+  }
   if (!tracks.length) {
     radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '',
-      nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '' };
+      nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null };
     return null;
   }
   let current = findRadioTrack(radioPlayerState.trackId);
@@ -914,17 +937,48 @@ function ensureRadioPlayer(now = Date.now()) {
   }
   return current;
 }
+function startRadioAdvertisement(now = Date.now()) {
+  if (radioPlayerState.trackId === RADIO_ADVERTISEMENT.id) return false;
+  ensureRadioPlayer(now);
+  const current = findRadioTrack(radioPlayerState.trackId);
+  const resume = current ? { ...radioPlayerState, positionMs: Math.max(0, now - radioPlayerState.startedAt) } : null;
+  radioPlayerState = { ...radioPlayerState, trackId: RADIO_ADVERTISEMENT.id, startedAt: now,
+    mode: 'advertisement', nextTrackId: '', nextRequestId: '', nextManualTrackId: '',
+    advertisementResume: resume };
+  broadcast('radio');
+  return true;
+}
+let lastScheduledRadioAdvertisementSlot = -1;
+function scheduleNextRadioAdvertisement() {
+  const now = Date.now();
+  const scheduledAt = (Math.floor(now / RADIO_HOUR_MS) + 1) * RADIO_HOUR_MS;
+  const slot = Math.floor(scheduledAt / RADIO_HOUR_MS);
+  const timer = setTimeout(() => {
+    if (Math.floor(Date.now() / RADIO_HOUR_MS) === slot && lastScheduledRadioAdvertisementSlot !== slot) {
+      lastScheduledRadioAdvertisementSlot = slot;
+      startRadioAdvertisement(scheduledAt);
+    }
+    scheduleNextRadioAdvertisement();
+  }, Math.max(0, scheduledAt - now));
+  timer.unref();
+}
 function radioPlayerRoute(method, pathname, me, body) {
   const fail = (status, error) => ({ status, data: { error } });
   const allowed = Core.handle(db, me, 'GET', '/radio/tracks');
   if (allowed.status >= 400) return { status: allowed.status, data: allowed.data };
   if (method === 'GET' && pathname === '/api/radio/player') {
     const now = Date.now(), current = ensureRadioPlayer(now);
-    const track = current && (RADIO_IDENT_TRACKS.find(item => item.id === current.id)
+    const track = current && (isRadioAdvertisement(current) ? RADIO_ADVERTISEMENT : RADIO_IDENT_TRACKS.find(item => item.id === current.id)
       || allowed.data.items.find(item => item.id === current.id));
     const nextTrack = current && findRadioTrack(radioPlayerState.nextTrackId);
-    const upNextTrack = current && (isRadioIdent(current) ? nextTrack : findRadioTrack(radioPlayerState.afterIdentTrackId));
-    const upNextRequestId = current && (isRadioIdent(current) ? radioPlayerState.nextRequestId : radioPlayerState.afterIdentRequestId);
+    const resumeTrack = isRadioAdvertisement(current) && radioPlayerState.advertisementResume
+      ? findRadioTrack(radioPlayerState.advertisementResume.trackId) : null;
+    const upNextTrack = isRadioAdvertisement(current)
+      ? resumeTrack && (isRadioIdent(resumeTrack) ? findRadioTrack(radioPlayerState.advertisementResume.nextTrackId) : resumeTrack)
+      : current && (isRadioIdent(current) ? nextTrack : findRadioTrack(radioPlayerState.afterIdentTrackId));
+    const upNextRequestId = isRadioAdvertisement(current)
+      ? resumeTrack && isRadioIdent(resumeTrack) ? radioPlayerState.advertisementResume.nextRequestId : ''
+      : current && (isRadioIdent(current) ? radioPlayerState.nextRequestId : radioPlayerState.afterIdentRequestId);
     const upNextRequest = (db.radioRequests || []).find(item => item.id === upNextRequestId && item.status === 'approved');
     const upNextUser = upNextRequest && db.users[upNextRequest.userId];
     const durationMs = current && (isRadioIdent(current) ? current.durationMs : Number(current.durationMs) || 0);
@@ -935,7 +989,8 @@ function radioPlayerRoute(method, pathname, me, body) {
       nextTrack: nextTrack && (RADIO_IDENT_TRACKS.find(item => item.id === nextTrack.id)
         || allowed.data.items.find(item => item.id === nextTrack.id)) || null,
       upNextTrack: upNextTrack && allowed.data.items.find(item => item.id === upNextTrack.id) || null,
-      upNextSource: radioPlayerState.nextManualTrackId && isRadioIdent(current) ? 'manual' : upNextRequest ? 'request' : 'auto',
+      upNextSource: isRadioAdvertisement(current) ? 'resume'
+        : radioPlayerState.nextManualTrackId && isRadioIdent(current) ? 'manual' : upNextRequest ? 'request' : 'auto',
       upNextRequestedBy: upNextUser && (upNextUser.forumName || upNextUser.displayName || upNextUser.username) || '',
       transitionAt: durationMs > 0 ? radioPlayerState.startedAt + durationMs - crossfadeMs : 0,
       crossfadeMs, history: (db.radioHistory || []).slice(0, 20).map(item => {
@@ -943,6 +998,14 @@ function radioPlayerRoute(method, pathname, me, body) {
         return { ...item, coverUrl: historyTrack && historyTrack.coverFileId ? '/radio-covers/' + historyTrack.coverFileId : '' };
       }),
       volume: db.radioSettings.volume } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/advertisement') {
+    if (!Core.canManageRadio(db, me)) return fail(403, 'Запускать рекламу может только Web Developer');
+    const now = Date.now();
+    ensureRadioPlayer(now);
+    if (radioPlayerState.trackId === RADIO_ADVERTISEMENT.id) return fail(409, 'Реклама уже звучит в эфире');
+    startRadioAdvertisement(now);
+    return { status: 200, data: { ok: true } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/play') {
     if (!Core.canManageRadio(db, me)) return fail(403, 'Запускать треки для всех может только Web Developer');
@@ -1275,6 +1338,8 @@ const server = http.createServer(async (req, res) => {
     setTimeout(sweepBlobs, 30e3).unref();
     server.listen(PORT, async () => {
       console.log(`Форум Podolsk RP: ${BASE_URL}  (порт ${PORT})`);
+      scheduleNextRadioAdvertisement();
+      console.log('Рекламная пауза радио запланирована на начало каждого часа.');
       if (pgPool) console.log('Хранилище: Railway PostgreSQL');
       if (!CLIENT_ID || !CLIENT_SECRET) console.warn('⚠ DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET не заданы — вход через Discord не заработает (см. README).');
       if (!OWNER_ID) console.warn('⚠ OWNER_DISCORD_ID не задан — никто не станет владельцем при первом входе.');

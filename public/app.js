@@ -36,7 +36,7 @@ let me = null, meta = { roles: [], prefixes: [], perms: {}, site: {} };
 const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peers: new Map(),
   pollTimer: 0, heartbeatTimer: 0, pollBusy: false, joining: false, joinRetryAt: 0,
   remoteStream: null, pendingCandidates: [], voiceActive: false };
-const radioLiveUi = { timer: 0, busy: false };
+const radioLiveUi = { timer: 0, busy: false, advertisementBusy: false };
 const radioPlayerUi = { busy: false, trackId: '', unlocked: false, live: null, state: null, volume: 0.7,
   localVolume: 1, crossfadeTimer: 0, crossfadeFrame: 0, fade: null, historyKey: '' };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
@@ -47,6 +47,7 @@ const RADIO_ICONS = {
   history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   volume: '<path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path d="M17 9a5 5 0 0 1 0 6m2.5-9a9 9 0 0 1 0 12"/>',
   mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-4 0h8"/>',
+  megaphone: '<path d="m3 11 18-6v14L3 13v-2Z"/><path d="m7 14 2 6h4l-2.5-4.5M21 10v4"/>',
   upload: '<path d="M12 16V4m-5 5 5-5 5 5"/><path d="M5 15v5h14v-5"/>',
   playlist: '<path d="M4 6h11M4 11h11M4 16h7"/><path d="m17 14 5 3-5 3z"/>',
   play: '<path d="m9 6 10 6-10 6z"/>',
@@ -418,10 +419,53 @@ function updateRadioOnAirBadge() {
   if (!badge) return;
   const live = radioPlayerUi.live;
   const state = radioPlayerUi.state;
-  badge.textContent = live && live.active && live.voiceActive
+  badge.textContent = state && state.mode === 'advertisement' ? 'Рекламная пауза'
+    : live && live.active && live.voiceActive
     ? `В эфире: ${live.speaker || 'ведущий'}` : 'Авто-Диджей';
   badge.classList.toggle('speaking', !!(live && live.active && live.voiceActive));
   if (footer) footer.classList.toggle('hidden', !(state && state.active && state.track) && !(live && live.active));
+}
+function updateRadioHeroState(state) {
+  const track = state && state.active ? state.track : null;
+  const advertisement = !!(track && state.mode === 'advertisement');
+  const ident = !!(track && String(track.id).startsWith('podolsk-radio-ident-'));
+  const currentLabel = $('#radioCurrentLabel');
+  const currentTitle = $('#radioCurrentTitle');
+  const currentDetail = $('#radioCurrentDetail');
+  const currentSymbol = $('#radioCurrentSymbol');
+  const currentDot = $('#radioCurrentDot');
+  const nextLabel = $('#radioNextLabel');
+  const nextTitle = $('#radioNextTitle');
+  const nextDetail = $('#radioNextDetail');
+  const nextSymbol = $('#radioNextSymbol');
+  const livePill = $('#radioLivePill');
+  const stage = $('#radioStage');
+  if (currentLabel) currentLabel.textContent = advertisement ? 'РЕКЛАМА В ЭФИРЕ'
+    : track ? ident ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ';
+  if (currentTitle) currentTitle.textContent = track ? track.title : 'Ожидаем трек';
+  if (currentDetail) currentDetail.textContent = advertisement ? 'Рекламный ролик · тихая музыкальная подложка'
+    : ident ? 'Заставка перед композицией' : track ? track.artist || 'Авто-Диджей' : 'Авто-Диджей';
+  if (currentSymbol) currentSymbol.innerHTML = radioIcon(advertisement ? 'megaphone' : ident ? 'spark' : 'signal');
+  if (currentDot) currentDot.classList.toggle('is-live', !!track);
+  if (nextLabel) nextLabel.textContent = advertisement ? 'ПОСЛЕ РЕКЛАМЫ' : 'ПОСЛЕ ДЖИНГЛА';
+  if (nextTitle) nextTitle.textContent = state && state.upNextTrack ? state.upNextTrack.title
+    : advertisement ? 'Очередь продолжится после ролика' : 'Пока нет трека в очереди';
+  if (nextDetail) nextDetail.textContent = state && state.upNextTrack
+    ? state.upNextSource === 'resume' ? 'Трек продолжится с места остановки'
+      : state.upNextSource === 'request' ? `Заявка от ${state.upNextRequestedBy || 'игрока'}`
+        : state.upNextSource === 'manual' ? 'Выбран Web Developer' : 'Выбран авто-диджеем'
+    : advertisement ? 'Эфир автоматически вернётся к музыке' : 'Следующая композиция появится здесь';
+  if (nextSymbol) nextSymbol.innerHTML = radioIcon(advertisement ? 'history' : 'playlist');
+  if (livePill) {
+    livePill.classList.toggle('is-live', !!track);
+    livePill.lastChild.textContent = advertisement ? 'РЕКЛАМА В ЭФИРЕ' : track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ';
+  }
+  if (stage) stage.classList.toggle('is-playing', !!track);
+  const adButton = $('[data-radio-ad-play]', content);
+  if (adButton) {
+    adButton.disabled = DEMO || advertisement || radioLiveUi.advertisementBusy;
+    adButton.innerHTML = `${radioIcon(advertisement ? 'signal' : 'megaphone')} ${advertisement ? 'Реклама звучит в эфире' : 'Включить сейчас'}`;
+  }
 }
 function renderRadioHistory(history) {
   const list = $('#radioHistoryList');
@@ -462,6 +506,7 @@ function applyRadioPlayerState(state) {
   const localValue = $('#radioLocalVolumeValue');
   if (localValue) localValue.textContent = Math.round(radioPlayerUi.localVolume * 100) + '%';
   updateRadioOnAirBadge();
+  updateRadioHeroState(state);
   if (!state.active || !state.track) {
     title.textContent = 'Ожидаем следующий трек';
     if (cover) { cover.removeAttribute('src'); cover.classList.add('hidden'); }
@@ -492,11 +537,21 @@ function applyRadioPlayerState(state) {
   }
   const isNewPlayback = audio.dataset.trackId !== track.id || Number(audio.dataset.radioStartedAt) !== Number(state.startedAt);
   if (isNewPlayback) {
+    clearTimeout(radioPlayerUi.crossfadeTimer);
+    radioPlayerUi.crossfadeTimer = 0;
+    if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
+    if (radioPlayerUi.fade) {
+      radioPlayerUi.fade.outgoing.pause();
+      radioPlayerUi.fade = null;
+      radioPlayerUi.crossfadeFrame = 0;
+    }
+    clearRadioNextAudio();
     radioPlayerUi.trackId = track.id;
     audio.dataset.trackId = track.id;
     audio.dataset.radioStartedAt = String(state.startedAt);
     audio.src = track.fileUrl;
     audio.load();
+    applyRadioMusicVolume();
     const seek = () => {
       if (audio.dataset.trackId !== track.id || !Number.isFinite(audio.duration)) return;
       const target = Math.max(0, Number(state.positionMs || 0) / 1000);
@@ -577,6 +632,23 @@ async function playRadioTrackForAll(track, button) {
     await refreshRadioPlayer();
   } finally {
     button.disabled = false;
+  }
+}
+async function playRadioAdvertisement(button) {
+  if (radioLiveUi.advertisementBusy) return;
+  radioLiveUi.advertisementBusy = true;
+  radioPlayerUi.unlocked = true;
+  button.disabled = true;
+  try {
+    await api('POST', '/radio/player/advertisement', {});
+    await refreshRadioPlayer();
+    toast('Рекламная пауза запущена', 'ok');
+  } catch (error) {
+    toast(error.message, 'err');
+    await refreshRadioPlayer();
+  } finally {
+    radioLiveUi.advertisementBusy = false;
+    button.disabled = DEMO || !!(radioPlayerUi.state && radioPlayerUi.state.mode === 'advertisement');
   }
 }
 function sendRadioSignal(to, type, data, peerId) {
@@ -1813,7 +1885,9 @@ function startLive() {
     es.onopen = () => { liveConnected = true; };
     es.onmessage = e => {
       let type = 'change'; try { type = JSON.parse(e.data).type; } catch {}
-      if (type === 'notify') loadNotifs(); else liveRefresh();
+      if (type === 'notify') loadNotifs();
+      else if (type === 'radio') refreshRadioPlayer();
+      else liveRefresh();
     };
     es.onerror = () => { liveConnected = false; };   // браузер переподключится сам
   }
@@ -2106,16 +2180,29 @@ async function viewRadio() {
       <div class="wide"><button class="primary" type="submit">Загрузить в радио</button></div>
     </form></section>` : '';
   const liveButton = radioLiveButtonHtml(live);
+  const advertisementActive = player.mode === 'advertisement';
   const liveMessage = radioVoice.mode === 'host'
     ? radioVoice.voiceActive ? 'Вы говорите в эфире. Нажмите «Закончить говорить», чтобы выключить микрофон.' : 'Эфир идёт. Микрофон выключен, музыка играет на обычной громкости.'
     : radioVoice.mode === 'listener' ? `Ведущий ${esc(live.speaker)} подключён автоматически.`
       : live.active ? `Подключаем ведущего ${esc(live.speaker)} автоматически…`
         : 'Голосовой эфир сейчас не идёт';
-  const livePanel = canManageRadio ? `<section class="panel radio-live-panel"><div class="radio-live-main"><div class="radio-live-indicator ${live.active ? 'on' : ''}"><i></i><span>${live.active ? 'В ЭФИРЕ' : 'ЭФИР ОФЛАЙН'}</span></div>
-      <div class="radio-heading-lockup radio-live-heading">${radioIcon('mic')}<div><h2>Голосовой эфир</h2><p id="radioLiveStatus" class="muted">${liveMessage}</p></div></div>
-      <div class="small muted"><span id="radioListenerCount">${live.listenerCount} ${live.listenerCount === 1 ? 'слушатель' : 'слушателей'}</span> · микрофон не записывается</div></div>
-      <div class="radio-live-controls">${liveButton}</div>
-      <p class="radio-mic-note">Для передачи голоса нажмите «Говорить», а затем «Закончить говорить». Когда микрофон выключен, музыка играет на обычной громкости.</p>
+  const livePanel = canManageRadio ? `<section class="panel radio-live-panel radio-host-console">
+      <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('signal')}<div><span class="radio-mini-label">RADIO CONTROL ROOM</span><h2>Панель ведущего</h2><span class="small muted">Управление голосовым эфиром и рекламой</span></div></div><span class="radio-access">Web Developer</span></div>
+      <div class="radio-host-grid">
+        <article class="radio-host-card radio-voice-card">
+          <div class="radio-host-card-top"><span class="radio-host-card-label">ГОЛОСОВОЙ ЭФИР</span><div class="radio-live-indicator ${live.active ? 'on' : ''}"><i></i><span>${live.active ? 'В ЭФИРЕ' : 'ЭФИР ОФЛАЙН'}</span></div></div>
+          <h3>Микрофон ведущего</h3><p id="radioLiveStatus" class="muted">${liveMessage}</p>
+          <div class="radio-host-card-meta"><span id="radioListenerCount">${live.listenerCount} ${live.listenerCount === 1 ? 'слушатель' : 'слушателей'}</span><span>Голос не записывается</span></div>
+          <div class="radio-live-controls">${liveButton}</div>
+        </article>
+        <article class="radio-host-card radio-ad-card">
+          <div class="radio-host-card-top"><span class="radio-host-card-label">АВТО · КАЖДЫЙ ЧАС</span><span class="radio-ad-clock">${radioIcon('history')} :00</span></div>
+          <h3>Рекламная пауза</h3><p>Два объявления с тихой музыкальной подложкой. После ролика музыка продолжится с того же места.</p>
+          <button type="button" class="primary radio-ad-play" data-radio-ad-play ${advertisementActive || DEMO ? 'disabled' : ''}>${radioIcon(advertisementActive ? 'signal' : 'megaphone')} ${advertisementActive ? 'Реклама звучит в эфире' : 'Включить сейчас'}</button>
+          <span class="radio-ad-schedule">${radioIcon('spark')} Автозапуск ровно в начале часа</span>
+        </article>
+      </div>
+      <p class="radio-mic-note">Включайте микрофон кнопкой «Говорить». Ведущий может одновременно управлять рекламной паузой; музыка автоматически возобновится после неё.</p>
     </section>` : '';
   const playlist = canManageRadio ? `<section class="panel radio-library"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('playlist')}<div><span class="radio-mini-label">БИБЛИОТЕКА</span><h2>Плейлист</h2><span class="small muted">${items.length ? `${items.length} ${items.length === 1 ? 'трек' : items.length < 5 ? 'трека' : 'треков'}` : 'Плейлист пока пуст'}</span></div></div><span class="radio-access">Авто-Диджей</span></div>
       ${libraryTracks || emptyBox('Пока тихо', 'Загрузите первый трек — он появится здесь и станет доступен всем посетителям.')}</section>` : '';
@@ -2125,10 +2212,12 @@ async function viewRadio() {
   radioPlayerUi.localVolume = getRadioLocalVolume();
   const favoriteCount = items.filter(track => favorites.has(track.id)).length;
   const currentIsJingle = !!(player.track && String(player.track.id).startsWith('podolsk-radio-ident-'));
+  const currentIsAdvertisement = player.mode === 'advertisement';
   const upNextTrack = player.upNextTrack;
   const upNextBy = player.upNextSource === 'request'
     ? `Заявка от ${player.upNextRequestedBy || 'игрока'}`
-    : player.upNextSource === 'manual' ? 'Выбран Web Developer' : 'Выбран авто-диджеем';
+    : player.upNextSource === 'manual' ? 'Выбран Web Developer'
+      : player.upNextSource === 'resume' ? 'Трек продолжится с места остановки' : 'Выбран авто-диджеем';
   const volumeControl = `<section class="panel radio-volume-panel">
     <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('volume')}<div><span class="radio-mini-label">АУДИО</span><h2>Настрой звук под себя</h2></div></div><span class="radio-access">Только у меня</span></div>
     <label class="radio-volume-control" for="radioLocalVolume"><span class="radio-volume-description"><b>Личная громкость</b><small>Изменения слышишь только ты</small></span><span class="radio-volume-input"><input id="radioLocalVolume" type="range" min="0" max="100" step="1" value="${Math.round(radioPlayerUi.localVolume * 100)}" aria-label="Моя громкость радио"><b id="radioLocalVolumeValue">${Math.round(radioPlayerUi.localVolume * 100)}%</b></span></label>
@@ -2155,17 +2244,17 @@ async function viewRadio() {
         <span class="radio-eyebrow">${radioIcon('signal')} PODOLSK RP <i></i> RADIO</span>
         <h1>Твоя волна.<br><em>Твой Подольск.</em></h1>
         <p>Выбирай трек, добавляй в избранное и лови настроение города — музыка сама попадёт в эфир.</p>
-        <div class="radio-hero-meta"><span class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span></div>
+        <div class="radio-hero-meta"><span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span></div>
       </div>
-      <div class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
+      <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
         <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
         <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><span class="radio-vinyl-label">${radioIcon('signal')}</span></div>
         <div class="radio-stage-eq">${Array.from({ length: 19 }, (_, i) => `<i style="--bar:${12 + ((i * 17 + 9) % 28)}px;--delay:${(i % 7) * -0.13}s"></i>`).join('')}</div>
         <span class="radio-stage-caption"><b>PODOLSK</b><small>RADIO · ON AIR</small></span>
       </div>
       <div class="radio-onair-grid">
-        <article class="radio-onair-item"><div class="radio-onair-top"><span class="radio-onair-symbol">${radioIcon(currentIsJingle ? 'spark' : 'signal')}</span><span class="radio-onair-label">${player.track ? currentIsJingle ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><i class="radio-onair-dot ${player.track ? 'is-live' : ''}"></i></div><strong>${esc(player.track ? player.track.title : 'Ожидаем трек')}</strong><span class="radio-onair-detail">${esc(currentIsJingle ? 'Заставка перед композицией' : player.track && player.track.artist || 'Авто-Диджей')}</span></article>
-        <article class="radio-onair-item radio-onair-next"><div class="radio-onair-top"><span class="radio-onair-symbol">${radioIcon('playlist')}</span><span class="radio-onair-label">ПОСЛЕ ДЖИНГЛА</span></div><strong>${esc(upNextTrack ? upNextTrack.title : 'Пока нет трека в очереди')}</strong><span class="radio-onair-detail">${esc(upNextTrack ? [upNextTrack.artist, upNextBy].filter(Boolean).join(' · ') : 'Следующая композиция появится здесь')}</span></article>
+        <article class="radio-onair-item"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioCurrentSymbol">${radioIcon(currentIsAdvertisement ? 'megaphone' : currentIsJingle ? 'spark' : 'signal')}</span><span class="radio-onair-label" id="radioCurrentLabel">${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? currentIsJingle ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><i class="radio-onair-dot ${player.track ? 'is-live' : ''}" id="radioCurrentDot"></i></div><strong id="radioCurrentTitle">${esc(player.track ? player.track.title : 'Ожидаем трек')}</strong><span class="radio-onair-detail" id="radioCurrentDetail">${esc(currentIsAdvertisement ? 'Рекламный ролик · тихая музыкальная подложка' : currentIsJingle ? 'Заставка перед композицией' : player.track && player.track.artist || 'Авто-Диджей')}</span></article>
+        <article class="radio-onair-item radio-onair-next"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioNextSymbol">${radioIcon(currentIsAdvertisement ? 'history' : 'playlist')}</span><span class="radio-onair-label" id="radioNextLabel">${currentIsAdvertisement ? 'ПОСЛЕ РЕКЛАМЫ' : 'ПОСЛЕ ДЖИНГЛА'}</span></div><strong id="radioNextTitle">${esc(upNextTrack ? upNextTrack.title : currentIsAdvertisement ? 'Очередь продолжится после ролика' : 'Пока нет трека в очереди')}</strong><span class="radio-onair-detail" id="radioNextDetail">${esc(upNextTrack ? upNextBy : currentIsAdvertisement ? 'Эфир автоматически вернётся к музыке' : 'Следующая композиция появится здесь')}</span></article>
       </div>
     </section>
     <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
@@ -2254,6 +2343,8 @@ async function viewRadio() {
     const track = items.find(item => item.id === button.dataset.radioPlay);
     if (track) playRadioTrackForAll(track, button);
   });
+  const advertisementButton = $('[data-radio-ad-play]', content);
+  if (advertisementButton) advertisementButton.onclick = () => playRadioAdvertisement(advertisementButton);
   $$('[data-radio-delete]', content).forEach(button => button.onclick = async () => {
     const card = button.closest('[data-radio-track]'), id = card.dataset.radioTrack;
     if (!confirm(`Удалить трек «${$('h3', card).textContent}»?`)) return;

@@ -1027,7 +1027,7 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-page .radio-volume-panel,.radio-page .radio-live-panel,.radio-page .radio-upload-panel,.radio-page .radio-library { padding:clamp(18px,2.4vw,26px); border-radius:19px; }
 .radio-page .radio-volume-control { min-height:62px; margin-top:10px; padding:10px 12px; border:1px solid var(--border); border-radius:13px; background:color-mix(in srgb,var(--surface-2) 72%,transparent); transition:border-color .2s,transform .2s,background .2s; }
 .radio-page .radio-volume-control:hover { transform:translateY(-1px); border-color:color-mix(in srgb,var(--accent) 38%,var(--border)); background:color-mix(in srgb,var(--accent-bg) 35%,var(--surface-2)); }
-.radio-volume-description { display:grid; gap:3px; }
+.radio-page .radio-volume-description { display:grid; gap:3px; }
 .radio-volume-description b { color:var(--text); font-size:12px; }
 .radio-volume-description small { color:var(--text-dim); font-size:10px; }
 .radio-page .radio-volume-input input { accent-color:var(--accent); cursor:pointer; }
@@ -1070,6 +1070,25 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-page .radio-live-heading { margin:9px 0 6px; }
 .radio-page .radio-live-heading h2 { margin:0 0 3px; }
 .radio-page .radio-live-heading p { margin:0; }
+.radio-page .radio-host-console { display:block; }
+.radio-host-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+.radio-host-card { min-width:0; padding:16px; border:1px solid var(--border); border-radius:15px; background:color-mix(in srgb,var(--surface-2) 70%,transparent); }
+.radio-ad-card { border-color:color-mix(in srgb,var(--radio-violet) 32%,var(--border)); background:radial-gradient(ellipse at 92% 8%,color-mix(in srgb,var(--radio-violet) 15%,transparent),transparent 52%),color-mix(in srgb,var(--surface-2) 78%,transparent); }
+.radio-host-card-top { display:flex; align-items:center; justify-content:space-between; gap:9px; }
+.radio-host-card-label { color:var(--text-dim); font:800 9px var(--font); letter-spacing:.13em; }
+.radio-host-card h3 { margin:15px 0 5px; font-size:15px; }
+.radio-host-card > p { min-height:38px; margin:0; color:var(--text-muted); font-size:11px; line-height:1.55; }
+.radio-host-card-meta { display:flex; flex-wrap:wrap; gap:5px 12px; margin-top:11px; color:var(--text-dim); font-size:10px; }
+.radio-host-card-meta span:first-child { color:var(--accent); font-weight:800; }
+.radio-host-card .radio-live-controls { justify-content:flex-start; margin-top:13px; }
+.radio-ad-clock { display:inline-flex; align-items:center; gap:4px; padding:4px 7px; border:1px solid color-mix(in srgb,var(--radio-violet) 30%,var(--border)); border-radius:999px; background:color-mix(in srgb,var(--radio-violet) 10%,var(--surface)); color:var(--radio-violet); font:800 10px var(--font); }
+.radio-ad-clock .radio-icon-svg { width:13px; height:13px; }
+.radio-page .radio-ad-play { min-height:40px; margin-top:13px; border:0; border-radius:12px; background:linear-gradient(100deg,#8b6cff,#bf72e8 55%,#e37ab8); color:#fff; font-weight:800; box-shadow:0 8px 22px rgba(153,101,236,.24); transition:transform .2s,box-shadow .2s,filter .2s; }
+.radio-page .radio-ad-play:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 12px 28px rgba(153,101,236,.36); filter:brightness(1.08); }
+.radio-page .radio-ad-play:disabled { opacity:.62; cursor:default; }
+.radio-page .radio-ad-play .radio-icon-svg { width:17px; height:17px; }
+.radio-ad-schedule { display:flex; align-items:center; gap:6px; margin-top:10px; color:var(--text-dim); font-size:10px; }
+.radio-ad-schedule .radio-icon-svg { width:14px; height:14px; color:var(--radio-violet); }
 .radio-page .radio-play-all { min-height:38px; border-radius:11px; box-shadow:0 7px 18px rgba(37,99,235,.2); }
 .radio-page .radio-play-all .radio-icon-svg,.radio-page .radio-cover-select .radio-icon-svg { width:15px; height:15px; }
 .radio-page .radio-track { border-radius:14px; transition:transform .2s,border-color .2s,box-shadow .2s; }
@@ -1110,6 +1129,8 @@ a.np-item:hover { background: var(--surface-2); }
   .radio-page .radio-volume-input input { flex:1; width:auto; }
   .radio-page .radio-section-title { align-items:flex-start; }
   .radio-page .radio-access { font-size:9px; }
+  .radio-host-grid { grid-template-columns:1fr; }
+  .radio-host-card > p { min-height:0; }
   .radio-page .radio-track-head { flex-wrap:wrap; }
   .radio-page .radio-play-all { margin-left:60px; }
   .radio-page .radio-footer .radio-footer-copy { flex-basis:auto; }
