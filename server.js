@@ -782,9 +782,9 @@ let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '
 const RADIO_TRACK_CROSSFADE_MS = 1500;
 const RADIO_IDENT_CROSSFADE_MS = 650;
 const RADIO_IDENT_TRACKS = [
-  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-1.mp3', audioDurationMs: 8990, effectDurationMs: 880, durationMs: 8990 + 880 + RADIO_IDENT_CROSSFADE_MS },
-  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-2.mp3', audioDurationMs: 11730, effectDurationMs: 880, durationMs: 11730 + 880 + RADIO_IDENT_CROSSFADE_MS },
-  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-3.mp3', audioDurationMs: 10340, effectDurationMs: 720, durationMs: 10340 + 720 + RADIO_IDENT_CROSSFADE_MS }
+  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-1.mp3', audioDurationMs: 8940, effectDurationMs: 880, durationMs: 8940 + 880 + RADIO_IDENT_CROSSFADE_MS },
+  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-2.mp3', audioDurationMs: 11680, effectDurationMs: 880, durationMs: 11680 + 880 + RADIO_IDENT_CROSSFADE_MS },
+  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-3.mp3', audioDurationMs: 10310, effectDurationMs: 720, durationMs: 10310 + 720 + RADIO_IDENT_CROSSFADE_MS }
 ];
 function nextRadioIdent() {
   const index = Number.isInteger(radioPlayerState.identIndex)

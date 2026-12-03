@@ -37,7 +37,7 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 8;
+  const MIG = 9;
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
@@ -53,6 +53,9 @@
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
     if (!Array.isArray(db.radioTracks)) db.radioTracks = [];
     if (!Array.isArray(db.radioRequests)) db.radioRequests = [];
+    db.radioRequests.forEach(request => {
+      if (request.status === 'pending') request.status = 'approved';
+    });
     if (!Array.isArray(db.radioHistory)) db.radioHistory = [];
     if (!db.radioSettings || typeof db.radioSettings !== 'object' || Array.isArray(db.radioSettings)) db.radioSettings = {};
     const radioVolume = Number(db.radioSettings.volume);
@@ -453,11 +456,14 @@
       const duplicate = db.radioRequests.some(request => request.userId === me.id && request.trackId === track.id
         && ['pending', 'approved'].includes(request.status));
       need(!duplicate, 409, 'Эта композиция уже в ваших заявках');
-      const pendingCount = db.radioRequests.filter(request => request.userId === me.id && request.status === 'pending').length;
-      need(pendingCount < 5, 429, 'Можно отправить не больше пяти заявок одновременно');
+      const activeCount = db.radioRequests.filter(request => request.userId === me.id
+        && ['pending', 'approved'].includes(request.status)).length;
+      need(activeCount < 5, 429, 'Можно отправить не больше пяти треков в очереди одновременно');
       const request = { id: nextId(db, 'rr'), trackId: track.id, trackTitle: track.title, artist: track.artist || '',
-        userId: me.id, status: 'pending', createdAt: Date.now() };
+        userId: me.id, status: 'approved', createdAt: Date.now() };
       db.radioRequests.push(request);
+      notifyUser(db, me.id, 'radio_request_approved', 'Трек добавлен в очередь',
+        `Композиция «${request.trackTitle}» автоматически добавлена в очередь и прозвучит после джингла.`, '#/radio');
       wrote(me);
       return { ok: true, request: pubRadioRequest(db, request) };
     }

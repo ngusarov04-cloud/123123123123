@@ -910,16 +910,8 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-request-button:hover:not(:disabled) { transform:scale(1.08); background:var(--accent); color:var(--accent-ink); }
 .radio-request-button:disabled { border-color:var(--border); background:var(--surface-2); color:var(--success); cursor:default; }
 .radio-history-row time { flex:0 0 auto; color:var(--text-dim); font-size:10px; font-variant-numeric:tabular-nums; }
-.radio-review-panel { margin-top:14px; }
-.radio-review-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-top:1px solid var(--border); }
-.radio-review-row > div:first-child { display:grid; min-width:0; gap:4px; }
-.radio-review-row strong { overflow-wrap:anywhere; font-size:12px; }
-.radio-review-row span { color:var(--text-muted); font-size:10px; }
-.radio-review-actions { display:flex; flex:0 0 auto; gap:6px; }
-.radio-review-actions button { min-height:32px; }
-.radio-review-actions .danger { padding:6px 9px; }
 @media(max-width:760px) { .radio-discovery-grid { grid-template-columns:1fr; } .radio-order-list,.radio-history-list { max-height:360px; } }
-@media(max-width:440px) { .radio-discovery-heading { align-items:flex-start; flex-direction:column; } .radio-search { width:100%; } .radio-review-row { align-items:flex-start; flex-direction:column; } }
+@media(max-width:440px) { .radio-discovery-heading { align-items:flex-start; flex-direction:column; } .radio-search { width:100%; } }
 @media(prefers-reduced-motion:reduce) { .radio-request-button { transition:none; } }
 
 </style>

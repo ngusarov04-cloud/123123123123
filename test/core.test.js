@@ -161,7 +161,15 @@ test('radio request storage is added when migrating an older database', () => {
   assert.deepEqual(db.radioHistory, []);
 });
 
-test('players can request playlist tracks, but cannot duplicate active requests', () => {
+test('legacy pending radio requests are approved automatically during migration', () => {
+  const db = Core.seed({ demo: true });
+  db._mig = 8;
+  db.radioRequests = [{ id: 'legacy-request', status: 'pending' }];
+  Core.migrate(db);
+  assert.equal(db.radioRequests[0].status, 'approved');
+});
+
+test('players can request playlist tracks, which are queued automatically without duplicate requests', () => {
   const { db, admin, player } = demo();
   const owner = db.users['demo-owner'];
   assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${admin.id}/roles`, { roleIds: ['webdev'] }).status, 200);
@@ -172,13 +180,14 @@ test('players can request playlist tracks, but cannot duplicate active requests'
   assert.equal(Core.handle(db, null, 'POST', '/radio/requests', { trackId }).status, 401);
   const requested = Core.handle(db, player, 'POST', '/radio/requests', { trackId });
   assert.equal(requested.status, 200);
-  assert.equal(requested.data.request.status, 'pending');
+  assert.equal(requested.data.request.status, 'approved');
   assert.equal(Core.handle(db, player, 'POST', '/radio/requests', { trackId }).status, 409);
-  assert.equal(Core.handle(db, admin, 'GET', '/radio/requests').data.items.length, 1);
+  assert.equal(Core.handle(db, admin, 'GET', '/radio/requests').data.items[0].status, 'approved');
   assert.deepEqual(Core.handle(db, player, 'GET', '/radio/requests').data.items.map(item => item.id), [requested.data.request.id]);
+  assert.ok(Core.handle(db, player, 'GET', '/notifications').data.items.some(note => note.type === 'radio_request_approved'));
 });
 
-test('only Web Developers can approve or reject radio requests', () => {
+test('only Web Developers can review legacy pending radio requests', () => {
   const { db, admin, helper, player } = demo();
   const owner = db.users['demo-owner'];
   assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${admin.id}/roles`, { roleIds: ['webdev'] }).status, 200);
@@ -187,6 +196,9 @@ test('only Web Developers can approve or reject radio requests', () => {
   }).data.track.id;
   const first = Core.handle(db, player, 'POST', '/radio/requests', { trackId: requestTrack('Первый') }).data.request;
   const second = Core.handle(db, player, 'POST', '/radio/requests', { trackId: requestTrack('Второй') }).data.request;
+  db.radioRequests.find(request => request.id === first.id).status = 'pending';
+  db.radioRequests.find(request => request.id === second.id).status = 'pending';
+  db.notifications = [];
   assert.equal(Core.handle(db, helper, 'POST', `/radio/requests/${first.id}/review`, { status: 'approved' }).status, 403);
   assert.equal(Core.handle(db, admin, 'POST', `/radio/requests/${first.id}/review`, { status: 'approved' }).data.request.status, 'approved');
   const approvalNote = Core.handle(db, player, 'GET', '/notifications').data.items.find(note => note.type === 'radio_request_approved');
