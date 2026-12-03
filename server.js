@@ -780,6 +780,8 @@ const radioSignalQueues = new Map();
 let radioBroadcast = null;
 let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '',
   nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null };
+const radioListeners = new Map();
+const RADIO_LISTENER_TTL_MS = 60000;
 const RADIO_TRACK_CROSSFADE_MS = 1500;
 const RADIO_IDENT_CROSSFADE_MS = 650;
 const RADIO_ADVERTISEMENT = {
@@ -810,7 +812,7 @@ function isRadioAdvertisement(track) {
   return !!track && track.id === RADIO_ADVERTISEMENT.id;
 }
 function radioCrossfadeDuration(track) {
-  if (isRadioAdvertisement(track)) return 0;
+  if (isRadioAdvertisement(track)) return RADIO_TRACK_CROSSFADE_MS;
   const durationMs = isRadioIdent(track) ? track.durationMs : Number(track && track.durationMs) || 0;
   const preferred = isRadioIdent(track) ? RADIO_IDENT_CROSSFADE_MS : RADIO_TRACK_CROSSFADE_MS;
   return durationMs > 0 ? Math.min(preferred, Math.floor(durationMs / 4)) : 0;
@@ -970,7 +972,8 @@ function radioPlayerRoute(method, pathname, me, body) {
     const now = Date.now(), current = ensureRadioPlayer(now);
     const track = current && (isRadioAdvertisement(current) ? RADIO_ADVERTISEMENT : RADIO_IDENT_TRACKS.find(item => item.id === current.id)
       || allowed.data.items.find(item => item.id === current.id));
-    const nextTrack = current && findRadioTrack(radioPlayerState.nextTrackId);
+    const resume = isRadioAdvertisement(current) ? radioPlayerState.advertisementResume : null;
+    const nextTrack = current && (resume ? findRadioTrack(resume.trackId) : findRadioTrack(radioPlayerState.nextTrackId));
     const resumeTrack = isRadioAdvertisement(current) && radioPlayerState.advertisementResume
       ? findRadioTrack(radioPlayerState.advertisementResume.trackId) : null;
     const upNextTrack = isRadioAdvertisement(current)
@@ -983,6 +986,8 @@ function radioPlayerRoute(method, pathname, me, body) {
     const upNextUser = upNextRequest && db.users[upNextRequest.userId];
     const durationMs = current && (isRadioIdent(current) ? current.durationMs : Number(current.durationMs) || 0);
     const crossfadeMs = current ? radioCrossfadeDuration(current) : 0;
+    const transitionAt = durationMs > 0 ? radioPlayerState.startedAt + durationMs - crossfadeMs : 0;
+    const nextTrackPositionMs = resume && nextTrack ? Math.max(0, Number(resume.positionMs) - crossfadeMs) : 0;
     return { status: 200, data: { active: !!track, track: track || null,
       mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
       serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0,
@@ -992,12 +997,13 @@ function radioPlayerRoute(method, pathname, me, body) {
       upNextSource: isRadioAdvertisement(current) ? 'resume'
         : radioPlayerState.nextManualTrackId && isRadioIdent(current) ? 'manual' : upNextRequest ? 'request' : 'auto',
       upNextRequestedBy: upNextUser && (upNextUser.forumName || upNextUser.displayName || upNextUser.username) || '',
-      transitionAt: durationMs > 0 ? radioPlayerState.startedAt + durationMs - crossfadeMs : 0,
+      transitionAt, nextTrackPositionMs,
+      nextTrackStartedAt: resume && nextTrack ? transitionAt - nextTrackPositionMs : transitionAt,
       crossfadeMs, history: (db.radioHistory || []).slice(0, 20).map(item => {
         const historyTrack = findRadioTrack(item.trackId);
         return { ...item, coverUrl: historyTrack && historyTrack.coverFileId ? '/radio-covers/' + historyTrack.coverFileId : '' };
       }),
-      volume: db.radioSettings.volume } };
+      listenerCount: activeRadioListenerCount(now), volume: db.radioSettings.volume } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/advertisement') {
     if (!Core.canManageRadio(db, me)) return fail(403, 'Запускать рекламу может только Web Developer');
@@ -1039,6 +1045,23 @@ function radioPlayerRoute(method, pathname, me, body) {
     return { status: 200, data: { ok: true, volume } };
   }
   return fail(404, 'Не найдено');
+}
+function activeRadioListenerCount(now = Date.now()) {
+  for (const [id, lastSeenAt] of radioListeners) {
+    if (now - lastSeenAt > RADIO_LISTENER_TTL_MS) radioListeners.delete(id);
+  }
+  return radioListeners.size;
+}
+function radioListenerRoute(method, pathname, body) {
+  if (method !== 'POST' || pathname !== '/api/radio/listeners') return { status: 404, data: { error: 'Не найдено' } };
+  const listenerId = String(body && body.listenerId || '');
+  if (!body || typeof body !== 'object' || Array.isArray(body)
+    || !/^[a-f0-9]{24}$/.test(listenerId) || typeof body.listening !== 'boolean') {
+    return { status: 400, data: { error: 'Неверное состояние прослушивания' } };
+  }
+  if (body.listening) radioListeners.set(listenerId, Date.now());
+  else radioListeners.delete(listenerId);
+  return { status: 200, data: { listenerCount: activeRadioListenerCount() } };
 }
 function radioQueue(peerId, message) {
   const queue = radioSignalQueues.get(peerId) || [];
@@ -1196,6 +1219,10 @@ const server = http.createServer(async (req, res) => {
       let body = {};
       if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
       const me = sessionUser(req);
+      if (p === '/api/radio/listeners') {
+        const result = radioListenerRoute(req.method, p, body);
+        return send(res, result.status, result.data);
+      }
       if (p === '/api/radio/player' || p.startsWith('/api/radio/player/')) {
         const result = radioPlayerRoute(req.method, p, me, body);
         return send(res, result.status, result.data);

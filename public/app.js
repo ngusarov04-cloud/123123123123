@@ -37,7 +37,9 @@ const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peer
   pollTimer: 0, heartbeatTimer: 0, pollBusy: false, joining: false, joinRetryAt: 0,
   remoteStream: null, pendingCandidates: [], voiceActive: false };
 const radioLiveUi = { timer: 0, busy: false, advertisementBusy: false };
+const radioListeningUi = { timer: 0, busy: false, pending: false, listenerId: '' };
 const radioPlayerUi = { busy: false, trackId: '', unlocked: false, live: null, state: null, volume: 0.7,
+  volumeEditing: false, volumeSaving: 0, volumeSave: Promise.resolve(), volumeEditRevision: 0,
   localVolume: 1, crossfadeTimer: 0, crossfadeFrame: 0, fade: null, historyKey: '' };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
 const ICON_TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 2.9c.9-.3 1.7.2 1.4 1.4Z"/></svg>';
@@ -233,6 +235,10 @@ function applyRadioMusicVolume() {
   const remote = $('#radioRemoteAudio audio');
   if (remote) remote.volume = master;
   if (radioPlayerUi.fade) {
+    if (radioPlayerUi.fade.single) {
+      radioPlayerUi.fade.incoming.volume = base * radioPlayerUi.fade.progress;
+      return;
+    }
     radioPlayerUi.fade.outgoing.volume = base * (1 - radioPlayerUi.fade.progress);
     radioPlayerUi.fade.incoming.volume = base * radioPlayerUi.fade.progress;
     return;
@@ -259,15 +265,104 @@ function scheduleRadioCrossfade(state) {
   if (radioPlayerUi.fade || !state.nextTrack || !state.transitionAt || !state.crossfadeMs) return;
   const next = $('#radioNextAudio');
   if (!next) return;
-  if (next.dataset.trackId !== state.nextTrack.id || Number(next.dataset.radioStartedAt) !== Number(state.transitionAt)) {
+  const nextStartedAt = Number(state.nextTrackStartedAt) || Number(state.transitionAt);
+  if (next.dataset.trackId !== state.nextTrack.id || Number(next.dataset.radioStartedAt) !== nextStartedAt) {
     next.pause();
     next.src = state.nextTrack.fileUrl;
     next.dataset.trackId = state.nextTrack.id;
-    next.dataset.radioStartedAt = String(state.transitionAt);
+    next.dataset.radioStartedAt = String(nextStartedAt);
     next.load();
   }
   const delay = Math.max(0, Number(state.transitionAt) - Number(state.serverTime || Date.now()));
   radioPlayerUi.crossfadeTimer = setTimeout(() => startRadioCrossfade(state), delay);
+}
+function finishRadioCrossfade(fade) {
+  if (radioPlayerUi.fade !== fade) return;
+  if (!fade.single) {
+    fade.outgoing.pause();
+    fade.outgoing.removeAttribute('src');
+    delete fade.outgoing.dataset.trackId;
+    delete fade.outgoing.dataset.radioStartedAt;
+    fade.outgoing.load();
+  }
+  radioPlayerUi.fade = null;
+  radioPlayerUi.crossfadeFrame = 0;
+  applyRadioMusicVolume();
+}
+function animateRadioCrossfade(fade) {
+  const animate = now => {
+    if (radioPlayerUi.fade !== fade) return;
+    fade.progress = Math.min(1, (now - fade.startedAt) / fade.durationMs);
+    applyRadioMusicVolume();
+    if (fade.progress < 1) {
+      radioPlayerUi.crossfadeFrame = requestAnimationFrame(animate);
+      return;
+    }
+    if (fade.waitForTrackId && (!radioPlayerUi.state || !radioPlayerUi.state.track
+      || radioPlayerUi.state.track.id !== fade.waitForTrackId)) {
+      setTimeout(() => {
+        if (radioPlayerUi.fade === fade) refreshRadioPlayer();
+      }, 250);
+      return;
+    }
+    finishRadioCrossfade(fade);
+    refreshRadioPlayer();
+  };
+  radioPlayerUi.crossfadeFrame = requestAnimationFrame(animate);
+}
+function setRadioStageCover(track) {
+  const cover = $('#radioVinylCover');
+  const fallback = $('.radio-vinyl-label .radio-icon-svg');
+  if (!cover || !fallback) return;
+  if (track && track.coverUrl) {
+    if (cover.getAttribute('src') !== track.coverUrl) cover.src = track.coverUrl;
+    cover.classList.remove('hidden');
+    fallback.classList.add('hidden');
+  } else {
+    cover.removeAttribute('src');
+    cover.classList.add('hidden');
+    fallback.classList.remove('hidden');
+  }
+}
+function beginRadioCrossfade(outgoing, incoming, track, startedAt, positionMs, waitForTrackId = '', durationMs = 1500) {
+  if (incoming.dataset.trackId !== track.id || Number(incoming.dataset.radioStartedAt) !== Number(startedAt)) {
+    incoming.pause();
+    incoming.src = track.fileUrl;
+    incoming.dataset.trackId = track.id;
+    incoming.dataset.radioStartedAt = String(startedAt);
+    incoming.load();
+  }
+  const begin = () => {
+    if (incoming.dataset.trackId !== track.id) return;
+    if (Number.isFinite(incoming.duration)) {
+      try { incoming.currentTime = Math.min(Math.max(0, Number(positionMs) / 1000), Math.max(0, incoming.duration - .25)); } catch {}
+    }
+    incoming.volume = 0;
+    incoming.play().then(() => {
+      if (outgoing !== incoming) {
+        incoming.id = 'radioSharedAudio';
+        outgoing.id = 'radioNextAudio';
+      }
+      radioPlayerUi.trackId = track.id;
+      radioPlayerUi.fade = { incoming, outgoing, single: outgoing === incoming, progress: 0,
+        startedAt: performance.now(), durationMs: Math.max(100, Number(durationMs) || 1500), waitForTrackId };
+      const title = $('#radioNowPlaying');
+      if (title) title.textContent = track.title;
+      setRadioStageCover(track);
+      const cover = $('#radioNowPlayingCover');
+      if (cover) {
+        if (track.coverUrl) { cover.src = track.coverUrl; cover.classList.remove('hidden'); }
+        else { cover.removeAttribute('src'); cover.classList.add('hidden'); }
+      }
+      applyRadioMusicVolume();
+      animateRadioCrossfade(radioPlayerUi.fade);
+    }).catch(() => {
+      const enable = $('#radioEnableSound');
+      if (enable) enable.classList.remove('hidden');
+    });
+  };
+  if (incoming.readyState >= 1) begin();
+  else incoming.addEventListener('loadedmetadata', begin, { once: true });
 }
 function startRadioCrossfade(state) {
   radioPlayerUi.crossfadeTimer = 0;
@@ -284,42 +379,9 @@ function startRadioCrossfade(state) {
       || Number(latest.startedAt) !== Number(state.startedAt)
       || !latest.nextTrack || latest.nextTrack.id !== state.nextTrack.id
       || !radioAutoPlayAllowed()) return;
-    try { incoming.currentTime = 0; } catch {}
-    incoming.volume = 0;
-    incoming.dataset.trackId = state.nextTrack.id;
-    incoming.dataset.radioStartedAt = String(state.transitionAt);
-    incoming.play().then(() => {
-      incoming.id = 'radioSharedAudio';
-      outgoing.id = 'radioNextAudio';
-      radioPlayerUi.trackId = state.nextTrack.id;
-      radioPlayerUi.fade = { incoming, outgoing, progress: 0, startedAt: performance.now(), durationMs: Number(state.crossfadeMs) };
-      const title = $('#radioNowPlaying');
-      if (title) title.textContent = state.nextTrack.title;
-      applyRadioMusicVolume();
-      const animate = now => {
-        const fade = radioPlayerUi.fade;
-        if (!fade) return;
-        fade.progress = Math.min(1, (now - fade.startedAt) / fade.durationMs);
-        applyRadioMusicVolume();
-        if (fade.progress < 1) {
-          radioPlayerUi.crossfadeFrame = requestAnimationFrame(animate);
-          return;
-        }
-        fade.outgoing.pause();
-        fade.outgoing.removeAttribute('src');
-        delete fade.outgoing.dataset.trackId;
-        delete fade.outgoing.dataset.radioStartedAt;
-        fade.outgoing.load();
-        radioPlayerUi.fade = null;
-        radioPlayerUi.crossfadeFrame = 0;
-        applyRadioMusicVolume();
-        refreshRadioPlayer();
-      };
-      radioPlayerUi.crossfadeFrame = requestAnimationFrame(animate);
-    }).catch(() => {
-      const enable = $('#radioEnableSound');
-      if (enable) enable.classList.remove('hidden');
-    });
+    const positionMs = Number(state.nextTrackPositionMs) || 0;
+    const startedAt = Number(state.nextTrackStartedAt) || Number(state.transitionAt);
+    beginRadioCrossfade(outgoing, incoming, state.nextTrack, startedAt, positionMs, state.nextTrack.id, state.crossfadeMs);
   };
   if (incoming.readyState >= 1) begin();
   else incoming.addEventListener('loadedmetadata', begin, { once: true });
@@ -330,7 +392,10 @@ function radioSignal(to, type, data, peerId) {
 function closeRadioPeer(peerId) {
   const record = radioVoice.peers.get(peerId);
   if (!record) return;
-  record.closing = true; record.pc.close(); radioVoice.peers.delete(peerId);
+  record.closing = true;
+  clearTimeout(record.recoveryTimer);
+  record.pc.close();
+  radioVoice.peers.delete(peerId);
 }
 function showRadioRemoteAudio() {
   const target = $('#radioRemoteAudio');
@@ -357,6 +422,45 @@ function radioListenerLabel(count) {
   const n = Math.max(0, Number(count) || 0), lastTwo = n % 100, last = n % 10;
   const word = lastTwo >= 11 && lastTwo <= 14 ? 'слушателей' : last === 1 ? 'слушатель' : last >= 2 && last <= 4 ? 'слушателя' : 'слушателей';
   return `${n} ${word}`;
+}
+function updateRadioListenerCount(count) {
+  const label = radioListenerLabel(count);
+  const footerCount = $('#radioFooterListeners');
+  const homeCount = $('#radioListenerCountHome');
+  const hostCount = $('#radioHostMusicListeners');
+  if (footerCount) footerCount.textContent = label;
+  if (homeCount) homeCount.textContent = label;
+  if (hostCount) hostCount.textContent = label;
+}
+function getRadioListenerId() {
+  if (radioListeningUi.listenerId) return radioListeningUi.listenerId;
+  try { radioListeningUi.listenerId = sessionStorage.getItem('podolsk.radio.listenerId') || ''; } catch {}
+  if (!radioListeningUi.listenerId) {
+    radioListeningUi.listenerId = newRadioPeerId();
+    try { sessionStorage.setItem('podolsk.radio.listenerId', radioListeningUi.listenerId); } catch {}
+  }
+  return radioListeningUi.listenerId;
+}
+async function reportRadioListening() {
+  if (DEMO) return;
+  if (radioListeningUi.busy) { radioListeningUi.pending = true; return; }
+  radioListeningUi.busy = true;
+  const audio = $('#radioSharedAudio');
+  const voice = $('#radioRemoteAudio audio');
+  const next = $('#radioNextAudio');
+  const listening = [audio, next, voice].some(player => player && !player.paused && !player.ended && player.volume > 0);
+  try {
+    const result = await api('POST', '/radio/listeners', { listenerId: getRadioListenerId(), listening });
+    updateRadioListenerCount(result.listenerCount);
+  } catch (error) {
+    console.warn('Не удалось обновить число слушателей радио:', error.message);
+  } finally {
+    radioListeningUi.busy = false;
+    if (radioListeningUi.pending) {
+      radioListeningUi.pending = false;
+      setTimeout(reportRadioListening, 0);
+    }
+  }
 }
 function radioLiveButtonHtml(live) {
   if (radioVoice.mode === 'host') return `<button type="button" class="primary" data-radio-talk aria-pressed="${radioVoice.voiceActive}">${radioVoice.voiceActive ? 'Закончить говорить' : 'Говорить'}</button><button type="button" class="danger" data-radio-stop>Завершить эфир</button>`;
@@ -494,9 +598,13 @@ function applyRadioPlayerState(state) {
   radioPlayerUi.state = state;
   const volume = Number(state.volume);
   if (Number.isFinite(volume)) {
-    radioPlayerUi.volume = Math.max(0, Math.min(1, volume));
     const slider = $('#radioGlobalVolume');
-    if (slider && document.activeElement !== slider) slider.value = String(Math.round(radioPlayerUi.volume * 100));
+    if (!radioPlayerUi.volumeEditing && !radioPlayerUi.volumeSaving) {
+      radioPlayerUi.volume = Math.max(0, Math.min(1, volume));
+    }
+    if (slider && !radioPlayerUi.volumeEditing && !radioPlayerUi.volumeSaving) {
+      slider.value = String(Math.round(radioPlayerUi.volume * 100));
+    }
     const value = $('#radioVolumeValue');
     if (value) value.textContent = Math.round(radioPlayerUi.volume * 100) + '%';
     applyRadioMusicVolume();
@@ -505,10 +613,14 @@ function applyRadioPlayerState(state) {
   if (localSlider && document.activeElement !== localSlider) localSlider.value = String(Math.round(radioPlayerUi.localVolume * 100));
   const localValue = $('#radioLocalVolumeValue');
   if (localValue) localValue.textContent = Math.round(radioPlayerUi.localVolume * 100) + '%';
+  updateRadioListenerCount(state.listenerCount);
+  const footer = $('#radioFooterInfo');
+  if (footer) footer.classList.toggle('is-playing', !!state.active);
   updateRadioOnAirBadge();
   updateRadioHeroState(state);
   if (!state.active || !state.track) {
     title.textContent = 'Ожидаем следующий трек';
+    setRadioStageCover(null);
     if (cover) { cover.removeAttribute('src'); cover.classList.add('hidden'); }
     clearTimeout(radioPlayerUi.crossfadeTimer);
     radioPlayerUi.crossfadeTimer = 0;
@@ -531,9 +643,27 @@ function applyRadioPlayerState(state) {
   }
   const track = state.track;
   title.textContent = track.title;
+  setRadioStageCover(track);
   if (cover) {
     if (track.coverUrl) { cover.src = track.coverUrl; cover.classList.remove('hidden'); }
     else { cover.removeAttribute('src'); cover.classList.add('hidden'); }
+  }
+  const activeFade = radioPlayerUi.fade;
+  if (activeFade) {
+    if (activeFade.incoming.dataset.trackId === track.id) {
+      if (activeFade.progress >= 1) finishRadioCrossfade(activeFade);
+      else {
+        renderRadioHistory(state.history || []);
+        updateRadioOnAirBadge();
+        updateRadioHeroState(state);
+        return;
+      }
+    } else if (!activeFade.single && activeFade.outgoing.dataset.trackId === track.id) {
+      renderRadioHistory(state.history || []);
+      updateRadioOnAirBadge();
+      updateRadioHeroState(state);
+      return;
+    }
   }
   const isNewPlayback = audio.dataset.trackId !== track.id || Number(audio.dataset.radioStartedAt) !== Number(state.startedAt);
   if (isNewPlayback) {
@@ -544,6 +674,15 @@ function applyRadioPlayerState(state) {
       radioPlayerUi.fade.outgoing.pause();
       radioPlayerUi.fade = null;
       radioPlayerUi.crossfadeFrame = 0;
+    }
+    if (radioAutoPlayAllowed()) {
+      const playing = !audio.paused && !audio.ended && !!audio.dataset.trackId;
+      const incoming = playing ? $('#radioNextAudio') : audio;
+      beginRadioCrossfade(audio, incoming, track, state.startedAt, state.positionMs, track.id, 1500);
+      renderRadioHistory(state.history || []);
+      scheduleRadioCrossfade(state);
+      if (enable) enable.classList.add('hidden');
+      return;
     }
     clearRadioNextAudio();
     radioPlayerUi.trackId = track.id;
@@ -596,21 +735,34 @@ function startRadioBackgroundSync() {
     audio.addEventListener('play', () => {
       radioPlayerUi.unlocked = true;
       $('#radioEnableSound')?.classList.add('hidden');
+      reportRadioListening();
     });
     audio.addEventListener('ended', refreshRadioPlayer);
+    audio.addEventListener('pause', reportRadioListening);
   });
   const enable = $('#radioEnableSound');
   if (enable) enable.onclick = enableRadioSound;
   refreshRadioLiveCard();
   refreshRadioPlayer();
+  reportRadioListening();
   radioLiveUi.timer = setInterval(() => {
     refreshRadioLiveCard();
     refreshRadioPlayer();
   }, 3500);
+  radioListeningUi.timer = setInterval(reportRadioListening, 15000);
+  window.addEventListener('pagehide', () => {
+    if (DEMO || !radioListeningUi.listenerId) return;
+    fetch('/api/radio/listeners', {
+      method: 'POST', credentials: 'same-origin', keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ listenerId: radioListeningUi.listenerId, listening: false })
+    }).catch(error => console.warn('Не удалось завершить учёт слушателя радио:', error.message));
+  }, { once: true });
 }
 function enableRadioSound() {
   const players = [$('#radioSharedAudio'), $('#radioRemoteAudio audio')];
-  if (radioPlayerUi.fade) players.push($('#radioNextAudio'));
+  const next = $('#radioNextAudio'), current = radioPlayerUi.state && radioPlayerUi.state.track;
+  if (radioPlayerUi.fade || current && next && next.dataset.trackId === current.id) players.push(next);
   const activePlayers = players.filter(audio => audio && (audio.src || audio.srcObject));
   radioPlayerUi.unlocked = true;
   if (!activePlayers.length) { refreshRadioPlayer(); return; }
@@ -661,17 +813,33 @@ function sendRadioSignal(to, type, data, peerId) {
 async function createRadioPeer(peerId) {
   const old = radioVoice.peers.get(peerId);
   if (old) closeRadioPeer(peerId);
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-  const record = { pc, pendingCandidates: [], closing: false };
+  const pc = new RTCPeerConnection({ iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' }
+  ] });
+  const record = { pc, pendingCandidates: [], closing: false, recoveryTimer: 0 };
   radioVoice.peers.set(peerId, record);
   pc.onicecandidate = event => {
     if (event.candidate) sendRadioSignal(peerId === 'host' ? 'host' : peerId, 'candidate', event.candidate.toJSON(), peerId === 'host' ? radioVoice.peerId : 'host');
   };
   pc.onconnectionstatechange = () => {
-    if (record.closing || !['failed', 'closed'].includes(pc.connectionState)) return;
-    closeRadioPeer(peerId);
-    if (radioVoice.mode === 'host') sendRadioSignal(peerId, 'end', {}, 'host');
-    else { radioVoice.remoteStream = null; toast('Связь с эфиром потеряна', 'err'); }
+    if (record.closing) return;
+    if (pc.connectionState === 'connected') {
+      clearTimeout(record.recoveryTimer);
+      record.recoveryTimer = 0;
+      return;
+    }
+    if (pc.connectionState === 'disconnected') {
+      clearTimeout(record.recoveryTimer);
+      record.recoveryTimer = setTimeout(() => {
+        if (record.closing || !['disconnected', 'failed'].includes(pc.connectionState)) return;
+        recoverRadioPeer(peerId, record);
+      }, 7000);
+      return;
+    }
+    if (pc.connectionState !== 'failed' && pc.connectionState !== 'closed') return;
+    recoverRadioPeer(peerId, record);
   };
   if (radioVoice.mode === 'host') {
     for (const track of radioVoice.stream.getAudioTracks()) pc.addTrack(track, radioVoice.stream);
@@ -682,6 +850,23 @@ async function createRadioPeer(peerId) {
     };
   }
   return record;
+}
+function recoverRadioPeer(peerId, record) {
+  if (record.closing) return;
+  const mode = radioVoice.mode;
+  closeRadioPeer(peerId);
+  if (mode === 'host') {
+    sendRadioSignal(peerId, 'end', {}, 'host');
+    return;
+  }
+  if (mode === 'listener') {
+    radioVoice.remoteStream = null;
+    const status = $('#radioLiveStatus');
+    if (status) status.textContent = 'Связь с ведущим прервалась. Переподключаемся…';
+    stopRadioVoice(true).then(() => {
+      radioVoice.joinRetryAt = Date.now() + 1000;
+    });
+  }
 }
 async function handleRadioSignals(messages) {
   for (const message of messages) {
@@ -751,14 +936,27 @@ function startRadioTimers() {
   }, 10000);
 }
 async function startRadioVoice() {
+  if (!window.isSecureContext) {
+    toast('Для доступа к микрофону сайт должен быть открыт через HTTPS.', 'err'); return;
+  }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
     toast('Браузер не поддерживает голосовой эфир', 'err'); return;
   }
   const button = $('#radioStartLive'); if (button) { button.disabled = true; button.textContent = 'Запрашиваем микрофон…'; }
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
-    for (const track of stream.getAudioTracks()) track.enabled = false;
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, latency: { ideal: 0.02 } },
+      video: false
+    });
+    for (const track of stream.getAudioTracks()) {
+      track.enabled = false;
+      track.addEventListener('ended', () => {
+        if (radioVoice.mode !== 'host' || radioVoice.stream !== stream) return;
+        toast('Микрофон отключился. Проверьте устройство и запустите эфир снова.', 'err');
+        stopRadioVoice(true).then(() => { if (parseHash().page === 'radio') viewRadio(); });
+      });
+    }
     const result = await api('POST', '/radio/live/start', {});
     radioVoice.mode = 'host'; radioVoice.sessionId = result.sessionId; radioVoice.stream = stream; radioVoice.signalErrorShown = false;
     startRadioTimers(); await viewRadio();
@@ -766,7 +964,14 @@ async function startRadioVoice() {
     if (radioVoice.mode !== 'idle') await stopRadioVoice(true);
     else if (stream) stream.getTracks().forEach(track => track.stop());
     if (button) { button.disabled = false; button.textContent = 'Начать эфир'; }
-    toast(error.message || 'Не удалось включить микрофон', 'err');
+    const messages = {
+      NotAllowedError: 'Разрешите сайту доступ к микрофону в настройках браузера.',
+      NotFoundError: 'Микрофон не найден. Подключите устройство и попробуйте снова.',
+      NotReadableError: 'Микрофон занят другим приложением или недоступен системе.',
+      SecurityError: 'Для микрофона откройте сайт через HTTPS и разрешите доступ к устройству.',
+      AbortError: 'Не удалось открыть микрофон. Проверьте устройство и попробуйте снова.'
+    };
+    toast(messages[error.name] || error.message || 'Не удалось включить микрофон', 'err');
   }
 }
 async function joinRadioVoice(sessionId) {
@@ -2120,6 +2325,88 @@ function readRadioDuration(file) {
     probe.src = objectUrl;
   });
 }
+function radioFilenameMetadata(file) {
+  const base = file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ')
+    .replace(/^\s*\d{1,3}\s*[.)_-]\s*/, '').trim();
+  const parts = base.split(/\s+[-–—]\s+/);
+  return parts.length > 1
+    ? { artist: parts.shift().trim().slice(0, 80), title: parts.join(' - ').trim().slice(0, 100) }
+    : { artist: '', title: base.slice(0, 100) };
+}
+function decodeRadioTagText(bytes) {
+  if (!bytes.length) return '';
+  const encoding = bytes[0];
+  const decoder = encoding === 1 ? 'utf-16' : encoding === 2 ? 'utf-16be' : encoding === 3 ? 'utf-8' : 'iso-8859-1';
+  return new TextDecoder(decoder).decode(bytes.subarray(1)).replace(/\0.*$/s, '').trim();
+}
+function readSyncSafeInteger(view, offset) {
+  return (view.getUint8(offset) << 21) | (view.getUint8(offset + 1) << 14)
+    | (view.getUint8(offset + 2) << 7) | view.getUint8(offset + 3);
+}
+async function readRadioMetadata(file) {
+  const metadata = radioFilenameMetadata(file);
+  if (!/\.mp3$/i.test(file.name) || file.size < 10) return metadata;
+  const buffer = await file.slice(0, Math.min(file.size, 8 * 1048576)).arrayBuffer();
+  const bytes = new Uint8Array(buffer), view = new DataView(buffer);
+  if (String.fromCharCode(bytes[0], bytes[1], bytes[2]) !== 'ID3') return metadata;
+  const version = bytes[3], tagSize = readSyncSafeInteger(view, 6);
+  if (![3, 4].includes(version) || tagSize < 1) return metadata;
+  const end = Math.min(10 + tagSize, bytes.length);
+  let offset = 10;
+  while (offset + 10 <= end) {
+    const id = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+    if (!/^[A-Z0-9]{4}$/.test(id)) break;
+    const frameSize = version === 4 ? readSyncSafeInteger(view, offset + 4) : view.getUint32(offset + 4);
+    const start = offset + 10, frameEnd = Math.min(start + frameSize, end);
+    if (!frameSize || frameEnd <= start) break;
+    if (['TIT2', 'TPE1'].includes(id)) {
+      const text = decodeRadioTagText(bytes.subarray(start, frameEnd)).split(/\0/).filter(Boolean)[0];
+      if (text) metadata[id === 'TIT2' ? 'title' : 'artist'] = text.trim().slice(0, id === 'TIT2' ? 100 : 80);
+    } else if (id === 'APIC' && !metadata.cover) {
+      const encoding = bytes[start], mimeStart = start + 1;
+      let mimeEnd = mimeStart;
+      while (mimeEnd < frameEnd && bytes[mimeEnd] !== 0) mimeEnd++;
+      const mime = new TextDecoder('ascii').decode(bytes.subarray(mimeStart, mimeEnd)).toLowerCase();
+      const descriptionStart = Math.min(mimeEnd + 2, frameEnd);
+      let imageStart = descriptionStart;
+      if (encoding === 1 || encoding === 2) {
+        while (imageStart + 1 < frameEnd && !(bytes[imageStart] === 0 && bytes[imageStart + 1] === 0)) imageStart += 2;
+        imageStart += 2;
+      } else {
+        while (imageStart < frameEnd && bytes[imageStart] !== 0) imageStart++;
+        imageStart++;
+      }
+      const image = bytes.subarray(imageStart, frameEnd);
+      const type = mime === 'image/jpg' ? 'image/jpeg' : mime;
+      if (image.length && image.length <= 5 * 1048576 && /^image\/(jpeg|png|gif|webp)$/.test(type)) {
+        metadata.cover = new Blob([image], { type });
+        metadata.coverName = 'Обложка из аудиофайла';
+      }
+    }
+    offset = frameEnd;
+  }
+  return metadata;
+}
+function uploadRadioAudio(file, title, artist, durationMs, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/radio/upload?name=' + enc(title) + '&artist=' + enc(artist) + '&durationMs=' + durationMs);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable) onProgress(Math.round(event.loaded / event.total * 100));
+    };
+    xhr.onerror = () => reject(new Error('Не удалось соединиться с сервером при загрузке'));
+    xhr.onabort = () => reject(new Error('Загрузка отменена'));
+    xhr.onload = () => {
+      let result = {};
+      try { result = JSON.parse(xhr.responseText || '{}'); } catch {}
+      if (xhr.status < 200 || xhr.status >= 300) return reject(new Error(result.error || `Не удалось загрузить трек (${xhr.status})`));
+      resolve(result);
+    };
+    xhr.send(file);
+  });
+}
 async function uploadRadioCover(trackId, file) {
   if (!file) return;
   if (file.size > 5 * 1048576) throw new Error('Обложка больше 5 МБ');
@@ -2171,13 +2458,33 @@ async function viewRadio() {
     <div class="radio-history-info"><strong>${esc(item.title)}</strong><span>${esc(item.artist || 'Радио Подольска')}</span></div>
     <time datetime="${new Date(item.playedAt).toISOString()}">${new Date(item.playedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
   </article>`).join('');
-  const upload = canManageRadio ? `<section class="panel radio-upload-panel"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('upload')}<div><span class="radio-mini-label">УПРАВЛЕНИЕ ЭФИРОМ</span><h2>Добавить трек</h2></div></div><span class="radio-access">Web Developer</span></div>
-    <form id="radioUploadForm" class="form-grid">
-      <div><label for="radioTitle">Название трека *</label><input id="radioTitle" name="title" maxlength="100" required placeholder="Например: название композиции"></div>
-      <div><label for="radioArtist">Исполнитель</label><input id="radioArtist" name="artist" maxlength="80" placeholder="Например: название группы"></div>
-      <div><label for="radioFile">Аудиофайл *</label><input id="radioFile" name="file" type="file" accept=".mp3,.ogg,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav,audio/flac,audio/mp4" required><div class="hint">MP3, OGG, WAV, FLAC или M4A · до 25 МБ</div></div>
-      <div><label for="radioCoverFile">Обложка трека</label><input id="radioCoverFile" name="cover" type="file" accept="image/jpeg,image/png,image/gif,image/webp"><div class="hint">JPG, PNG, GIF или WebP · до 5 МБ</div><div id="radioCoverPreview" class="radio-cover-preview hidden"></div></div>
-      <div class="wide"><button class="primary" type="submit">Загрузить в радио</button></div>
+  const upload = canManageRadio ? `<section class="panel radio-upload-panel"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('upload')}<div><span class="radio-mini-label">УПРАВЛЕНИЕ ЭФИРОМ</span><h2>Добавить трек</h2><span class="small muted">Теги и встроенная обложка подставятся сами</span></div></div><span class="radio-access">Web Developer</span></div>
+    <form id="radioUploadForm" class="form-grid radio-upload-form">
+      <div class="wide radio-upload-drop" data-radio-audio-drop tabindex="0" role="group" aria-label="Выбрать или перетащить аудиофайл">
+        <span class="radio-upload-drop-icon">${radioIcon('upload')}</span>
+        <span class="radio-upload-drop-copy"><b>Перетащи аудиофайл сюда</b><small>MP3, OGG, WAV, FLAC или M4A · до 25 МБ</small><strong id="radioAudioFileName">Аудиофайл не выбран</strong></span>
+        <button type="button" class="radio-upload-pick" data-radio-audio-select>Выбрать файл</button>
+        <input id="radioFile" class="radio-upload-file-input" name="file" type="file" accept=".mp3,.ogg,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav,audio/flac,audio/mp4" aria-required="true" aria-label="Аудиофайл трека">
+      </div>
+      <div class="wide radio-upload-grid">
+        <div class="radio-upload-field"><label for="radioTitle">Название трека *</label><input id="radioTitle" name="title" maxlength="100" required placeholder="Название композиции"></div>
+        <div class="radio-upload-field"><label for="radioArtist">Исполнитель</label><input id="radioArtist" name="artist" maxlength="80" placeholder="Название группы или артиста"></div>
+      </div>
+      <div class="wide radio-upload-field">
+        <label for="radioCoverFile">Обложка трека <span class="muted">(необязательно)</span></label>
+        <div class="radio-upload-drop radio-cover-drop">
+          <span class="radio-upload-drop-icon">${radioIcon('spark')}</span>
+          <span class="radio-upload-drop-copy"><b>Обложка появится автоматически, если встроена в MP3</b><small>Можно заменить своей картинкой · JPG, PNG, GIF или WebP · до 5 МБ</small></span>
+          <button type="button" class="radio-upload-pick" data-radio-cover-select-button>Выбрать обложку</button>
+          <input id="radioCoverFile" class="radio-upload-file-input" name="cover" type="file" accept="image/jpeg,image/png,image/gif,image/webp" aria-label="Файл обложки">
+        </div>
+        <div id="radioCoverPreview" class="radio-cover-preview hidden"></div>
+      </div>
+      <div id="radioUploadProgress" class="wide radio-upload-progress hidden" role="status" aria-live="polite">
+        <div class="radio-upload-progress-copy"><span id="radioUploadStatus">Подготовка файла…</span><b id="radioUploadPercent">0%</b></div>
+        <div class="radio-upload-progress-track"><i></i></div>
+      </div>
+      <div class="wide radio-upload-submit"><button class="primary" type="submit">Добавить в библиотеку</button><span class="radio-upload-note">Название и исполнитель можно поправить до загрузки. Трек станет доступен в каталоге сразу.</span></div>
     </form></section>` : '';
   const liveButton = radioLiveButtonHtml(live);
   const advertisementActive = player.mode === 'advertisement';
@@ -2192,7 +2499,7 @@ async function viewRadio() {
         <article class="radio-host-card radio-voice-card">
           <div class="radio-host-card-top"><span class="radio-host-card-label">ГОЛОСОВОЙ ЭФИР</span><div class="radio-live-indicator ${live.active ? 'on' : ''}"><i></i><span>${live.active ? 'В ЭФИРЕ' : 'ЭФИР ОФЛАЙН'}</span></div></div>
           <h3>Микрофон ведущего</h3><p id="radioLiveStatus" class="muted">${liveMessage}</p>
-          <div class="radio-host-card-meta"><span id="radioListenerCount">${live.listenerCount} ${live.listenerCount === 1 ? 'слушатель' : 'слушателей'}</span><span>Голос не записывается</span></div>
+          <div class="radio-host-card-meta"><span id="radioListenerCount">${live.listenerCount} ${live.listenerCount === 1 ? 'слушатель' : 'слушателей'} голосом</span><span>На сайте: <b id="radioHostMusicListeners">0 слушателей</b></span></div>
           <div class="radio-live-controls">${liveButton}</div>
         </article>
         <article class="radio-host-card radio-ad-card">
@@ -2244,11 +2551,11 @@ async function viewRadio() {
         <span class="radio-eyebrow">${radioIcon('signal')} PODOLSK RP <i></i> RADIO</span>
         <h1>Твоя волна.<br><em>Твой Подольск.</em></h1>
         <p>Выбирай трек, добавляй в избранное и лови настроение города — музыка сама попадёт в эфир.</p>
-        <div class="radio-hero-meta"><span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span></div>
+        <div class="radio-hero-meta"><span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span><span class="radio-listener-stat"><i></i><b id="radioListenerCountHome">${radioListenerLabel(player.listenerCount)}</b></span></div>
       </div>
       <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
         <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
-        <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><span class="radio-vinyl-label">${radioIcon('signal')}</span></div>
+        <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><span class="radio-vinyl-label"><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt="">${radioIcon('signal')}</span></div>
         <div class="radio-stage-eq">${Array.from({ length: 19 }, (_, i) => `<i style="--bar:${12 + ((i * 17 + 9) % 28)}px;--delay:${(i % 7) * -0.13}s"></i>`).join('')}</div>
         <span class="radio-stage-caption"><b>PODOLSK</b><small>RADIO · ON AIR</small></span>
       </div>
@@ -2320,13 +2627,33 @@ async function viewRadio() {
   const volumeSlider = $('#radioGlobalVolume');
   if (volumeSlider) {
     volumeSlider.oninput = () => {
+      radioPlayerUi.volumeEditing = true;
+      radioPlayerUi.volumeEditRevision++;
       radioPlayerUi.volume = Number(volumeSlider.value) / 100;
       $('#radioVolumeValue').textContent = volumeSlider.value + '%';
       applyRadioMusicVolume();
     };
     volumeSlider.onchange = async () => {
-      try { await api('POST', '/radio/player/volume', { volume: radioPlayerUi.volume }); }
-      catch (error) { toast(error.message, 'err'); await refreshRadioPlayer(); }
+      const revision = radioPlayerUi.volumeEditRevision;
+      const volume = Number(volumeSlider.value) / 100;
+      radioPlayerUi.volumeSaving++;
+      const save = radioPlayerUi.volumeSave.catch(() => {}).then(() => api('POST', '/radio/player/volume', { volume }));
+      radioPlayerUi.volumeSave = save;
+      try {
+        await save;
+        if (revision === radioPlayerUi.volumeEditRevision) radioPlayerUi.volume = volume;
+      } catch (error) {
+        toast(error.message, 'err');
+        if (revision === radioPlayerUi.volumeEditRevision) await refreshRadioPlayer();
+      } finally {
+        radioPlayerUi.volumeSaving--;
+        if (revision === radioPlayerUi.volumeEditRevision) radioPlayerUi.volumeEditing = false;
+      }
+    };
+    volumeSlider.onblur = () => {
+      if (radioPlayerUi.volumeSaving) return;
+      radioPlayerUi.volumeEditing = false;
+      refreshRadioPlayer();
     };
   }
   const localVolumeSlider = $('#radioLocalVolume');
@@ -2334,9 +2661,14 @@ async function viewRadio() {
     localVolumeSlider.oninput = () => {
       radioPlayerUi.localVolume = Number(localVolumeSlider.value) / 100;
       $('#radioLocalVolumeValue').textContent = localVolumeSlider.value + '%';
+      store.set(radioPreferenceKey('volume'), String(radioPlayerUi.localVolume));
       applyRadioMusicVolume();
     };
-    localVolumeSlider.onchange = () => store.set(radioPreferenceKey('volume'), String(radioPlayerUi.localVolume));
+    localVolumeSlider.onchange = () => {
+      radioPlayerUi.localVolume = Number(localVolumeSlider.value) / 100;
+      store.set(radioPreferenceKey('volume'), String(radioPlayerUi.localVolume));
+      applyRadioMusicVolume();
+    };
   }
   bindRadioLiveControls(live);
   $$('[data-radio-play]', content).forEach(button => button.onclick = () => {
@@ -2366,46 +2698,132 @@ async function viewRadio() {
     } catch (error) { toast(error.message, 'err'); input.value = ''; }
   });
   const form = $('#radioUploadForm');
-  let coverPreviewUrl = '';
+  let coverPreviewUrl = '', embeddedCoverFile = null, inspectedFile = null, inspectedDuration = 0;
+  let setUploadProgress = () => {};
   if (form) {
-    const title = $('input[name="title"]', form), fileInput = $('input[name="file"]', form);
-    const coverInput = $('input[name="cover"]', form), coverPreview = $('#radioCoverPreview');
-    fileInput.onchange = () => {
-      const file = fileInput.files[0];
-      if (!file) return;
-      const suggested = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim().slice(0, 100);
-      if (!title.value.trim() || title.value === title.dataset.autoTitle) title.value = suggested;
-      title.dataset.autoTitle = suggested;
+    const title = $('input[name="title"]', form), artist = $('input[name="artist"]', form);
+    const fileInput = $('input[name="file"]', form), coverInput = $('input[name="cover"]', form);
+    const coverPreview = $('#radioCoverPreview'), audioDrop = $('[data-radio-audio-drop]', form);
+    const audioFileName = $('#radioAudioFileName'), progressPanel = $('#radioUploadProgress');
+    setUploadProgress = (message, percent = null) => {
+      progressPanel.classList.remove('hidden');
+      progressPanel.classList.toggle('is-indeterminate', percent === null);
+      $('#radioUploadStatus').textContent = message;
+      $('#radioUploadPercent').textContent = percent === null ? '' : `${percent}%`;
+      $('.radio-upload-progress-track i', progressPanel).style.setProperty('--progress', `${percent || 0}%`);
     };
-    coverInput.onchange = () => {
+    const fillAutoValue = (input, value) => {
+      if (!value) return;
+      if (!input.value.trim() || input.value === input.dataset.radioAutoValue) input.value = value;
+      input.dataset.radioAutoValue = value;
+    };
+    const clearCoverPreview = () => {
       if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
       coverPreviewUrl = '';
-      const file = coverInput.files[0];
-      if (!file) { coverPreview.classList.add('hidden'); coverPreview.replaceChildren(); return; }
+      coverPreview.classList.add('hidden');
+      coverPreview.replaceChildren();
+    };
+    const showCoverPreview = (file, label) => {
+      clearCoverPreview();
+      if (!file) return;
       coverPreviewUrl = URL.createObjectURL(file);
-      coverPreview.innerHTML = `<img src="${coverPreviewUrl}" alt="Предпросмотр обложки"><span>${esc(file.name)}</span>`;
+      coverPreview.innerHTML = `<img src="${coverPreviewUrl}" alt="Предпросмотр обложки"><span><b>${esc(label)}</b><small>Обложка будет добавлена вместе с треком</small></span>`;
       coverPreview.classList.remove('hidden');
+    };
+    const inspectAudioFile = async () => {
+      const file = fileInput.files[0];
+      if (!file) {
+        audioFileName.textContent = 'Аудиофайл не выбран';
+        inspectedFile = null;
+        inspectedDuration = 0;
+        return;
+      }
+      if (file.size > 25 * 1048576) {
+        fileInput.value = '';
+        audioFileName.textContent = 'Аудиофайл не выбран';
+        toast('Аудиофайл больше 25 МБ', 'err');
+        return;
+      }
+      const suggestions = radioFilenameMetadata(file);
+      fillAutoValue(title, suggestions.title);
+      fillAutoValue(artist, suggestions.artist);
+      audioFileName.textContent = file.name;
+      coverInput.value = '';
+      embeddedCoverFile = null;
+      clearCoverPreview();
+      inspectedFile = null;
+      inspectedDuration = 0;
+      setUploadProgress('Читаем теги и ищем обложку…');
+      try {
+        const [metadata, durationMs] = await Promise.all([readRadioMetadata(file), readRadioDuration(file)]);
+        if (fileInput.files[0] !== file) return;
+        fillAutoValue(title, metadata.title);
+        fillAutoValue(artist, metadata.artist);
+        inspectedFile = file;
+        inspectedDuration = durationMs;
+        if (metadata.cover) {
+          embeddedCoverFile = metadata.cover;
+          showCoverPreview(metadata.cover, metadata.coverName || 'Обложка из аудиофайла');
+        }
+        progressPanel.classList.add('hidden');
+      } catch (error) {
+        if (fileInput.files[0] !== file) return;
+        setUploadProgress('Не удалось прочитать аудиофайл', null);
+        toast(error.message, 'err');
+      }
+    };
+    $('[data-radio-audio-select]', form).onclick = () => fileInput.click();
+    audioDrop.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fileInput.click(); }
+    });
+    audioDrop.addEventListener('dragover', event => { event.preventDefault(); audioDrop.classList.add('is-dragging'); });
+    audioDrop.addEventListener('dragleave', () => audioDrop.classList.remove('is-dragging'));
+    audioDrop.addEventListener('drop', event => {
+      event.preventDefault();
+      audioDrop.classList.remove('is-dragging');
+      const file = event.dataTransfer && event.dataTransfer.files[0];
+      if (!file) return;
+      try {
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        fileInput.files = transfer.files;
+        inspectAudioFile();
+      } catch { toast('Не удалось открыть перетащенный файл. Выберите его кнопкой.', 'err'); }
+    });
+    fileInput.onchange = inspectAudioFile;
+    $('[data-radio-cover-select-button]', form).onclick = () => coverInput.click();
+    coverInput.onchange = () => {
+      const file = coverInput.files[0];
+      if (file) {
+        embeddedCoverFile = null;
+        showCoverPreview(file, file.name);
+      } else if (embeddedCoverFile) showCoverPreview(embeddedCoverFile, 'Обложка из аудиофайла');
+      else clearCoverPreview();
     };
   }
   if (form) form.addEventListener('submit', async e => {
     e.preventDefault();
     const button = $('button[type="submit"]', form), file = $('input[name="file"]', form).files[0];
-    const coverFile = $('input[name="cover"]', form).files[0];
+    const coverFile = $('input[name="cover"]', form).files[0] || embeddedCoverFile;
     if (!file) return toast('Выберите аудиофайл', 'err');
     if (file.size > 25 * 1048576) return toast('Аудиофайл больше 25 МБ', 'err');
     if (coverFile && coverFile.size > 5 * 1048576) return toast('Обложка больше 5 МБ', 'err');
     if (coverFile && coverFile.type && !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(coverFile.type)) return toast('Поддерживаются JPG, PNG, GIF и WebP', 'err');
-    button.disabled = true; button.textContent = 'Читаем аудиофайл…';
+    button.disabled = true;
     try {
       const title = $('input[name="title"]', form).value.trim();
       const artist = $('input[name="artist"]', form).value.trim();
-      const durationMs = await readRadioDuration(file);
-      button.textContent = 'Загружаем трек…';
-      const response = await fetch('/api/radio/upload?name=' + enc(title) + '&artist=' + enc(artist) + '&durationMs=' + durationMs, { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Не удалось загрузить трек');
+      if (!title) throw new Error('Укажите название трека');
+      const durationMs = inspectedFile === file && inspectedDuration ? inspectedDuration : await readRadioDuration(file);
+      setUploadProgress('Загружаем аудио на сервер…', 0);
+      const result = await uploadRadioAudio(file, title, artist, durationMs, percent => {
+        setUploadProgress('Загружаем аудио на сервер…', percent);
+      });
       if (coverFile && result.track) {
-        try { await uploadRadioCover(result.track.id, coverFile); }
+        try {
+          setUploadProgress('Добавляем обложку…');
+          await uploadRadioCover(result.track.id, coverFile);
+        }
         catch (error) {
           if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
           coverPreviewUrl = '';
@@ -2414,11 +2832,15 @@ async function viewRadio() {
           return;
         }
       }
+      setUploadProgress('Готово — трек добавлен в библиотеку', 100);
       if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
       coverPreviewUrl = '';
       toast('Трек добавлен в радио', 'ok'); await viewRadio();
-    } catch (err) { toast(err.message, 'err'); }
-    finally { button.disabled = false; button.textContent = 'Загрузить в радио'; }
+    } catch (err) {
+      setUploadProgress(err.message, null);
+      toast(err.message, 'err');
+    }
+    finally { button.disabled = false; button.textContent = 'Добавить в библиотеку'; }
   });
   if (live.active && !live.isBroadcaster && radioVoice.mode === 'idle' && !radioVoice.joining && Date.now() >= radioVoice.joinRetryAt && !DEMO) joinRadioVoice(live.sessionId);
 }
