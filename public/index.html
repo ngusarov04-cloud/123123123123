@@ -1027,11 +1027,9 @@ a.np-item:hover { background: var(--surface-2); }
   background:repeating-radial-gradient(circle at center,rgba(255,255,255,.065) 0 1px,transparent 2px 6px),radial-gradient(circle at 35% 25%,#374365,#151a2e 48%,#080b17 76%);
   box-shadow:0 24px 48px rgba(0,0,0,.48),0 0 45px rgba(113,131,255,.27),inset 0 0 24px rgba(0,0,0,.72);
 }
-.radio-vinyl::before { content:""; position:absolute; inset:12%; border:1px solid rgba(255,255,255,.08); border-radius:50%; }
-.radio-vinyl::after { content:""; position:absolute; width:7px; aspect-ratio:1; border-radius:50%; background:#090c17; box-shadow:0 0 0 2px rgba(255,255,255,.15); }
-.radio-vinyl-label { display:grid; width:34%; aspect-ratio:1; place-items:center; overflow:hidden; border:1px solid rgba(255,255,255,.3); border-radius:50%; background:linear-gradient(145deg,#66dfff,#7188ff 55%,#c47aff); color:#10142a; box-shadow:0 0 25px rgba(110,203,255,.25); }
-.radio-vinyl-label .radio-icon-svg { width:54%; height:54%; stroke-width:1.7; }
-.radio-vinyl-cover { width:100%; height:100%; border-radius:50%; object-fit:cover; }
+.radio-vinyl::before { content:""; position:absolute; z-index:1; inset:0; border-radius:50%; background:repeating-radial-gradient(circle,rgba(255,255,255,.035) 0 1px,transparent 1px 5px); mix-blend-mode:screen; pointer-events:none; }
+.radio-vinyl::after { content:""; position:absolute; z-index:2; width:7px; aspect-ratio:1; border-radius:50%; background:#090c17; box-shadow:0 0 0 2px rgba(255,255,255,.15); }
+.radio-vinyl-cover { position:absolute; z-index:0; inset:0; display:block; width:100%; height:100%; border-radius:50%; object-fit:cover; }
 .radio-vinyl { animation:radioSpin 18s linear infinite; }
 .radio-stage-eq { position:absolute; bottom:11px; display:flex; height:44px; align-items:center; gap:4px; opacity:.85; }
 .radio-stage-eq i { width:3px; height:var(--bar); max-height:40px; border-radius:99px; background:linear-gradient(180deg,var(--radio-cyan),#858bff 65%,var(--radio-pink)); box-shadow:0 0 10px rgba(124,236,255,.32); transform-origin:center; }

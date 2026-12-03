@@ -312,16 +312,15 @@ function animateRadioCrossfade(fade) {
 }
 function setRadioStageCover(track) {
   const cover = $('#radioVinylCover');
-  const fallback = $('.radio-vinyl-label .radio-icon-svg');
-  if (!cover || !fallback) return;
+  if (!cover) return;
   if (track && track.coverUrl) {
     if (cover.getAttribute('src') !== track.coverUrl) cover.src = track.coverUrl;
     cover.classList.remove('hidden');
-    fallback.classList.add('hidden');
+    cover.onerror = () => cover.classList.add('hidden');
   } else {
     cover.removeAttribute('src');
     cover.classList.add('hidden');
-    fallback.classList.remove('hidden');
+    cover.onerror = null;
   }
 }
 function beginRadioCrossfade(outgoing, incoming, track, startedAt, positionMs, waitForTrackId = '', durationMs = 1500) {
@@ -2555,7 +2554,7 @@ async function viewRadio() {
       </div>
       <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
         <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
-        <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><span class="radio-vinyl-label"><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt="">${radioIcon('signal')}</span></div>
+        <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div>
         <div class="radio-stage-eq">${Array.from({ length: 19 }, (_, i) => `<i style="--bar:${12 + ((i * 17 + 9) % 28)}px;--delay:${(i % 7) * -0.13}s"></i>`).join('')}</div>
         <span class="radio-stage-caption"><b>PODOLSK</b><small>RADIO · ON AIR</small></span>
       </div>
