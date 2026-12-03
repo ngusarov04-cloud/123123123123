@@ -1617,6 +1617,12 @@ async function viewHome() {
   const [{ categories }, o] = await Promise.all([get('/forum/categories'), get('/forum/overview')]);
   setTitle('Форум'); setActive('home');
   const stat = (n, label) => `<div><b>${n}</b><span>${label}</span></div>`;
+  const galleryShots = [
+    { src: 'podolsk-game-police.webp', title: 'Отдел полиции', alt: 'Здание отдела полиции в Подольске' },
+    { src: 'podolsk-game-winter-houses.webp', title: 'Зимний район', alt: 'Заснеженные жилые многоэтажки Подольска' },
+    { src: 'podolsk-game-bus-stop.webp', title: 'Заснеженная остановка', alt: 'Остановка в заснеженном городском районе' },
+    { src: 'podolsk-game-sports-ground.webp', title: 'Спортплощадка зимой', alt: 'Спортивная площадка во дворе зимой' }
+  ];
   render(`
     <div class="hero">
       <h2>Добро пожаловать на форум Podolsk RP</h2>
@@ -1624,10 +1630,9 @@ async function viewHome() {
       <div class="hero-stats">${stat(o.stats.topics, 'тем')}${stat(o.stats.posts, 'сообщений')}${stat(o.stats.online, 'сейчас на форуме')}</div>
     </div>
     <section class="panel home-gallery">
-      <div class="home-gallery-head"><div><span class="media-kicker">PODOLSK RP · В ГОРОДЕ</span><h2>Кадры из игры</h2><p class="muted small">Ночные улицы и моменты из жизни города. Нажмите на снимок, чтобы рассмотреть его.</p></div><span class="gallery-count">2 СКРИНШОТА</span></div>
+      <div class="home-gallery-head"><div><span class="media-kicker">PODOLSK RP · В ГОРОДЕ</span><h2>Кадры из игры</h2><p class="muted small">Скриншоты улиц, районов и повседневной жизни города. Нажмите на снимок, чтобы рассмотреть его.</p></div><span class="gallery-count">${galleryShots.length} СКРИНШОТА</span></div>
       <div class="media-imgs home-gallery-grid">
-        <button type="button" class="media-img home-gallery-shot" data-src="podolsk-city-night.png" data-alt="Ночная улица Подольска с автомобилем на дороге" aria-label="Открыть скриншот: Ночной город"><img src="podolsk-city-night.png" alt="Ночная улица Подольска с автомобилем на дороге" loading="lazy" decoding="async"><span>Ночной город</span></button>
-        <button type="button" class="media-img home-gallery-shot" data-src="podolsk-city-drive.png" data-alt="Поездка по ночному Подольску" aria-label="Открыть скриншот: Поездка по городу"><img src="podolsk-city-drive.png" alt="Поездка по ночному Подольску" loading="lazy" decoding="async"><span>Поездка по городу</span></button>
+        ${galleryShots.map(shot => `<button type="button" class="media-img home-gallery-shot" data-src="${esc(shot.src)}" data-alt="${esc(shot.alt)}" aria-label="Открыть скриншот: ${esc(shot.title)}"><img src="${esc(shot.src)}" alt="${esc(shot.alt)}" loading="lazy" decoding="async"><span>${esc(shot.title)}</span></button>`).join('')}
       </div>
     </section>
     <div class="columns">
@@ -2758,7 +2763,7 @@ async function viewRadio() {
       </div>
       <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
         <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
-        <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div>
+        <div class="radio-vinyl-wrap"><div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div></div>
         <span class="radio-stage-caption"><b>PODOLSK</b><small>RADIO · ON AIR</small></span>
       </div>
       <div class="radio-onair-grid">

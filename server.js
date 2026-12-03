@@ -797,9 +797,9 @@ const RADIO_ADVERTISEMENT = {
 };
 const RADIO_HOUR_MS = 60 * 60 * 1000;
 const RADIO_IDENT_TRACKS = [
-  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-1.mp3', durationMs: 9820 + RADIO_IDENT_CROSSFADE_MS },
-  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-2.mp3', durationMs: 12560 + RADIO_IDENT_CROSSFADE_MS },
-  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-3.mp3', durationMs: 11030 + RADIO_IDENT_CROSSFADE_MS }
+  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-1.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 9820 + RADIO_IDENT_CROSSFADE_MS },
+  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-2.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 12560 + RADIO_IDENT_CROSSFADE_MS },
+  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-3.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 11030 + RADIO_IDENT_CROSSFADE_MS }
 ];
 function nextRadioIdent() {
   const index = Number.isInteger(radioPlayerState.identIndex)

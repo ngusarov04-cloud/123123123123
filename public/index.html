@@ -1027,8 +1027,9 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-stage::before { width:190px; height:190px; background:rgba(117,101,255,.24); animation:radioFloat 5.5s ease-in-out infinite; }
 .radio-stage::after { width:135px; height:135px; background:rgba(39,218,229,.13); filter:blur(30px); }
 .radio-stage.is-playing::after { animation:radioHaloPulse 4s ease-in-out infinite; }
+.radio-vinyl-wrap { width:min(48vw,190px); aspect-ratio:1; }
 .radio-vinyl {
-  position:relative; display:grid; width:min(48vw,190px); aspect-ratio:1; place-items:center;
+  position:relative; display:grid; width:100%; aspect-ratio:1; place-items:center;
   border:1px solid rgba(255,255,255,.13); border-radius:50%;
   background:repeating-radial-gradient(circle at center,rgba(255,255,255,.065) 0 1px,transparent 2px 6px),radial-gradient(circle at 35% 25%,#374365,#151a2e 48%,#080b17 76%);
   box-shadow:0 24px 48px rgba(0,0,0,.48),0 0 45px rgba(113,131,255,.27),inset 0 0 24px rgba(0,0,0,.72);
@@ -1090,7 +1091,7 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-page .radio-order-hint { display:flex; align-items:center; gap:4px; }
 .radio-page .radio-order-hint .radio-icon-svg { width:14px; height:14px; color:var(--danger); }
 .radio-page .radio-order-list,.radio-page .radio-history-list { max-height:440px; padding-right:3px; }
-.radio-page .radio-order-row { position:relative; min-height:72px; gap:10px; margin:4px 0; padding:10px; overflow:hidden; border:1px solid transparent; border-radius:13px; background:color-mix(in srgb,var(--surface-2) 58%,transparent); animation:radioRowIn .42s both; transition:transform .2s,border-color .2s,background .2s,box-shadow .2s; }
+.radio-page .radio-order-row { position:relative; min-height:72px; gap:10px; margin:4px 0; padding:10px; overflow:hidden; border:1px solid transparent; border-radius:13px; background:color-mix(in srgb,var(--surface-2) 58%,transparent); animation:radioRowIn .42s both; transition:transform .2s,scale .2s,border-color .2s,background .2s,box-shadow .2s; }
 .radio-page .radio-order-row:nth-child(2) { animation-delay:.035s; }
 .radio-page .radio-order-row:nth-child(3) { animation-delay:.07s; }
 .radio-page .radio-order-row:nth-child(4) { animation-delay:.105s; }
@@ -1109,12 +1110,17 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-page .radio-request-button:hover:not(:disabled) { transform:translateY(-2px) scale(1.04); box-shadow:0 10px 22px color-mix(in srgb,var(--accent) 35%,transparent); }
 .radio-page .radio-request-button:disabled { background:color-mix(in srgb,var(--success) 14%,var(--surface-2)); color:var(--success); }
 .radio-page .radio-request-button:disabled .radio-icon-svg { stroke-width:2.4; }
-.radio-page .radio-history-row { min-height:70px; padding:10px 8px; border-color:color-mix(in srgb,var(--border) 70%,transparent); border-radius:12px; animation:radioRowIn .42s both; transition:background .18s,transform .18s; }
+.radio-page .radio-history-row { min-height:70px; padding:10px 8px; border-color:color-mix(in srgb,var(--border) 70%,transparent); border-radius:12px; animation:radioRowIn .42s both; transition:background .18s,transform .18s,scale .18s; }
 .radio-page .radio-history-row:nth-child(2) { animation-delay:.04s; }
 .radio-page .radio-history-row:nth-child(3) { animation-delay:.08s; }
 .radio-page .radio-history-row:nth-child(4) { animation-delay:.12s; }
 .radio-page .radio-history-row:nth-child(5) { animation-delay:.16s; }
 .radio-page .radio-history-row:hover { transform:translateX(3px); background:var(--surface-2); }
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .radio-page .radio-vinyl-wrap:hover { animation:radioVinylHoverPulse 1.7s ease-in-out infinite; }
+  .radio-page .radio-track:hover { scale:1.015; }
+  .radio-page .radio-order-row:hover,.radio-page .radio-history-row:hover { scale:1.012; }
+}
 .radio-page .radio-history-art { width:44px; height:44px; flex-basis:44px; }
 .radio-page .radio-live-panel { border-color:color-mix(in srgb,var(--radio-violet) 26%,var(--border)); }
 .radio-page .radio-live-heading { margin:9px 0 6px; }
@@ -1144,7 +1150,7 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-ad-schedule .radio-icon-svg { width:14px; height:14px; color:var(--radio-violet); }
 .radio-page .radio-play-all { min-height:38px; border-radius:11px; box-shadow:0 7px 18px rgba(37,99,235,.2); }
 .radio-page .radio-play-all .radio-icon-svg,.radio-page .radio-cover-select .radio-icon-svg { width:15px; height:15px; }
-.radio-page .radio-track { border-radius:14px; transition:transform .2s,border-color .2s,box-shadow .2s; }
+.radio-page .radio-track { border-radius:14px; transition:transform .2s,border-color .2s,box-shadow .2s,scale .2s; }
 .radio-page .radio-track:hover { transform:translateY(-2px); border-color:color-mix(in srgb,var(--accent) 30%,var(--border)); box-shadow:0 12px 25px rgba(0,0,0,.14); }
 .radio-page .radio-track-art { width:50px; height:50px; flex-basis:50px; }
 .radio-page .radio-delete { transition:transform .2s,border-color .2s,background .2s,color .2s; }
@@ -1152,6 +1158,7 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-page .radio-library .empty { margin-top:12px; }
 @keyframes radioAurora { from { transform:translateX(-5%) rotate(-18deg); } to { transform:translateX(5%) rotate(-18deg); } }
 @keyframes radioSpin { to { transform:rotate(360deg); } }
+@keyframes radioVinylHoverPulse { 0%,100% { transform:scale(1.035); } 50% { transform:scale(1.075); } }
 @keyframes radioOrbit { to { transform:rotate(360deg); } }
 @keyframes radioFloat { 50% { transform:translateY(-8px) scale(1.05); opacity:.8; } }
 @keyframes radioHaloPulse { 0%,100% { opacity:.58; transform:scale(.9); } 50% { opacity:1; transform:scale(1.13); } }
@@ -1175,7 +1182,7 @@ a.np-item:hover { background: var(--surface-2); }
   .radio-page .radio-intro-copy h1 { margin-top:14px; font-size:clamp(33px,10vw,46px); }
   .radio-page .radio-intro-copy p { font-size:13px; }
   .radio-page .radio-stage { min-height:205px; }
-  .radio-page .radio-vinyl { width:160px; }
+  .radio-page .radio-vinyl-wrap { width:160px; }
   .radio-stage .orbit-one { width:208px; }
   .radio-stage .orbit-two { width:168px; }
   .radio-page .radio-onair-grid { grid-template-columns:1fr; }
