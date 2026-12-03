@@ -618,7 +618,7 @@ async function playRadioTrackForAll(track, button) {
   try {
     await api('POST', '/radio/player/play', { trackId: track.id });
     await refreshRadioPlayer();
-    toast('Трек запущен для всех слушателей; после него прозвучит джингл', 'ok');
+    toast('Сначала прозвучит джингл, затем выбранный трек', 'ok');
   } catch (error) {
     toast(error.message, 'err');
     await refreshRadioPlayer();
@@ -2131,7 +2131,7 @@ async function viewRadio() {
     <div class="radio-track-head"><div class="radio-track-art" aria-hidden="true">${track.coverUrl ? `<img src="${esc(track.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg>'}</div>
       <div class="radio-track-info"><h3>${esc(track.title)}</h3><div class="small muted">${track.artist ? esc(track.artist) + ' · ' : ''}Добавил ${esc(track.uploader)} · ${ago(track.uploadedAt)} · ${fmtSize(track.size)}</div></div>
       ${me && me.canManageRadio ? `<button type="button" class="sm radio-cover-select" data-radio-cover-select="${esc(track.id)}">${track.coverUrl ? 'Сменить обложку' : 'Добавить обложку'}</button><input type="file" class="hidden" accept="image/jpeg,image/png,image/gif,image/webp" data-radio-cover-input="${esc(track.id)}">` : ''}
-      ${me && me.canManageRadio ? `<button type="button" class="primary radio-play-all" data-radio-play="${esc(track.id)}">▶ В эфир всем</button><button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : '<span class="radio-access">В плейлисте</span>'}</div>
+      ${me && me.canManageRadio ? `<button type="button" class="primary radio-play-all" data-radio-play="${esc(track.id)}" title="Сначала прозвучит джингл, затем этот трек">▶ Джингл → трек</button><button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : '<span class="radio-access">В плейлисте</span>'}</div>
   </article>`).join('');
   const historyRows = (player.history || []).map(item => `<article class="radio-history-row">
     <div class="radio-history-art" aria-hidden="true">${item.coverUrl ? `<img src="${esc(item.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'}</div>

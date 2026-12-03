@@ -778,7 +778,7 @@ function serveStatic(req, res, pathname) {
 const RADIO_PEER_ID = /^[a-f0-9]{24}$/;
 const radioSignalQueues = new Map();
 let radioBroadcast = null;
-let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '' };
+let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '', nextManualTrackId: '' };
 const RADIO_TRACK_CROSSFADE_MS = 1500;
 const RADIO_IDENT_CROSSFADE_MS = 650;
 const RADIO_IDENT_TRACKS = [
@@ -810,6 +810,7 @@ function chooseNextRadioTrack(excludeId) {
   return { track: chooseRadioTrack(excludeId), requestId: '' };
 }
 function syncApprovedRadioRequest() {
+  if (radioPlayerState.nextManualTrackId) return;
   const request = (db.radioRequests || []).find(item => item.status === 'approved' && findRadioTrack(item.trackId));
   if (request && radioPlayerState.nextRequestId !== request.id) {
     radioPlayerState.nextTrackId = request.trackId;
@@ -823,7 +824,7 @@ function chooseRadioTrack(excludeId) {
   return choices[Math.floor(Math.random() * choices.length)] || null;
 }
 function setRadioPlayerTrack(track, mode, now) {
-  radioPlayerState = { ...radioPlayerState, trackId: track.id, startedAt: now, mode, nextTrackId: '', nextRequestId: '' };
+  radioPlayerState = { ...radioPlayerState, trackId: track.id, startedAt: now, mode, nextTrackId: '', nextRequestId: '', nextManualTrackId: '' };
   const ident = RADIO_IDENT_TRACKS.find(item => item.id === track.id);
   if (ident) {
     radioPlayerState.identIndex = RADIO_IDENT_TRACKS.indexOf(ident);
@@ -853,7 +854,7 @@ function setRadioPlayerTrack(track, mode, now) {
 function ensureRadioPlayer(now = Date.now()) {
   const tracks = db.radioTracks || [];
   if (!tracks.length) {
-    radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '' };
+    radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '', nextManualTrackId: '' };
     return null;
   }
   let current = findRadioTrack(radioPlayerState.trackId);
@@ -904,7 +905,12 @@ function radioPlayerRoute(method, pathname, me, body) {
     if (!Core.canManageRadio(db, me)) return fail(403, 'Запускать треки для всех может только Web Developer');
     const track = (db.radioTracks || []).find(item => item.id === String(body.trackId || ''));
     if (!track) return fail(404, 'Трек не найден');
-    setRadioPlayerTrack(track, 'manual', Date.now());
+    const now = Date.now();
+    const ident = nextRadioIdent();
+    setRadioPlayerTrack(ident, 'manual-ident', now);
+    radioPlayerState.nextTrackId = track.id;
+    radioPlayerState.nextRequestId = '';
+    radioPlayerState.nextManualTrackId = track.id;
     return { status: 200, data: { ok: true } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/duration') {
