@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const Core = require('./public/core.js');
+const parseByteRange = require('./byte-range.js');
 const { Client, GatewayIntentBits } = require('discord.js');
 
 (function loadEnv() {
@@ -434,17 +435,12 @@ async function serveFile(req, res, ip, id) {
     'Cache-Control': info.private ? 'private, max-age=3600' : 'public, max-age=86400',
     'Content-Disposition': 'inline'
   };
-  let start = 0, end = total - 1, status = 200;
-  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
-  if (range && (range[1] || range[2])) {
-    if (range[1] === '') { start = Math.max(0, total - +range[2]); }
-    else { start = +range[1]; if (range[2] !== '') end = Math.min(end, +range[2]); }
-    if (start > end || start >= total) { res.writeHead(416, { 'Content-Range': 'bytes */' + total }); return res.end(); }
-    status = 206; headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
-  }
-  headers['Content-Length'] = end - start + 1;
-  res.writeHead(status, headers);
-  res.end(req.method === 'HEAD' ? undefined : buf.subarray(start, end + 1));
+  const range = parseByteRange(req.headers.range, total);
+  if (!range) { res.writeHead(416, { 'Content-Range': 'bytes */' + total }); return res.end(); }
+  if (range.status === 206) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${total}`;
+  headers['Content-Length'] = range.end - range.start + 1;
+  res.writeHead(range.status, headers);
+  res.end(req.method === 'HEAD' ? undefined : buf.subarray(range.start, range.end + 1));
 }
 async function serveRadioFile(req, res, id) {
   const me = sessionUser(req);
@@ -459,17 +455,12 @@ async function serveRadioFile(req, res, id) {
     'Content-Security-Policy': "default-src 'none'; media-src 'self'; sandbox",
     'Cache-Control': 'public, max-age=86400', 'Content-Disposition': 'inline'
   };
-  let start = 0, end = total - 1, status = 200;
-  const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
-  if (range && (range[1] || range[2])) {
-    if (range[1] === '') start = Math.max(0, total - +range[2]);
-    else { start = +range[1]; if (range[2] !== '') end = Math.min(end, +range[2]); }
-    if (start > end || start >= total) { res.writeHead(416, { 'Content-Range': 'bytes */' + total }); return res.end(); }
-    status = 206; headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
-  }
-  headers['Content-Length'] = end - start + 1;
-  res.writeHead(status, headers);
-  res.end(req.method === 'HEAD' ? undefined : buf.subarray(start, end + 1));
+  const range = parseByteRange(req.headers.range, total);
+  if (!range) { res.writeHead(416, { 'Content-Range': 'bytes */' + total }); return res.end(); }
+  if (range.status === 206) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${total}`;
+  headers['Content-Length'] = range.end - range.start + 1;
+  res.writeHead(range.status, headers);
+  res.end(req.method === 'HEAD' ? undefined : buf.subarray(range.start, range.end + 1));
 }
 async function serveRadioCover(req, res, id) {
   const track = (db.radioTracks || []).find(item => item.coverFileId === id);
@@ -762,15 +753,31 @@ function broadcast(type) {
 setInterval(() => { for (const c of eventClients) { try { c.write(': ping\n\n'); } catch { eventClients.delete(c); } } }, 25e3).unref();
 
 /* ---------- статика ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.m4a': 'audio/mp4' };
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname); if (rel === '/') rel = '/index.html';
   const file = path.normalize(path.join(PUBLIC_DIR, rel));
   if (!file.startsWith(PUBLIC_DIR + path.sep) || path.basename(file).startsWith('.')) return send(res, 404, 'Not found');
-  fs.readFile(file, (err, buf) => {
-    if (err) return send(res, 404, 'Not found');
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' });
-    res.end(buf);
+  fs.stat(file, (err, stats) => {
+    if (err || !stats.isFile()) return send(res, 404, 'Not found');
+    const range = parseByteRange(req.headers.range, stats.size);
+    if (!range) { res.writeHead(416, { 'Content-Range': `bytes */${stats.size}` }); return res.end(); }
+    const headers = {
+      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+      'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
+      'Accept-Ranges': 'bytes', 'Content-Length': range.end - range.start + 1
+    };
+    if (range.status === 206) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${stats.size}`;
+    res.writeHead(range.status, headers);
+    if (req.method === 'HEAD' || stats.size === 0) return res.end();
+    const stream = fs.createReadStream(file, { start: range.start, end: range.end });
+    stream.on('error', error => {
+      console.error('Не удалось отдать статический файл:', error.message);
+      if (!res.headersSent) send(res, 500, 'Internal server error');
+      else res.destroy(error);
+    });
+    stream.pipe(res);
   });
 }
 

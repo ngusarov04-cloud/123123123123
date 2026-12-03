@@ -38,7 +38,7 @@ const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peer
   remoteStream: null, pendingCandidates: [], voiceActive: false };
 const radioLiveUi = { timer: 0, busy: false, advertisementBusy: false };
 const radioListeningUi = { timer: 0, busy: false, pending: false, listenerId: '' };
-const radioPlayerUi = { busy: false, pendingRefresh: false, trackId: '', unlocked: false, live: null, state: null, volume: 0.7,
+const radioPlayerUi = { busy: false, pendingRefresh: false, trackId: '', unlocked: false, playbackBlocked: false, live: null, state: null, volume: 0.7,
   volumeEditing: false, volumeSaving: 0, volumeSave: Promise.resolve(), volumeEditRevision: 0,
   localVolume: 1, crossfadeTimer: 0, crossfadeFrame: 0, fade: null, historyKey: '' };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
@@ -289,6 +289,13 @@ function finishRadioCrossfade(fade) {
   radioPlayerUi.crossfadeFrame = 0;
   applyRadioMusicVolume();
 }
+function updateRadioFooterVisibility(page = parseHash().page) {
+  const footer = $('#radioFooterInfo');
+  if (!footer) return;
+  const state = radioPlayerUi.state, live = radioPlayerUi.live;
+  const active = !!(state && state.active && state.track) || !!(live && live.active);
+  footer.classList.toggle('hidden', page !== 'radio' || !active);
+}
 function animateRadioCrossfade(fade) {
   const animate = now => {
     if (radioPlayerUi.fade !== fade) return;
@@ -324,13 +331,14 @@ function setRadioStageCover(track) {
   }
 }
 function beginRadioCrossfade(outgoing, incoming, track, startedAt, positionMs, waitForTrackId = '', durationMs = 1500) {
-  if (incoming.dataset.trackId !== track.id || Number(incoming.dataset.radioStartedAt) !== Number(startedAt)) {
+  const sameTrackSource = incoming.dataset.trackId === track.id && incoming.getAttribute('src') === track.fileUrl;
+  if (!sameTrackSource) {
     incoming.pause();
     incoming.src = track.fileUrl;
     incoming.dataset.trackId = track.id;
-    incoming.dataset.radioStartedAt = String(startedAt);
     incoming.load();
   }
+  incoming.dataset.radioStartedAt = String(startedAt);
   const begin = () => {
     if (incoming.dataset.trackId !== track.id) return;
     if (Number.isFinite(incoming.duration)) {
@@ -338,6 +346,7 @@ function beginRadioCrossfade(outgoing, incoming, track, startedAt, positionMs, w
     }
     incoming.volume = 0;
     incoming.play().then(() => {
+      radioPlayerUi.playbackBlocked = false;
       if (outgoing !== incoming) {
         incoming.id = 'radioSharedAudio';
         outgoing.id = 'radioNextAudio';
@@ -356,6 +365,7 @@ function beginRadioCrossfade(outgoing, incoming, track, startedAt, positionMs, w
       applyRadioMusicVolume();
       animateRadioCrossfade(radioPlayerUi.fade);
     }).catch(() => {
+      radioPlayerUi.playbackBlocked = true;
       const enable = $('#radioEnableSound');
       if (enable) enable.classList.remove('hidden');
     });
@@ -518,7 +528,6 @@ async function refreshRadioLiveCard() {
 }
 function updateRadioOnAirBadge() {
   const badge = $('#radioOnAirBadge');
-  const footer = $('#radioFooterInfo');
   if (!badge) return;
   const live = radioPlayerUi.live;
   const state = radioPlayerUi.state;
@@ -526,7 +535,7 @@ function updateRadioOnAirBadge() {
     : live && live.active && live.voiceActive
     ? `В эфире: ${live.speaker || 'ведущий'}` : 'Авто-Диджей';
   badge.classList.toggle('speaking', !!(live && live.active && live.voiceActive));
-  if (footer) footer.classList.toggle('hidden', !(state && state.active && state.track) && !(live && live.active));
+  updateRadioFooterVisibility();
 }
 function updateRadioHeroState(state) {
   const track = state && state.active ? state.track : null;
@@ -702,11 +711,21 @@ function applyRadioPlayerState(state) {
     audio.addEventListener('loadedmetadata', seek, { once: true });
     if (radioAutoPlayAllowed()) {
       audio.play().then(() => {
+        radioPlayerUi.playbackBlocked = false;
         if (enable) enable.classList.add('hidden');
       }).catch(() => {
+        radioPlayerUi.playbackBlocked = true;
         if (enable) enable.classList.remove('hidden');
       });
     } else if (enable) enable.classList.remove('hidden');
+  } else if (audio.paused && !audio.ended && !radioPlayerUi.playbackBlocked && radioAutoPlayAllowed()) {
+    audio.play().then(() => {
+      radioPlayerUi.playbackBlocked = false;
+      if (enable) enable.classList.add('hidden');
+    }).catch(() => {
+      radioPlayerUi.playbackBlocked = true;
+      if (enable) enable.classList.remove('hidden');
+    });
   } else if (!audio.paused && Number.isFinite(audio.duration)) {
     const target = Math.max(0, Number(state.positionMs || 0) / 1000);
     if (Math.abs(audio.currentTime - target) > 5) {
@@ -740,6 +759,7 @@ function startRadioBackgroundSync() {
   players.forEach(audio => {
     audio.addEventListener('play', () => {
       radioPlayerUi.unlocked = true;
+      radioPlayerUi.playbackBlocked = false;
       $('#radioEnableSound')?.classList.add('hidden');
       reportRadioListening();
     });
@@ -771,6 +791,7 @@ function enableRadioSound() {
   if (radioPlayerUi.fade || current && next && next.dataset.trackId === current.id) players.push(next);
   const activePlayers = players.filter(audio => audio && (audio.src || audio.srcObject));
   radioPlayerUi.unlocked = true;
+  radioPlayerUi.playbackBlocked = false;
   if (!activePlayers.length) { refreshRadioPlayer(); return; }
   Promise.all(activePlayers.map(audio => audio.play())).then(() => {
     const button = $('#radioEnableSound');
@@ -780,6 +801,8 @@ function enableRadioSound() {
 }
 async function playRadioTrackForAll(track, button) {
   radioPlayerUi.unlocked = true;
+  radioPlayerUi.playbackBlocked = false;
+  primeRadioPlaybackFromGesture(track);
   button.disabled = true;
   try {
     await api('POST', '/radio/player/play', { trackId: track.id });
@@ -792,10 +815,28 @@ async function playRadioTrackForAll(track, button) {
     button.disabled = false;
   }
 }
+function primeRadioPlaybackFromGesture(track) {
+  const incoming = $('#radioNextAudio');
+  if (!incoming || !track || !track.fileUrl) return;
+  incoming.pause();
+  if (incoming.dataset.trackId !== track.id || incoming.getAttribute('src') !== track.fileUrl) {
+    incoming.src = track.fileUrl;
+    incoming.dataset.trackId = track.id;
+    delete incoming.dataset.radioStartedAt;
+    incoming.load();
+  }
+  incoming.volume = 0;
+  incoming.play().catch(() => {
+    radioPlayerUi.playbackBlocked = true;
+    $('#radioEnableSound')?.classList.remove('hidden');
+  });
+}
 async function playRadioAdvertisement(button) {
   if (radioLiveUi.advertisementBusy) return;
   radioLiveUi.advertisementBusy = true;
   radioPlayerUi.unlocked = true;
+  radioPlayerUi.playbackBlocked = false;
+  primeRadioPlaybackFromGesture({ id: 'podolsk-radio-advertisement', fileUrl: '/radio-advertisement.mp3' });
   button.disabled = true;
   try {
     await api('POST', '/radio/player/advertisement', {});
@@ -1367,6 +1408,7 @@ async function route(keepScroll) {
   keepScroll = keepScroll === true;
   const n = ++nav;
   const { page, id, query } = parseHash();
+  updateRadioFooterVisibility(page);
   if (page !== 'login') lastPage = location.hash || '#/';
   try {
     const [m, u] = await Promise.all([api('GET', '/meta'), api('GET', '/me')]);
@@ -2562,7 +2604,6 @@ async function viewRadio() {
       <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
         <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
         <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div>
-        <div class="radio-stage-eq">${Array.from({ length: 19 }, (_, i) => `<i style="--bar:${12 + ((i * 17 + 9) % 28)}px;--delay:${(i % 7) * -0.13}s"></i>`).join('')}</div>
         <span class="radio-stage-caption"><b>PODOLSK</b><small>RADIO · ON AIR</small></span>
       </div>
       <div class="radio-onair-grid">
