@@ -38,9 +38,10 @@ const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peer
   remoteStream: null, pendingCandidates: [], voiceActive: false };
 const radioLiveUi = { timer: 0, busy: false, advertisementBusy: false };
 const radioListeningUi = { timer: 0, busy: false, pending: false, listenerId: '' };
+let radioIdentityLoaded = false, radioPlaybackEnabled = true;
 const radioPlayerUi = { busy: false, pendingRefresh: false, trackId: '', unlocked: false, playbackBlocked: false, live: null, state: null, volume: 0.7,
   volumeEditing: false, volumeSaving: 0, volumeSave: Promise.resolve(), volumeEditRevision: 0,
-  localVolume: 1, crossfadeTimer: 0, crossfadeFrame: 0, fade: null, historyKey: '' };
+  localVolume: 1, crossfadeTimer: 0, crossfadeFrame: 0, fade: null, historyKey: '', resumeTimer: 0 };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
 const ICON_TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 2.9c.9-.3 1.7.2 1.4 1.4Z"/></svg>';
 const RADIO_ICONS = {
@@ -166,6 +167,13 @@ const store = {
 function radioPreferenceKey(name) {
   return `podolsk.radio.${me && me.id ? me.id : 'guest'}.${name}`;
 }
+function hasRadioPlaybackControls() {
+  return !!(me && (me.canManageRadio || me.canMaintenance));
+}
+function getRadioPlaybackEnabled() {
+  const saved = store.get(radioPreferenceKey('playback'));
+  return saved == null ? !hasRadioPlaybackControls() : saved === '1';
+}
 function getRadioFavorites() {
   return new Set((store.get(radioPreferenceKey('favorites')) || '').split(',').filter(Boolean));
 }
@@ -231,7 +239,9 @@ function setRadioTalkActive(active) {
 function radioMusicVolume() {
   const global = Math.max(0, Math.min(1, Number(radioPlayerUi.volume) || 0));
   const local = Math.max(0, Math.min(1, Number(radioPlayerUi.localVolume) || 0));
-  return global * local * (radioVoice.voiceActive ? .5 : 1);
+  return radioIdentityLoaded && radioPlaybackEnabled
+    ? global * local * (radioVoice.voiceActive ? .5 : 1)
+    : 0;
 }
 function applyRadioMusicVolume() {
   const base = radioMusicVolume();
@@ -251,7 +261,7 @@ function applyRadioMusicVolume() {
   if (next) next.volume = 0;
 }
 function radioAutoPlayAllowed() {
-  return !(me && (me.canManageRadio || me.canMaintenance)) || radioPlayerUi.unlocked;
+  return radioIdentityLoaded && radioPlaybackEnabled;
 }
 function clearRadioNextAudio() {
   const audio = $('#radioNextAudio');
@@ -261,6 +271,29 @@ function clearRadioNextAudio() {
   delete audio.dataset.trackId;
   delete audio.dataset.radioStartedAt;
   audio.load();
+}
+function stopLocalRadioPlayback() {
+  clearTimeout(radioPlayerUi.crossfadeTimer);
+  radioPlayerUi.crossfadeTimer = 0;
+  if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
+  radioPlayerUi.crossfadeFrame = 0;
+  radioPlayerUi.fade = null;
+  radioPlayerUi.trackId = '';
+  for (const audio of new Set([$('#radioSharedAudio'), $('#radioNextAudio')])) {
+    if (!audio) continue;
+    audio.pause();
+    audio.volume = 0;
+    audio.removeAttribute('src');
+    delete audio.dataset.trackId;
+    delete audio.dataset.radioStartedAt;
+    audio.load();
+  }
+  const remote = $('#radioRemoteAudio audio');
+  if (remote) {
+    remote.pause();
+    remote.volume = 0;
+  }
+  $('#radioEnableSound')?.classList.add('hidden');
 }
 function scheduleRadioCrossfade(state) {
   clearTimeout(radioPlayerUi.crossfadeTimer);
@@ -414,16 +447,27 @@ function showRadioRemoteAudio() {
   const target = $('#radioRemoteAudio');
   if (!target || !radioVoice.remoteStream) return;
   const existing = $('audio', target);
-  if (existing && existing.srcObject === radioVoice.remoteStream) return;
+  if (existing && existing.srcObject === radioVoice.remoteStream) {
+    if (!radioAutoPlayAllowed()) {
+      existing.pause();
+      existing.volume = 0;
+    } else if (existing.paused) {
+      existing.volume = radioMusicVolume();
+      existing.play().catch(() => $('#radioEnableSound')?.classList.remove('hidden'));
+    }
+    return;
+  }
   target.innerHTML = '';
   const audio = document.createElement('audio');
   audio.className = 'radio-voice-player'; audio.controls = false;
   audio.setAttribute('aria-label', 'Голос ведущего'); audio.srcObject = radioVoice.remoteStream;
   target.appendChild(audio);
   if (!radioAutoPlayAllowed()) {
-    $('#radioEnableSound')?.classList.remove('hidden');
+    audio.pause();
+    audio.volume = 0;
     return;
   }
+  audio.volume = radioMusicVolume();
   audio.play().catch(() => {
     const status = $('#radioLiveStatus');
     const enable = $('#radioEnableSound');
@@ -660,6 +704,12 @@ function applyRadioPlayerState(state) {
     if (track.coverUrl) { cover.src = track.coverUrl; cover.classList.remove('hidden'); }
     else { cover.removeAttribute('src'); cover.classList.add('hidden'); }
   }
+  if (!radioAutoPlayAllowed()) {
+    stopLocalRadioPlayback();
+    if (enable) enable.classList.add('hidden');
+    renderRadioHistory(state.history || []);
+    return;
+  }
   const activeFade = radioPlayerUi.fade;
   if (activeFade) {
     if (activeFade.incoming.dataset.trackId === track.id) {
@@ -757,6 +807,30 @@ async function refreshRadioPlayer() {
     }
   }
 }
+function resumeRadioAfterVisibility() {
+  if (document.visibilityState === 'hidden' || !radioAutoPlayAllowed()) return;
+  radioPlayerUi.playbackBlocked = false;
+  refreshRadioLiveCard();
+  refreshRadioPlayer().then(() => {
+    if (!radioAutoPlayAllowed()) return;
+    applyRadioMusicVolume();
+    const fade = radioPlayerUi.fade;
+    const players = fade ? [fade.outgoing, fade.incoming] : [$('#radioSharedAudio')];
+    const remote = $('#radioRemoteAudio audio');
+    if (remote && remote.srcObject) players.push(remote);
+    for (const audio of players) {
+      if (!audio || (!audio.src && !audio.srcObject) || !audio.paused) continue;
+      audio.play().then(() => {
+        radioPlayerUi.playbackBlocked = false;
+        $('#radioEnableSound')?.classList.add('hidden');
+      }).catch(() => {
+        radioPlayerUi.playbackBlocked = true;
+        $('#radioEnableSound')?.classList.remove('hidden');
+      });
+    }
+    reportRadioListening();
+  });
+}
 function startRadioBackgroundSync() {
   if (DEMO) return;
   const players = [$('#radioSharedAudio'), $('#radioNextAudio')].filter(Boolean);
@@ -772,6 +846,14 @@ function startRadioBackgroundSync() {
   });
   const enable = $('#radioEnableSound');
   if (enable) enable.onclick = enableRadioSound;
+  const scheduleResume = () => {
+    if (document.visibilityState === 'hidden') return;
+    clearTimeout(radioPlayerUi.resumeTimer);
+    radioPlayerUi.resumeTimer = setTimeout(resumeRadioAfterVisibility, 120);
+  };
+  document.addEventListener('visibilitychange', scheduleResume);
+  window.addEventListener('pageshow', scheduleResume);
+  window.addEventListener('focus', scheduleResume);
   refreshRadioLiveCard();
   refreshRadioPlayer();
   reportRadioListening();
@@ -790,23 +872,64 @@ function startRadioBackgroundSync() {
   }, { once: true });
 }
 function enableRadioSound() {
-  const players = [$('#radioSharedAudio'), $('#radioRemoteAudio audio')];
-  const next = $('#radioNextAudio'), current = radioPlayerUi.state && radioPlayerUi.state.track;
+  const audio = $('#radioSharedAudio');
+  const state = radioPlayerUi.state;
+  const current = state && state.track;
+  if (radioPlaybackEnabled && current && audio
+    && (audio.dataset.trackId !== current.id || audio.getAttribute('src') !== current.fileUrl)) {
+    audio.src = current.fileUrl;
+    audio.dataset.trackId = current.id;
+    audio.dataset.radioStartedAt = String(radioPlayerUi.state.startedAt);
+    audio.load();
+    audio.addEventListener('loadedmetadata', () => {
+      if (audio.dataset.trackId !== current.id || !Number.isFinite(audio.duration)) return;
+      const target = Math.max(0, Number(state.positionMs || 0) / 1000);
+      try { audio.currentTime = Math.min(target, Math.max(0, audio.duration - .25)); } catch {}
+    }, { once: true });
+  }
+  const players = [audio, $('#radioRemoteAudio audio')];
+  const next = $('#radioNextAudio');
   if (radioPlayerUi.fade || current && next && next.dataset.trackId === current.id) players.push(next);
   const activePlayers = players.filter(audio => audio && (audio.src || audio.srcObject));
   radioPlayerUi.unlocked = true;
   radioPlayerUi.playbackBlocked = false;
+  applyRadioMusicVolume();
   if (!activePlayers.length) { refreshRadioPlayer(); return; }
   Promise.all(activePlayers.map(audio => audio.play())).then(() => {
     const button = $('#radioEnableSound');
     if (button) button.classList.add('hidden');
     refreshRadioPlayer();
-  }).catch(error => toast('Не удалось включить звук: ' + error.message, 'err'));
+  }).catch(error => {
+    radioPlayerUi.playbackBlocked = true;
+    $('#radioEnableSound')?.classList.remove('hidden');
+    toast('Не удалось включить звук: ' + error.message, 'err');
+  });
+}
+function updateRadioPlaybackToggle() {
+  const button = $('#radioLocalPlaybackToggle');
+  if (!button) return;
+  button.textContent = radioPlaybackEnabled ? 'Выключить радио у меня' : 'Включить радио';
+  button.setAttribute('aria-pressed', String(radioPlaybackEnabled));
+}
+function toggleRadioLocalPlayback() {
+  radioPlaybackEnabled = !radioPlaybackEnabled;
+  store.set(radioPreferenceKey('playback'), radioPlaybackEnabled ? '1' : '0');
+  updateRadioPlaybackToggle();
+  if (radioPlaybackEnabled) {
+    enableRadioSound();
+    return;
+  }
+  radioPlayerUi.unlocked = false;
+  stopLocalRadioPlayback();
+  $('#radioEnableSound')?.classList.add('hidden');
+  reportRadioListening();
 }
 async function playRadioTrackForAll(track, button) {
-  radioPlayerUi.unlocked = true;
-  radioPlayerUi.playbackBlocked = false;
-  primeRadioPlaybackFromGesture(track);
+  if (radioPlaybackEnabled) {
+    radioPlayerUi.unlocked = true;
+    radioPlayerUi.playbackBlocked = false;
+    primeRadioPlaybackFromGesture(track);
+  }
   button.disabled = true;
   try {
     await api('POST', '/radio/player/play', { trackId: track.id });
@@ -838,9 +961,11 @@ function primeRadioPlaybackFromGesture(track) {
 async function playRadioAdvertisement(button) {
   if (radioLiveUi.advertisementBusy) return;
   radioLiveUi.advertisementBusy = true;
-  radioPlayerUi.unlocked = true;
-  radioPlayerUi.playbackBlocked = false;
-  primeRadioPlaybackFromGesture({ id: 'podolsk-radio-advertisement', fileUrl: '/radio-advertisement.mp3' });
+  if (radioPlaybackEnabled) {
+    radioPlayerUi.unlocked = true;
+    radioPlayerUi.playbackBlocked = false;
+    primeRadioPlaybackFromGesture({ id: 'podolsk-radio-advertisement', fileUrl: '/radio-advertisement.mp3' });
+  }
   button.disabled = true;
   try {
     await api('POST', '/radio/player/advertisement', {});
@@ -1418,8 +1543,13 @@ async function route(keepScroll) {
     const [m, u] = await Promise.all([api('GET', '/meta'), api('GET', '/me')]);
     if (n !== nav) return;
     meta = m; me = u.user;
+    radioIdentityLoaded = true;
+    radioPlaybackEnabled = getRadioPlaybackEnabled();
     radioPlayerUi.localVolume = getRadioLocalVolume();
+    if (!radioPlaybackEnabled) stopLocalRadioPlayback();
     applyRadioMusicVolume();
+    updateRadioPlaybackToggle();
+    if (radioPlaybackEnabled && radioPlayerUi.state) applyRadioPlayerState(radioPlayerUi.state);
     drawShell();
     if (page === 'login') {
       showMaintenance(false);
@@ -2579,6 +2709,7 @@ async function viewRadio() {
       : player.upNextSource === 'resume' ? 'Трек продолжится с места остановки' : 'Выбран авто-диджеем';
   const volumeControl = `<section class="panel radio-volume-panel">
     <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('volume')}<div><span class="radio-mini-label">АУДИО</span><h2>Настрой звук под себя</h2></div></div><span class="radio-access">Только у меня</span></div>
+    ${hasRadioPlaybackControls() ? `<div class="radio-local-playback-control"><span><b>Воспроизведение на этом устройстве</b><small>Не влияет на эфир и других слушателей</small></span><button type="button" class="radio-local-playback-toggle" id="radioLocalPlaybackToggle" aria-pressed="${radioPlaybackEnabled}">${radioPlaybackEnabled ? 'Выключить радио у меня' : 'Включить радио'}</button></div>` : ''}
     <label class="radio-volume-control" for="radioLocalVolume"><span class="radio-volume-description"><b>Личная громкость</b><small>Изменения слышишь только ты</small></span><span class="radio-volume-input"><input id="radioLocalVolume" type="range" min="0" max="100" step="1" value="${Math.round(radioPlayerUi.localVolume * 100)}" aria-label="Моя громкость радио"><b id="radioLocalVolumeValue">${Math.round(radioPlayerUi.localVolume * 100)}%</b></span></label>
     ${canManageRadio ? `<label class="radio-volume-control" for="radioGlobalVolume"><span class="radio-volume-description"><b>Общая громкость</b><small>Уровень для всех слушателей</small></span><span class="radio-volume-input"><input id="radioGlobalVolume" type="range" min="0" max="100" step="1" value="${Math.round(radioPlayerUi.volume * 100)}" aria-label="Общая громкость радио"><b id="radioVolumeValue">${Math.round(radioPlayerUi.volume * 100)}%</b></span></label>` : ''}
   </section>`;
@@ -2721,6 +2852,8 @@ async function viewRadio() {
       applyRadioMusicVolume();
     };
   }
+  const playbackToggle = $('#radioLocalPlaybackToggle');
+  if (playbackToggle) playbackToggle.onclick = toggleRadioLocalPlayback;
   bindRadioLiveControls(live);
   $$('[data-radio-play]', content).forEach(button => button.onclick = () => {
     const track = items.find(item => item.id === button.dataset.radioPlay);
