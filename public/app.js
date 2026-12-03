@@ -594,15 +594,30 @@ function updateRadioHeroState(state) {
   const currentDetail = $('#radioCurrentDetail');
   const currentSymbol = $('#radioCurrentSymbol');
   const currentDot = $('#radioCurrentDot');
+  const currentCard = $('#radioCurrentCard');
   const nextLabel = $('#radioNextLabel');
   const nextTitle = $('#radioNextTitle');
   const nextDetail = $('#radioNextDetail');
   const nextSymbol = $('#radioNextSymbol');
   const livePill = $('#radioLivePill');
   const stage = $('#radioStage');
+  if (currentCard) {
+    currentCard.classList.toggle('is-playing', !!track);
+    currentCard.classList.toggle('is-advertisement', advertisement);
+    currentCard.classList.toggle('is-jingle', ident);
+  }
   if (currentLabel) currentLabel.textContent = advertisement ? 'РЕКЛАМА В ЭФИРЕ'
     : track ? ident ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ';
-  if (currentTitle) currentTitle.textContent = track ? track.title : 'Ожидаем трек';
+  if (currentTitle) {
+    const trackKey = track ? `${track.id}:${state.startedAt}` : 'idle';
+    if (currentTitle.dataset.radioTrackKey !== trackKey) {
+      currentTitle.dataset.radioTrackKey = trackKey;
+      currentTitle.classList.remove('radio-track-reveal');
+      currentTitle.offsetWidth;
+      currentTitle.classList.add('radio-track-reveal');
+    }
+    currentTitle.textContent = track ? track.title : 'Ожидаем трек';
+  }
   if (currentDetail) currentDetail.textContent = advertisement ? 'Рекламный ролик · тихая музыкальная подложка'
     : ident ? 'Заставка перед композицией' : track ? track.artist || 'Авто-Диджей' : 'Авто-Диджей';
   if (currentSymbol) currentSymbol.innerHTML = radioIcon(advertisement ? 'megaphone' : ident ? 'spark' : 'signal');
@@ -813,8 +828,13 @@ function resumeRadioAfterVisibility() {
   refreshRadioLiveCard();
   refreshRadioPlayer().then(() => {
     if (!radioAutoPlayAllowed()) return;
-    applyRadioMusicVolume();
     const fade = radioPlayerUi.fade;
+    if (fade) {
+      if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
+      radioPlayerUi.crossfadeFrame = 0;
+      animateRadioCrossfade(fade);
+    }
+    applyRadioMusicVolume();
     const players = fade ? [fade.outgoing, fade.incoming] : [$('#radioSharedAudio')];
     const remote = $('#radioRemoteAudio audio');
     if (remote && remote.srcObject) players.push(remote);
@@ -2742,7 +2762,7 @@ async function viewRadio() {
         <span class="radio-stage-caption"><b>PODOLSK</b><small>RADIO · ON AIR</small></span>
       </div>
       <div class="radio-onair-grid">
-        <article class="radio-onair-item"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioCurrentSymbol">${radioIcon(currentIsAdvertisement ? 'megaphone' : currentIsJingle ? 'spark' : 'signal')}</span><span class="radio-onair-label" id="radioCurrentLabel">${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? currentIsJingle ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><i class="radio-onair-dot ${player.track ? 'is-live' : ''}" id="radioCurrentDot"></i></div><strong id="radioCurrentTitle">${esc(player.track ? player.track.title : 'Ожидаем трек')}</strong><span class="radio-onair-detail" id="radioCurrentDetail">${esc(currentIsAdvertisement ? 'Рекламный ролик · тихая музыкальная подложка' : currentIsJingle ? 'Заставка перед композицией' : player.track && player.track.artist || 'Авто-Диджей')}</span></article>
+        <article class="radio-onair-item radio-current-card" id="radioCurrentCard"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioCurrentSymbol">${radioIcon(currentIsAdvertisement ? 'megaphone' : currentIsJingle ? 'spark' : 'signal')}</span><span class="radio-onair-label" id="radioCurrentLabel">${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? currentIsJingle ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><i class="radio-onair-dot ${player.track ? 'is-live' : ''}" id="radioCurrentDot"></i></div><strong class="radio-current-title" id="radioCurrentTitle">${esc(player.track ? player.track.title : 'Ожидаем трек')}</strong><span class="radio-onair-detail" id="radioCurrentDetail">${esc(currentIsAdvertisement ? 'Рекламный ролик · тихая музыкальная подложка' : currentIsJingle ? 'Заставка перед композицией' : player.track && player.track.artist || 'Авто-Диджей')}</span></article>
         <article class="radio-onair-item radio-onair-next"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioNextSymbol">${radioIcon(currentIsAdvertisement ? 'history' : 'playlist')}</span><span class="radio-onair-label" id="radioNextLabel">${currentIsAdvertisement ? 'ПОСЛЕ РЕКЛАМЫ' : 'ПОСЛЕ ДЖИНГЛА'}</span></div><strong id="radioNextTitle">${esc(upNextTrack ? upNextTrack.title : currentIsAdvertisement ? 'Очередь продолжится после ролика' : 'Пока нет трека в очереди')}</strong><span class="radio-onair-detail" id="radioNextDetail">${esc(upNextTrack ? upNextBy : currentIsAdvertisement ? 'Эфир автоматически вернётся к музыке' : 'Следующая композиция появится здесь')}</span></article>
       </div>
     </section>
