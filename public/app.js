@@ -228,12 +228,15 @@ function setRadioTalkActive(active) {
     ? 'Вы говорите в эфире. Нажмите «Закончить говорить», чтобы выключить микрофон.'
     : 'Эфир идёт. Микрофон выключен, музыка играет на обычной громкости.';
 }
+function radioMusicVolume() {
+  const global = Math.max(0, Math.min(1, Number(radioPlayerUi.volume) || 0));
+  const local = Math.max(0, Math.min(1, Number(radioPlayerUi.localVolume) || 0));
+  return global * local * (radioVoice.voiceActive ? .5 : 1);
+}
 function applyRadioMusicVolume() {
-  const volume = Math.max(0, Math.min(1, Number(radioPlayerUi.volume) || 0));
-  const master = volume * Math.max(0, Math.min(1, Number(radioPlayerUi.localVolume) || 0));
-  const base = radioVoice.voiceActive ? master * .5 : master;
+  const base = radioMusicVolume();
   const remote = $('#radioRemoteAudio audio');
-  if (remote) remote.volume = master;
+  if (remote) remote.volume = base;
   if (radioPlayerUi.fade) {
     if (radioPlayerUi.fade.single) {
       radioPlayerUi.fade.incoming.volume = base * radioPlayerUi.fade.progress;
@@ -344,7 +347,8 @@ function beginRadioCrossfade(outgoing, incoming, track, startedAt, positionMs, w
     if (Number.isFinite(incoming.duration)) {
       try { incoming.currentTime = Math.min(Math.max(0, Number(positionMs) / 1000), Math.max(0, incoming.duration - .25)); } catch {}
     }
-    incoming.volume = 0;
+    const single = outgoing === incoming;
+    incoming.volume = single ? radioMusicVolume() : 0;
     incoming.play().then(() => {
       radioPlayerUi.playbackBlocked = false;
       if (outgoing !== incoming) {
@@ -352,7 +356,7 @@ function beginRadioCrossfade(outgoing, incoming, track, startedAt, positionMs, w
         outgoing.id = 'radioNextAudio';
       }
       radioPlayerUi.trackId = track.id;
-      radioPlayerUi.fade = { incoming, outgoing, single: outgoing === incoming, progress: 0,
+      radioPlayerUi.fade = single ? null : { incoming, outgoing, progress: 0,
         startedAt: performance.now(), durationMs: Math.max(100, Number(durationMs) || 1500), waitForTrackId };
       const title = $('#radioNowPlaying');
       if (title) title.textContent = track.title;
@@ -363,7 +367,7 @@ function beginRadioCrossfade(outgoing, incoming, track, startedAt, positionMs, w
         else { cover.removeAttribute('src'); cover.classList.add('hidden'); }
       }
       applyRadioMusicVolume();
-      animateRadioCrossfade(radioPlayerUi.fade);
+      if (radioPlayerUi.fade) animateRadioCrossfade(radioPlayerUi.fade);
     }).catch(() => {
       radioPlayerUi.playbackBlocked = true;
       const enable = $('#radioEnableSound');
