@@ -3537,7 +3537,7 @@ function showRadioSoundBanner() {
   banner.classList.remove('hidden', 'show');
   void banner.offsetWidth;
   requestAnimationFrame(() => banner.classList.add('show'));
-  radioSoundBannerTimer = setTimeout(hideRadioSoundBanner, 2500);
+  radioSoundBannerTimer = setTimeout(hideRadioSoundBanner, 3000);
 }
 async function watchServerBoot() {
   if (DEMO) return;

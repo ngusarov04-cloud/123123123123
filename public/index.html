@@ -659,13 +659,15 @@ body.auth-mode .site-footer { margin-top: 20px; }
   .rb-ring, .rb-check { animation: none !important; stroke-dashoffset: 0 !important; }
   .rb-spark { display: none; } .rb-bar { animation: none !important; }
 }
-.radio-sound-banner { border-color:rgba(110,168,255,.55); box-shadow:0 20px 54px rgba(0,0,0,.5),0 0 0 1px rgba(110,168,255,.16),0 0 44px -8px rgba(110,168,255,.38); }
+.radio-sound-banner { left:auto; right:20px; width:min(420px,calc(100vw - 32px)); transform:translateX(24px) translateY(-8px) scale(.98); border-color:rgba(110,168,255,.55); box-shadow:0 20px 54px rgba(0,0,0,.5),0 0 0 1px rgba(110,168,255,.16),0 0 44px -8px rgba(110,168,255,.38); }
+.radio-sound-banner.show { transform:translateX(0) translateY(0) scale(1); }
+@media(max-width:860px) { .radio-sound-banner { top:auto; bottom:16px; right:12px; width:min(420px,calc(100vw - 24px)); } }
 .radio-sound-banner::before { background:radial-gradient(140px 90px at 34px 50%,rgba(110,168,255,.3),transparent 70%),linear-gradient(100deg,transparent 30%,rgba(167,139,250,.15) 50%,transparent 70%); }
 .radio-sound-banner .rb-icon { border:1px solid rgba(110,168,255,.4); border-radius:50%; background:rgba(110,168,255,.12); color:#8cc0ff; font-size:25px; }
 .radio-sound-banner .rb-kicker { color:#8cc0ff; }
 .radio-sound-banner .rb-live { background:#6ea8ff; box-shadow:0 0 0 0 rgba(110,168,255,.7); }
 .radio-sound-banner .rb-bar { background:linear-gradient(90deg,#6ea8ff,#a78bfa); }
-.radio-sound-banner.show .rb-bar { animation:radioSoundBannerBar 2.5s linear forwards; transform:scaleX(1); }
+.radio-sound-banner.show .rb-bar { animation:radioSoundBannerBar 3s linear forwards; transform:scaleX(1); }
 @keyframes radioSoundBannerBar { from { transform:scaleX(1); } to { transform:scaleX(0); } }
 .technical-restart-banner { border-color:rgba(240,136,62,.65); box-shadow:0 20px 54px rgba(0,0,0,.5),0 0 0 1px rgba(240,136,62,.16),0 0 44px -8px rgba(240,136,62,.4); }
 .technical-restart-banner::before { background:radial-gradient(140px 90px at 34px 50%,rgba(240,136,62,.3),transparent 70%),linear-gradient(100deg,transparent 30%,rgba(255,196,105,.15) 50%,transparent 70%); }
