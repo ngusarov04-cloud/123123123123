@@ -2828,7 +2828,7 @@ async function viewRadio() {
     const status = request ? `<span class="radio-request-state">${queuedRequest ? `В очереди · место ${queuedRequest.position} · ${formatRadioEta(queuedRequest.etaMs)}` : request.status === 'approved' ? 'В очереди · прозвучит автоматически' : 'Заявка отправлена'}</span>` : '';
     const reported = openReportsByTrack.has(track.id);
     const reportButton = canRequestRadio
-      ? `<button type="button" class="radio-report-button ${reported ? 'is-reported' : ''}" data-radio-report="${esc(track.id)}" ${reported ? 'disabled' : ''} aria-label="${reported ? 'Жалоба уже отправлена' : 'Сообщить о проблеме с треком'}" title="${reported ? 'Жалоба уже отправлена' : 'Сообщить о проблеме с треком'}">${reported ? '✓' : '!'}</button>` : '';
+      ? `<button type="button" class="radio-report-button ${reported ? 'is-reported' : ''}" data-radio-report="${esc(track.id)}" ${reported ? 'disabled' : ''} aria-label="${reported ? 'Жалоба уже отправлена' : 'Сообщить о проблеме с треком'}" title="${reported ? 'Жалоба уже отправлена' : 'Сообщить о проблеме с треком'}">${reported ? '✓' : '⚠️'}</button>` : '';
     const favorite = favorites.has(track.id);
     return `<article class="radio-order-row" data-radio-track-id="${esc(track.id)}" data-radio-search="${esc((track.title + ' ' + track.artist + ' ' + track.uploader).toLowerCase())}">
       <div class="radio-order-art" aria-hidden="true">${track.coverUrl ? `<img src="${esc(track.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'}</div>
