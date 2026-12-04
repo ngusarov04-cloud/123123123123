@@ -798,22 +798,27 @@ const radioListeners = new Map();
 const radioRecentListeners = new Map();
 const RADIO_LISTENER_TTL_MS = 60000;
 const RADIO_TRACK_CROSSFADE_MS = 1500;
-const RADIO_IDENT_CROSSFADE_MS = 650;
 const RADIO_ADVERTISEMENT = {
   id: 'podolsk-radio-advertisement', title: 'Рекламная пауза · Радио Подольска',
   artist: 'Podolsk RP', fileUrl: '/radio-advertisement.mp3', durationMs: 24138
 };
 const RADIO_HOUR_MS = 60 * 60 * 1000;
 const RADIO_IDENT_TRACKS = [
-  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-1.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 9820 + RADIO_IDENT_CROSSFADE_MS },
-  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-2.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 12560 + RADIO_IDENT_CROSSFADE_MS },
-  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-3.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 11030 + RADIO_IDENT_CROSSFADE_MS }
+  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-1.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 9820 },
+  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-2.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 12560 },
+  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-3.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 11030 }
 ];
 function nextRadioIdent() {
   const index = Number.isInteger(radioPlayerState.identIndex)
     ? (radioPlayerState.identIndex + 1) % RADIO_IDENT_TRACKS.length
     : 0;
   radioPlayerState.identIndex = index;
+  return RADIO_IDENT_TRACKS[index];
+}
+function peekNextRadioIdent() {
+  const index = Number.isInteger(radioPlayerState.identIndex)
+    ? (radioPlayerState.identIndex + 1) % RADIO_IDENT_TRACKS.length
+    : 0;
   return RADIO_IDENT_TRACKS[index];
 }
 function findRadioTrack(id) {
@@ -827,10 +832,11 @@ function isRadioIdent(track) {
 function isRadioAdvertisement(track) {
   return !!track && track.id === RADIO_ADVERTISEMENT.id;
 }
-function radioCrossfadeDuration(track) {
-  if (isRadioAdvertisement(track)) return RADIO_TRACK_CROSSFADE_MS;
-  const durationMs = isRadioIdent(track) ? track.durationMs : Number(track && track.durationMs) || 0;
-  const preferred = isRadioIdent(track) ? RADIO_IDENT_CROSSFADE_MS : RADIO_TRACK_CROSSFADE_MS;
+function radioCrossfadeDuration(track, nextTrack) {
+  if (isRadioIdent(track) || isRadioAdvertisement(track)
+    || isRadioIdent(nextTrack) || isRadioAdvertisement(nextTrack)) return 0;
+  const durationMs = Number(track && track.durationMs) || 0;
+  const preferred = RADIO_TRACK_CROSSFADE_MS;
   return durationMs > 0 ? Math.min(preferred, Math.floor(durationMs / 4)) : 0;
 }
 function firstQueuedRadioRequest(excludeId) {
@@ -944,15 +950,16 @@ function ensureRadioPlayer(now = Date.now()) {
   if (isRadioIdent(current)) syncApprovedRadioRequest();
   else syncRadioNextPreview(current);
   const durationMs = isRadioIdent(current) ? current.durationMs : Number(current.durationMs) || 0;
-  const crossfadeMs = radioCrossfadeDuration(current);
+  const next = findRadioTrack(radioPlayerState.nextTrackId)
+    || (isRadioIdent(current) ? chooseNextRadioTrack(radioPlayerState.lastTrackId).track : peekNextRadioIdent());
+  const crossfadeMs = radioCrossfadeDuration(current, next);
   const transitionAt = radioPlayerState.startedAt + durationMs - crossfadeMs;
   if (durationMs > 0 && now >= transitionAt) {
     if (!isRadioIdent(current)) radioPlayerState.lastTrackId = current.id;
-    const next = findRadioTrack(radioPlayerState.nextTrackId)
-      || (isRadioIdent(current) ? chooseNextRadioTrack(radioPlayerState.lastTrackId).track : nextRadioIdent());
-    if (next) {
-      setRadioPlayerTrack(next, isRadioIdent(next) ? 'ident' : 'auto', transitionAt);
-      current = next;
+    const transitionTrack = next || (isRadioIdent(current) ? chooseNextRadioTrack(radioPlayerState.lastTrackId).track : nextRadioIdent());
+    if (transitionTrack) {
+      setRadioPlayerTrack(transitionTrack, isRadioIdent(transitionTrack) ? 'ident' : 'auto', transitionAt);
+      current = transitionTrack;
     }
   }
   return current;
@@ -1003,7 +1010,8 @@ function radioPlayerRoute(method, pathname, me, body) {
     const upNextRequest = (db.radioRequests || []).find(item => item.id === upNextRequestId && item.status === 'approved');
     const upNextUser = upNextRequest && db.users[upNextRequest.userId];
     const durationMs = current && (isRadioIdent(current) ? current.durationMs : Number(current.durationMs) || 0);
-    const crossfadeMs = current ? radioCrossfadeDuration(current) : 0;
+    const nextForCrossfade = nextTrack || (current && !isRadioIdent(current) && !isRadioAdvertisement(current) ? peekNextRadioIdent() : null);
+    const crossfadeMs = current ? radioCrossfadeDuration(current, nextForCrossfade) : 0;
     const transitionAt = durationMs > 0 ? radioPlayerState.startedAt + durationMs - crossfadeMs : 0;
     const nextTrackPositionMs = resume && nextTrack ? Math.max(0, Number(resume.positionMs) - crossfadeMs) : 0;
     const requestQueue = (db.radioRequests || []).filter(item => item.status === 'approved' && findRadioTrack(item.trackId))
@@ -1014,7 +1022,8 @@ function radioPlayerRoute(method, pathname, me, body) {
       const resumeState = radioPlayerState.advertisementResume;
       const resumeTrack = resumeState && findRadioTrack(resumeState.trackId);
       const resumeDuration = resumeTrack && (isRadioIdent(resumeTrack) ? resumeTrack.durationMs : Number(resumeTrack.durationMs) || 0);
-      const resumeCrossfade = resumeTrack ? radioCrossfadeDuration(resumeTrack) : 0;
+      const resumeNextTrack = resumeState && findRadioTrack(resumeState.nextTrackId);
+      const resumeCrossfade = resumeTrack ? radioCrossfadeDuration(resumeTrack, resumeNextTrack) : 0;
       const resumePositionMs = Math.max(0, Number(resumeState && resumeState.positionMs) || 0);
       firstRequestEtaMs = Math.max(0, RADIO_ADVERTISEMENT.durationMs - Math.max(0, now - radioPlayerState.startedAt));
       if (resumeTrack) firstRequestEtaMs += resumeDuration

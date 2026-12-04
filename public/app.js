@@ -265,6 +265,10 @@ function applyRadioMusicVolume() {
 function radioAutoPlayAllowed() {
   return radioIdentityLoaded && radioPlaybackEnabled;
 }
+function isRadioAnnouncementTrack(track) {
+  const id = String(track && track.id || '');
+  return id === 'podolsk-radio-advertisement' || id.startsWith('podolsk-radio-ident-');
+}
 function clearRadioNextAudio() {
   const audio = $('#radioNextAudio');
   if (!audio) return;
@@ -418,6 +422,7 @@ function startRadioCrossfade(state) {
   const current = radioPlayerUi.state;
   if (!outgoing || !incoming || !current || !current.track || !state.nextTrack
     || current.track.id !== state.track.id || Number(current.startedAt) !== Number(state.startedAt)
+    || isRadioAnnouncementTrack(current.track) || isRadioAnnouncementTrack(state.nextTrack)
     || outgoing.dataset.trackId !== state.track.id
     || !radioAutoPlayAllowed()) return;
   const begin = () => {
@@ -768,6 +773,7 @@ function applyRadioPlayerState(state) {
   const cover = $('#radioNowPlayingCover');
   const enable = $('#radioEnableSound');
   if (!audio || !title) return;
+  const previousTrack = radioPlayerUi.state && radioPlayerUi.state.track;
   radioPlayerUi.state = state;
   const volume = Number(state.volume);
   if (Number.isFinite(volume)) {
@@ -815,6 +821,13 @@ function applyRadioPlayerState(state) {
     return;
   }
   const track = state.track;
+  const announcementTransition = isRadioAnnouncementTrack(previousTrack) || isRadioAnnouncementTrack(track);
+  if (announcementTransition) {
+    if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
+    radioPlayerUi.crossfadeFrame = 0;
+    radioPlayerUi.fade = null;
+    clearRadioNextAudio();
+  }
   title.textContent = track.title;
   setRadioStageCover(track);
   if (cover) {
@@ -856,8 +869,9 @@ function applyRadioPlayerState(state) {
     }
     if (radioAutoPlayAllowed()) {
       const playing = !audio.paused && !audio.ended && !!audio.dataset.trackId;
-      const incoming = playing ? $('#radioNextAudio') : audio;
-      beginRadioCrossfade(audio, incoming, track, state.startedAt, state.positionMs, track.id, 1500);
+      const incoming = announcementTransition || !playing ? audio : $('#radioNextAudio');
+      beginRadioCrossfade(audio, incoming, track, state.startedAt, state.positionMs, track.id,
+        announcementTransition ? 0 : 1500);
       renderRadioHistory(state.history || []);
       scheduleRadioCrossfade(state);
       if (enable) enable.classList.add('hidden');
