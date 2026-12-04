@@ -788,7 +788,10 @@ const radioSignalQueues = new Map();
 let radioBroadcast = null;
 let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '',
   nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null };
+let radioLastSkip = null, radioAutoSkipAt = 0;
+const radioAutoSkipListeners = new Map();
 const radioListeners = new Map();
+const radioRecentListeners = new Map();
 const RADIO_LISTENER_TTL_MS = 60000;
 const RADIO_TRACK_CROSSFADE_MS = 1500;
 const RADIO_IDENT_CROSSFADE_MS = 650;
@@ -998,6 +1001,38 @@ function radioPlayerRoute(method, pathname, me, body) {
     const crossfadeMs = current ? radioCrossfadeDuration(current) : 0;
     const transitionAt = durationMs > 0 ? radioPlayerState.startedAt + durationMs - crossfadeMs : 0;
     const nextTrackPositionMs = resume && nextTrack ? Math.max(0, Number(resume.positionMs) - crossfadeMs) : 0;
+    const requestQueue = (db.radioRequests || []).filter(item => item.status === 'approved' && findRadioTrack(item.trackId))
+      .sort((a, b) => a.createdAt - b.createdAt);
+    const averageIdentDurationMs = RADIO_IDENT_TRACKS.reduce((total, item) => total + item.durationMs, 0) / RADIO_IDENT_TRACKS.length;
+    let firstRequestEtaMs = 0;
+    if (current && isRadioAdvertisement(current)) {
+      const resumeState = radioPlayerState.advertisementResume;
+      const resumeTrack = resumeState && findRadioTrack(resumeState.trackId);
+      const resumeDuration = resumeTrack && (isRadioIdent(resumeTrack) ? resumeTrack.durationMs : Number(resumeTrack.durationMs) || 0);
+      const resumeCrossfade = resumeTrack ? radioCrossfadeDuration(resumeTrack) : 0;
+      const resumePositionMs = Math.max(0, Number(resumeState && resumeState.positionMs) || 0);
+      firstRequestEtaMs = Math.max(0, RADIO_ADVERTISEMENT.durationMs - Math.max(0, now - radioPlayerState.startedAt));
+      if (resumeTrack) firstRequestEtaMs += resumeDuration
+        ? Math.max(0, resumeDuration - resumeCrossfade - resumePositionMs)
+        : 180000;
+      if (resumeTrack && !isRadioIdent(resumeTrack)) firstRequestEtaMs += averageIdentDurationMs;
+    } else if (current) {
+      firstRequestEtaMs = transitionAt ? Math.max(0, transitionAt - now) : 180000;
+      if (!isRadioIdent(current)) firstRequestEtaMs += averageIdentDurationMs;
+    }
+    if (radioPlayerState.nextManualTrackId && current && isRadioIdent(current)) {
+      const manual = findRadioTrack(radioPlayerState.nextManualTrackId);
+      if (manual) firstRequestEtaMs += (Number(manual.durationMs) || 180000) + averageIdentDurationMs;
+    }
+    let etaMs = firstRequestEtaMs;
+    const queue = requestQueue.map((request, index) => {
+      const queuedTrack = findRadioTrack(request.trackId);
+      const item = { id: request.id, trackId: request.trackId, title: queuedTrack.title,
+        artist: queuedTrack.artist || '', coverUrl: queuedTrack.coverFileId ? '/radio-covers/' + queuedTrack.coverFileId : '',
+        position: index + 1, etaMs: Math.round(etaMs), durationMs: Number(queuedTrack.durationMs) || 0 };
+      etaMs += (Number(queuedTrack.durationMs) || 180000) + averageIdentDurationMs;
+      return item;
+    });
     return { status: 200, data: { active: !!track, track: track || null,
       mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
       serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0,
@@ -1012,8 +1047,47 @@ function radioPlayerRoute(method, pathname, me, body) {
       crossfadeMs, history: (db.radioHistory || []).slice(0, 20).map(item => {
         const historyTrack = findRadioTrack(item.trackId);
         return { ...item, coverUrl: historyTrack && historyTrack.coverFileId ? '/radio-covers/' + historyTrack.coverFileId : '' };
-      }),
+      }), queue, lastSkip: radioLastSkip && now - radioLastSkip.at < 180000 ? radioLastSkip : null,
       listenerCount: activeRadioListenerCount(now), volume: db.radioSettings.volume } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/skip') {
+    const now = Date.now();
+    const current = findRadioTrack(radioPlayerState.trackId);
+    const listenerId = String(body.listenerId || '');
+    if (!current || String(body.trackId || '') !== radioPlayerState.trackId
+      || Number(body.startedAt) !== radioPlayerState.startedAt) return fail(409, 'Текущий трек уже изменился');
+    for (const [id, seenAt] of radioRecentListeners) if (now - seenAt > RADIO_LISTENER_TTL_MS) radioRecentListeners.delete(id);
+    if (!/^[a-f0-9]{24}$/.test(listenerId) || !radioRecentListeners.has(listenerId)
+      || now - radioRecentListeners.get(listenerId) > RADIO_LISTENER_TTL_MS) return fail(403, 'Нужно слушать радио, чтобы сообщить о проблеме воспроизведения');
+    if (now - radioPlayerState.startedAt < 12000) return fail(429, 'Проверяем, удастся ли запустить трек');
+    if (now - radioAutoSkipAt < 20000) return fail(429, 'Автопропуск недавно сработал, проверяем эфир');
+    for (const [id, skippedAt] of radioAutoSkipListeners) if (now - skippedAt > 10 * 60 * 1000) radioAutoSkipListeners.delete(id);
+    if (now - (radioAutoSkipListeners.get(listenerId) || 0) < 60000) return fail(429, 'Автопропуск для этого слушателя недавно срабатывал');
+    const reason = body.reason === 'error' ? 'не удалось загрузить аудио' : 'воспроизведение зависло';
+    radioLastSkip = { title: current.title, reason, at: now };
+    radioAutoSkipAt = now;
+    radioAutoSkipListeners.set(listenerId, now);
+    if (isRadioAdvertisement(current)) {
+      const resume = radioPlayerState.advertisementResume;
+      if (resume && findRadioTrack(resume.trackId)) {
+        const { positionMs, ...playback } = resume;
+        radioPlayerState = { ...playback, startedAt: now - Math.max(0, Number(positionMs) || 0), advertisementResume: null };
+      } else {
+        radioPlayerState = { ...radioPlayerState, trackId: '', startedAt: 0, advertisementResume: null };
+        ensureRadioPlayer(now);
+      }
+    } else if (isRadioIdent(current)) {
+      const next = findRadioTrack(radioPlayerState.nextTrackId) || chooseNextRadioTrack(radioPlayerState.lastTrackId).track;
+      if (next) setRadioPlayerTrack(next, 'auto', now);
+      else { radioPlayerState = { ...radioPlayerState, trackId: '', startedAt: 0 }; ensureRadioPlayer(now); }
+    } else {
+      radioPlayerState.lastTrackId = current.id;
+      const ident = nextRadioIdent();
+      setRadioPlayerTrack(ident, 'ident', now);
+    }
+    scheduleSave();
+    broadcast('radio');
+    return { status: 200, data: { ok: true, skipped: current.title, reason } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/advertisement') {
     if (!Core.canManageRadio(db, me)) return fail(403, 'Запускать рекламу может только Web Developer');
@@ -1070,7 +1144,10 @@ function radioListenerRoute(method, pathname, body) {
     || !/^[a-f0-9]{24}$/.test(listenerId) || typeof body.listening !== 'boolean') {
     return { status: 400, data: { error: 'Неверное состояние прослушивания' } };
   }
-  if (body.listening) radioListeners.set(listenerId, Date.now());
+  if (body.listening) {
+    radioListeners.set(listenerId, Date.now());
+    radioRecentListeners.set(listenerId, Date.now());
+  }
   else radioListeners.delete(listenerId);
   return { status: 200, data: { listenerCount: activeRadioListenerCount() } };
 }
@@ -1355,6 +1432,7 @@ const server = http.createServer(async (req, res) => {
         collectFiles();
         // Прочитанность уведомлений — личное дело участника: остальным обновляться незачем.
         if (p.startsWith('/api/admin/notifications')) broadcast('notify');
+        else if (p.startsWith('/api/radio/requests') || p.startsWith('/api/radio/reports')) broadcast('radio');
         else if (p !== '/api/notifications/read') { broadcast('change'); broadcast('notify'); }
       }
       return send(res, r.status, r.data);

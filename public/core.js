@@ -37,7 +37,7 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 9;
+  const MIG = 10;
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
@@ -57,6 +57,7 @@
       if (request.status === 'pending') request.status = 'approved';
     });
     if (!Array.isArray(db.radioHistory)) db.radioHistory = [];
+    if (!Array.isArray(db.radioReports)) db.radioReports = [];
     if (!db.radioSettings || typeof db.radioSettings !== 'object' || Array.isArray(db.radioSettings)) db.radioSettings = {};
     const radioVolume = Number(db.radioSettings.volume);
     db.radioSettings.volume = Number.isFinite(radioVolume) ? Math.min(1, Math.max(0, radioVolume)) : 0.7;
@@ -80,7 +81,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], radioTracks: [], radioRequests: [], radioHistory: [], radioSettings: { volume: 0.7 },
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSettings: { volume: 0.7 },
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
@@ -346,6 +347,13 @@
       userId: request.userId, username: user ? nameOf(user) : 'Удалённый аккаунт', status: request.status,
       createdAt: request.createdAt, reviewedAt: request.reviewedAt || null, playedAt: request.playedAt || null };
   };
+  const pubRadioReport = (db, report) => {
+    const user = db.users[report.userId];
+    const track = (db.radioTracks || []).find(item => item.id === report.trackId);
+    return { id: report.id, trackId: report.trackId, trackTitle: track ? track.title : report.trackTitle,
+      username: user ? nameOf(user) : 'Удалённый аккаунт', issue: report.issue, details: report.details || '',
+      status: report.status, createdAt: report.createdAt, resolvedAt: report.resolvedAt || null };
+  };
 
   function recalc(db, t) {
     const ps = db.posts.filter(p => p.topicId === t.id);
@@ -451,6 +459,40 @@
     }
     if (GET && p === '/radio/tracks') {
       return { items: (db.radioTracks || []).slice().sort((a, b) => b.uploadedAt - a.uploadedAt).map(track => pubRadioTrack(db, track)) };
+    }
+    if (GET && p === '/radio/reports') {
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы сообщить о проблеме');
+      const canReview = canManageRadio(db, me);
+      const reports = (db.radioReports || []).filter(report => canReview ? report.status === 'open' : report.userId === me.id);
+      return { canReview, items: reports.slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 100).map(report => pubRadioReport(db, report)) };
+    }
+    if (method === 'POST' && p === '/radio/reports') {
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы сообщить о проблеме');
+      const track = (db.radioTracks || []).find(item => item.id === String(body.trackId || ''));
+      need(track, 404, 'Композиция не найдена в плейлисте');
+      const issue = String(body.issue || '');
+      need(['audio', 'title', 'artist', 'other'].includes(issue), 400, 'Выберите тип проблемы');
+      const details = clamp(body.details, 240);
+      if (String(body.details || '').trim().length > 240) throw new HttpError(400, 'Описание: максимум 240 символов');
+      db.radioReports = db.radioReports || [];
+      need(!db.radioReports.some(report => report.userId === me.id && report.trackId === track.id && report.status === 'open'), 409, 'По этому треку уже есть ваша открытая жалоба');
+      checkWrite(db, me);
+      const report = { id: 'rp' + (db.seq++), trackId: track.id, trackTitle: track.title, userId: me.id,
+        issue, details, status: 'open', createdAt: Date.now() };
+      db.radioReports.push(report);
+      if (db.radioReports.length > 500) db.radioReports = db.radioReports.slice(-500);
+      wrote(me);
+      return { ok: true, report: pubRadioReport(db, report) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/radio\/reports\/([\w-]+)\/resolve$/))) {
+      need(canManageRadio(db, me), 403, 'Закрывать жалобы может только Web Developer');
+      const report = (db.radioReports || []).find(item => item.id === m[1]);
+      need(report, 404, 'Жалоба не найдена');
+      need(report.status === 'open', 409, 'Жалоба уже закрыта');
+      report.status = 'resolved';
+      report.resolvedAt = Date.now();
+      wrote(me);
+      return { ok: true };
     }
     if (GET && p === '/radio/requests') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы заказывать композиции');

@@ -206,9 +206,11 @@ test('radio request storage is added when migrating an older database', () => {
   db._mig = 7;
   delete db.radioRequests;
   delete db.radioHistory;
+  delete db.radioReports;
   Core.migrate(db);
   assert.deepEqual(db.radioRequests, []);
   assert.deepEqual(db.radioHistory, []);
+  assert.deepEqual(db.radioReports, []);
 });
 
 test('legacy pending radio requests are approved automatically during migration', () => {
@@ -217,6 +219,29 @@ test('legacy pending radio requests are approved automatically during migration'
   db.radioRequests = [{ id: 'legacy-request', status: 'pending' }];
   Core.migrate(db);
   assert.equal(db.radioRequests[0].status, 'approved');
+});
+
+test('radio track reports are private to the reporter and closable only by Web Developer', () => {
+  const { db, admin, helper, player } = demo();
+  const owner = db.users['demo-owner'];
+  assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${admin.id}/roles`, { roleIds: ['webdev'] }).status, 200);
+  const track = Core.handle(db, admin, 'POST', '/radio/tracks', {
+    title: 'Ночной город', fileId: '0123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
+  }).data.track;
+
+  assert.equal(Core.handle(db, null, 'POST', '/radio/reports', { trackId: track.id, issue: 'audio' }).status, 401);
+  const created = Core.handle(db, player, 'POST', '/radio/reports', {
+    trackId: track.id, issue: 'audio', details: 'Не запускается'
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.data.report.trackTitle, track.title);
+  assert.equal(Core.handle(db, player, 'POST', '/radio/reports', { trackId: track.id, issue: 'audio' }).status, 409);
+  assert.deepEqual(Core.handle(db, player, 'GET', '/radio/reports').data.items.map(report => report.id), [created.data.report.id]);
+  assert.equal(Core.handle(db, helper, 'GET', '/radio/reports').data.items.length, 0);
+  assert.equal(Core.handle(db, helper, 'POST', `/radio/reports/${created.data.report.id}/resolve`).status, 403);
+  assert.equal(Core.handle(db, admin, 'GET', '/radio/reports').data.items.length, 1);
+  assert.equal(Core.handle(db, admin, 'POST', `/radio/reports/${created.data.report.id}/resolve`).status, 200);
+  assert.equal(Core.handle(db, admin, 'GET', '/radio/reports').data.items.length, 0);
 });
 
 test('players can request playlist tracks, which are queued automatically without duplicate requests', () => {

@@ -993,6 +993,7 @@ a.np-item:hover { background: var(--surface-2); }
 @media(prefers-reduced-motion:reduce) { .radio-request-button { transition:none; } }
 
 .radio-page {
+  --radio-track-tint:#7565ff; --radio-spin-duration:28s;
   --radio-cyan: #7cecff; --radio-violet: #a78bfa; --radio-pink: #ff83c8;
   display: grid; gap: 18px; padding-bottom: 8px;
 }
@@ -1048,8 +1049,8 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-stage .orbit-one { width:248px; aspect-ratio:1; animation:radioOrbit 24s linear infinite; }
 .radio-stage .orbit-two { width:198px; aspect-ratio:1; border-style:dashed; border-color:rgba(124,236,255,.18); animation:radioOrbit 34s linear infinite reverse; }
 .radio-stage::before,.radio-stage::after { content:""; position:absolute; inset:0; z-index:-2; margin:auto; border-radius:50%; filter:blur(2px); }
-.radio-stage::before { width:190px; height:190px; background:rgba(117,101,255,.24); animation:radioFloat 5.5s ease-in-out infinite; }
-.radio-stage::after { width:135px; height:135px; background:rgba(39,218,229,.13); filter:blur(30px); }
+.radio-stage::before { width:190px; height:190px; background:color-mix(in srgb,var(--radio-track-tint) 34%,transparent); animation:radioFloat 5.5s ease-in-out infinite; }
+.radio-stage::after { width:135px; height:135px; background:color-mix(in srgb,var(--radio-track-tint) 24%,transparent); filter:blur(30px); }
 .radio-stage.is-playing::after { animation:radioHaloPulse 4s ease-in-out infinite; }
 .radio-vinyl-wrap { width:min(48vw,190px); aspect-ratio:1; }
 .radio-vinyl {
@@ -1057,25 +1058,46 @@ a.np-item:hover { background: var(--surface-2); }
   border:1px solid rgba(255,255,255,.13); border-radius:50%;
   background:repeating-radial-gradient(circle at center,rgba(255,255,255,.065) 0 1px,transparent 2px 6px),radial-gradient(circle at 35% 25%,#374365,#151a2e 48%,#080b17 76%);
   box-shadow:0 24px 48px rgba(0,0,0,.48),0 0 45px rgba(113,131,255,.27),inset 0 0 24px rgba(0,0,0,.72);
-  animation:radioSpin 28s linear infinite paused; transition:box-shadow .6s ease,filter .6s ease;
+  animation:radioSpin var(--radio-spin-duration) linear infinite paused; transition:box-shadow .6s ease,filter .6s ease;
 }
 .radio-vinyl::after { content:""; position:absolute; z-index:2; width:7px; aspect-ratio:1; border-radius:50%; background:#090c17; box-shadow:0 0 0 2px rgba(255,255,255,.15); }
 .radio-vinyl-cover { position:absolute; z-index:0; inset:0; display:block; width:100%; height:100%; border-radius:50%; object-fit:cover; }
-.radio-stage.is-playing .radio-vinyl { animation-duration:14s; animation-play-state:running; box-shadow:0 24px 48px rgba(0,0,0,.48),0 0 58px rgba(113,131,255,.38),inset 0 0 24px rgba(0,0,0,.72); }
+.radio-stage.is-playing .radio-vinyl { animation-play-state:running; box-shadow:0 24px 48px rgba(0,0,0,.48),0 0 58px color-mix(in srgb,var(--radio-track-tint) 48%,transparent),inset 0 0 24px rgba(0,0,0,.72); }
 .radio-stage-caption { position:absolute; right:0; bottom:0; display:grid; gap:2px; color:#c8d2f3; font:800 8px var(--font); letter-spacing:.2em; text-align:right; }
 .radio-stage-caption b { color:#f1f3ff; font:800 10px var(--display); letter-spacing:.13em; }
 .radio-onair-grid { grid-area:onair; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .radio-page .radio-onair-item { position:relative; display:grid; min-width:0; gap:7px; padding:15px 17px; border:1px solid rgba(185,199,245,.13); border-radius:15px; background:linear-gradient(120deg,rgba(255,255,255,.075),rgba(255,255,255,.035)); box-shadow:inset 0 1px rgba(255,255,255,.045); transition:border-color .4s,box-shadow .4s,transform .3s; }
-.radio-page .radio-onair-item.is-playing { animation:radioCardPulse 5s ease-in-out infinite; }
+.radio-page .radio-onair-item.is-playing { border-color:color-mix(in srgb,var(--radio-track-tint) 46%,rgba(185,199,245,.13)); animation:radioCardPulse 5s ease-in-out infinite; }
 .radio-page .radio-onair-next { border-color:rgba(124,236,255,.25); background:linear-gradient(115deg,rgba(67,207,230,.1),rgba(255,255,255,.035)); }
 .radio-page .radio-current-card.is-advertisement { border-color:rgba(208,151,255,.4); background:radial-gradient(ellipse at 92% 8%,rgba(176,115,255,.16),transparent 58%),linear-gradient(120deg,rgba(255,255,255,.075),rgba(255,255,255,.035)); animation:radioAdPulse 3.2s ease-in-out infinite; }
 .radio-page .radio-current-card.is-jingle { border-color:rgba(124,236,255,.32); }
 .radio-page .radio-current-title.radio-track-reveal { animation:radioTrackReveal .55s cubic-bezier(.16,1,.3,1) both; }
 .radio-page > .radio-discovery-grid { animation:radioPanelIn .58s .12s both; }
+.radio-page > .radio-queue-panel { animation:radioPanelIn .58s .1s both; }
 .radio-page > .radio-volume-panel { animation:radioPanelIn .58s .18s both; }
 .radio-page > .radio-live-panel { animation:radioPanelIn .58s .24s both; }
 .radio-page > .radio-upload-panel { animation:radioPanelIn .58s .3s both; }
+.radio-page > .radio-reports-panel { animation:radioPanelIn .58s .34s both; }
 .radio-page > .radio-library { animation:radioPanelIn .58s .36s both; }
+.radio-page .radio-queue-panel,.radio-page .radio-reports-panel { min-width:0; padding:clamp(18px,2.4vw,26px); border-radius:19px; }
+.radio-queue-list,.radio-report-list { display:grid; gap:0; max-height:430px; overflow:auto; }
+.radio-queue-row { display:grid; grid-template-columns:26px 42px minmax(0,1fr) auto; align-items:center; gap:11px; min-height:64px; padding:9px 2px; border-top:1px solid var(--border); }
+.radio-queue-position { color:var(--text-dim); font-size:11px; font-variant-numeric:tabular-nums; text-align:center; }
+.radio-queue-art { display:grid; width:42px; height:42px; overflow:hidden; place-items:center; border-radius:10px; background:color-mix(in srgb,var(--accent) 12%,var(--surface-2)); color:var(--accent); }
+.radio-queue-art img { width:100%; height:100%; object-fit:cover; }
+.radio-queue-art .radio-icon-svg { width:19px; height:19px; }
+.radio-queue-info,.radio-report-info { display:grid; min-width:0; gap:4px; }
+.radio-queue-info strong,.radio-report-info strong { overflow:hidden; color:var(--text); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.radio-queue-info span,.radio-report-info span { overflow:hidden; color:var(--text-muted); font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
+.radio-queue-eta { color:var(--accent); font-size:10px; font-weight:800; white-space:nowrap; }
+.radio-skip-notice { margin:0 0 12px; padding:10px 12px; border:1px solid color-mix(in srgb,#ffba66 35%,var(--border)); border-radius:11px; background:color-mix(in srgb,#ffba66 9%,var(--surface-2)); color:var(--text-muted); font-size:11px; }
+.radio-skip-notice b { color:#ffca80; }
+.radio-report-button { display:grid; width:27px; height:27px; flex:0 0 27px; place-items:center; border:1px solid color-mix(in srgb,#ffba66 30%,var(--border)); border-radius:8px; background:color-mix(in srgb,#ffba66 8%,var(--surface-2)); color:#ffca80; font-size:13px; font-weight:900; }
+.radio-report-button:not(:disabled):hover { border-color:#ffba66; background:color-mix(in srgb,#ffba66 18%,var(--surface-2)); }
+.radio-report-button.is-reported { border-color:color-mix(in srgb,#62e6b3 30%,var(--border)); color:#62e6b3; }
+.radio-report-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-top:1px solid var(--border); }
+.radio-report-info { flex:1; }
+.radio-report-info p { margin:0; color:var(--text-muted); font-size:11px; overflow-wrap:anywhere; }
 .radio-onair-top { display:flex; align-items:center; gap:8px; min-width:0; }
 .radio-onair-symbol { display:grid; width:23px; height:23px; flex:0 0 23px; place-items:center; border-radius:7px; background:rgba(126,149,255,.12); color:#aab8ff; }
 .radio-onair-symbol .radio-icon-svg { width:14px; height:14px; }
@@ -1219,6 +1241,9 @@ a.np-item:hover { background: var(--surface-2); }
   .radio-page .radio-volume-input input { flex:1; width:auto; }
   .radio-page .radio-section-title { align-items:flex-start; }
   .radio-page .radio-access { font-size:9px; }
+  .radio-page .radio-queue-row { grid-template-columns:22px 38px minmax(0,1fr) auto; gap:8px; }
+  .radio-page .radio-queue-art { width:38px; height:38px; }
+  .radio-page .radio-report-row { align-items:flex-start; }
   .radio-host-grid { grid-template-columns:1fr; }
   .radio-host-card > p { min-height:0; }
   .radio-page .radio-track-head { flex-wrap:wrap; }
@@ -1239,8 +1264,9 @@ a.np-item:hover { background: var(--surface-2); }
   .radio-page .radio-live-pill.is-live i,.radio-page .radio-onair-dot.is-live,
   .radio-page .radio-current-card.is-playing,.radio-page .radio-current-card.is-advertisement,
   .radio-page .radio-current-title.radio-track-reveal,.radio-page .radio-history-row,
-  .radio-page > .radio-discovery-grid,.radio-page > .radio-volume-panel,
+  .radio-page > .radio-queue-panel,.radio-page > .radio-discovery-grid,.radio-page > .radio-volume-panel,
   .radio-page > .radio-live-panel,.radio-page > .radio-upload-panel,.radio-page > .radio-library { animation:none !important; }
+  .radio-page > .radio-reports-panel { animation:none !important; }
   .radio-footer.is-playing .radio-footer-vinyl,.radio-upload-progress.is-indeterminate .radio-upload-progress-track i,
   .radio-listener-stat i { animation:none !important; }
   .radio-page .panel,.radio-page .radio-order-row,.radio-page .radio-history-row,
