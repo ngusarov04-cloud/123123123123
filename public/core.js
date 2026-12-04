@@ -37,7 +37,7 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 11;
+  const MIG = 12;
   const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Ведущий радио', emoji: '🎙️', color: '#bc8cff', rank: 55, perms: [] };
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
@@ -340,10 +340,17 @@
   };
   const pubRadioTrack = (db, track) => {
     const uploader = db.users[track.uploaderId];
-    return { id: track.id, title: track.title, artist: track.artist || '', fileUrl: '/radio-files/' + track.fileId,
+    return { id: track.id, title: track.title, artist: track.artist || '', fileUrl: track.fileId ? '/radio-files/' + track.fileId : '',
       coverUrl: track.coverFileId ? '/radio-covers/' + track.coverFileId : '',
       mime: track.mime, size: track.size, durationMs: track.durationMs || 0, uploadedAt: track.uploadedAt,
       uploader: uploader ? nameOf(uploader) : 'Удалённый аккаунт' };
+  };
+  const pubRadioSubmission = (db, track) => {
+    const reviewer = track.reviewerId && db.users[track.reviewerId];
+    return Object.assign(pubRadioTrack(db, track), {
+      status: track.status || 'approved', reason: track.reviewReason || '',
+      reviewedAt: track.reviewedAt || null, reviewer: reviewer ? nameOf(reviewer) : ''
+    });
   };
   const pubRadioRequest = (db, request) => {
     const user = db.users[request.userId];
@@ -462,7 +469,41 @@
       return { ok: true };
     }
     if (GET && p === '/radio/tracks') {
-      return { items: (db.radioTracks || []).slice().sort((a, b) => b.uploadedAt - a.uploadedAt).map(track => pubRadioTrack(db, track)) };
+      return { items: (db.radioTracks || []).filter(track => !track.status || track.status === 'approved')
+        .slice().sort((a, b) => b.uploadedAt - a.uploadedAt).map(track => pubRadioTrack(db, track)) };
+    }
+    if (GET && p === '/radio/submissions') {
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы посмотреть загрузки');
+      const canReview = canManageRadio(db, me);
+      const own = (db.radioTracks || []).filter(track => track.uploaderId === me.id);
+      const visible = canReview ? (db.radioTracks || []).filter(track => track.status === 'pending') : own;
+      return { canReview, items: visible.slice().sort((a, b) => b.uploadedAt - a.uploadedAt).map(track => pubRadioSubmission(db, track)),
+        ownItems: own.slice().sort((a, b) => b.uploadedAt - a.uploadedAt).map(track => pubRadioSubmission(db, track)) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/radio\/submissions\/([\w-]+)\/review$/))) {
+      need(canManageRadio(db, me), 403, 'Рассматривать загрузки может только Web Developer');
+      const track = (db.radioTracks || []).find(item => item.id === m[1]);
+      need(track, 404, 'Загрузка не найдена');
+      need(track.status === 'pending', 409, 'Загрузка уже рассмотрена');
+      need(body.status === 'approved' || body.status === 'rejected', 400, 'Выберите одобрение или отказ');
+      track.status = body.status;
+      track.reviewedAt = Date.now();
+      track.reviewerId = me.id;
+      track.reviewReason = body.status === 'rejected' ? clamp(body.reason, 240) : '';
+      const fileId = body.status === 'rejected' ? track.fileId : '';
+      const coverFileId = body.status === 'rejected' ? (track.coverFileId || '') : '';
+      if (body.status === 'rejected') {
+        track.fileId = '';
+        track.coverFileId = '';
+      }
+      const approved = body.status === 'approved';
+      notifyUser(db, track.uploaderId, approved ? 'radio_submission_approved' : 'radio_submission_rejected',
+        approved ? 'Трек добавлен в радио' : 'Загрузка трека отклонена',
+        approved ? `Трек «${track.title}» одобрен и появился в каталоге радио.`
+          : `Загрузка трека «${track.title}» отклонена.${track.reviewReason ? ` Причина: ${track.reviewReason}` : ''}`,
+        '#/radio');
+      wrote(me);
+      return { ok: true, fileId, coverFileId, submission: pubRadioSubmission(db, track) };
     }
     if (GET && p === '/radio/reports') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы сообщить о проблеме');
@@ -473,7 +514,7 @@
     if (method === 'POST' && p === '/radio/reports') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы сообщить о проблеме');
       const track = (db.radioTracks || []).find(item => item.id === String(body.trackId || ''));
-      need(track, 404, 'Композиция не найдена в плейлисте');
+      need(track && (!track.status || track.status === 'approved'), 404, 'Композиция не найдена в плейлисте');
       const issue = String(body.issue || '');
       need(['audio', 'title', 'artist', 'other'].includes(issue), 400, 'Выберите тип проблемы');
       const details = clamp(body.details, 240);
@@ -505,12 +546,13 @@
       const requests = all.filter(request => canReview ? ['pending', 'approved'].includes(request.status) : request.userId === me.id);
       const ownRequests = canReview ? all.filter(request => request.userId === me.id) : requests;
       return { canReview, items: requests.slice().sort((a, b) => b.createdAt - a.createdAt).map(request => pubRadioRequest(db, request)),
-        ownItems: ownRequests.slice().sort((a, b) => b.createdAt - a.createdAt).map(request => pubRadioRequest(db, request)) };
+        ownItems: ownRequests.slice().sort((a, b) => b.createdAt - a.createdAt).map(request => pubRadioRequest(db, request)),
+        cooldownUntil: me.lastRadioRequestAt ? Number(me.lastRadioRequestAt) + 60000 : 0 };
     }
     if (method === 'POST' && p === '/radio/requests') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы заказать композицию');
       const track = (db.radioTracks || []).find(item => item.id === String(body.trackId || ''));
-      need(track, 404, 'Композиция не найдена в плейлисте');
+      need(track && (!track.status || track.status === 'approved'), 404, 'Композиция не найдена в плейлисте');
       db.radioRequests = db.radioRequests || [];
       const duplicate = db.radioRequests.some(request => request.userId === me.id && request.trackId === track.id
         && ['pending', 'approved'].includes(request.status));
@@ -518,9 +560,12 @@
       const activeCount = db.radioRequests.filter(request => request.userId === me.id
         && ['pending', 'approved'].includes(request.status)).length;
       need(activeCount < 5, 429, 'Можно отправить не больше пяти треков в очереди одновременно');
+      const now = Date.now();
+      need(now >= Number(me.lastRadioRequestAt || 0) + 60000, 429, 'Заказывать трек можно раз в минуту');
       const request = { id: nextId(db, 'rr'), trackId: track.id, trackTitle: track.title, artist: track.artist || '',
-        userId: me.id, status: 'approved', createdAt: Date.now() };
+        userId: me.id, status: 'approved', createdAt: now };
       db.radioRequests.push(request);
+      me.lastRadioRequestAt = now;
       notifyUser(db, me.id, 'radio_request_approved', 'Трек добавлен в очередь',
         `Композиция «${request.trackTitle}» автоматически добавлена в очередь и прозвучит после джингла.`, '#/radio');
       wrote(me);
@@ -533,7 +578,7 @@
       need(request.status === 'pending', 409, 'Заявка уже рассмотрена');
       need(body.status === 'approved' || body.status === 'rejected', 400, 'Выберите одобрение или отказ');
       if (body.status === 'approved') {
-        need((db.radioTracks || []).some(track => track.id === request.trackId), 409, 'Трек удалён из плейлиста');
+        need((db.radioTracks || []).some(track => track.id === request.trackId && (!track.status || track.status === 'approved')), 409, 'Трек удалён из плейлиста');
       }
       request.status = body.status;
       request.reviewedAt = Date.now();
@@ -549,7 +594,7 @@
       return { ok: true, request: pubRadioRequest(db, request) };
     }
     if (method === 'POST' && p === '/radio/tracks') {
-      need(canManageRadio(db, me), 403, 'Загружать треки может только Web Developer');
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы загрузить трек');
       const title = text(body.title, 'Название трека', 1, 100);
       const artist = clamp(body.artist, 80);
       need(/^[a-f0-9]{24}$/.test(String(body.fileId || '')), 400, 'Не удалось сохранить аудиофайл');
@@ -559,15 +604,20 @@
       need(Number.isSafeInteger(durationMs) && durationMs >= 0 && durationMs <= 12 * 60 * 60 * 1000, 400, 'Недопустимая длительность трека');
       db.radioTracks = db.radioTracks || [];
       need(!db.radioTracks.some(track => track.fileId === body.fileId), 409, 'Этот файл уже добавлен');
-      const track = { id: nextId(db, 'r'), fileId: body.fileId, title, artist, mime: body.mime, size: body.size, durationMs, uploaderId: me.id, uploadedAt: Date.now() };
+      const canReview = canManageRadio(db, me);
+      const pendingCount = db.radioTracks.filter(track => track.uploaderId === me.id && track.status === 'pending').length;
+      need(canReview || pendingCount < 3, 429, 'У вас уже есть три трека на рассмотрении');
+      const track = { id: nextId(db, 'r'), fileId: body.fileId, title, artist, mime: body.mime, size: body.size,
+        durationMs, uploaderId: me.id, uploadedAt: Date.now(), status: canReview ? 'approved' : 'pending',
+        reviewedAt: canReview ? Date.now() : null, reviewerId: canReview ? me.id : '', reviewReason: '' };
       db.radioTracks.push(track);
       wrote(me);
-      return { ok: true, track: pubRadioTrack(db, track) };
+      return { ok: true, track: pubRadioSubmission(db, track) };
     }
     if (method === 'POST' && (m = p.match(/^\/radio\/tracks\/([\w-]+)\/cover$/))) {
-      need(canManageRadio(db, me), 403, 'Менять обложки треков может только Web Developer');
       const track = (db.radioTracks || []).find(item => item.id === m[1]);
       need(track, 404, 'Трек не найден');
+      need(canManageRadio(db, me) || (track.status === 'pending' && track.uploaderId === me.id), 403, 'Добавлять обложку может только автор ожидающей загрузки или Web Developer');
       need(/^[a-f0-9]{24}$/.test(String(body.fileId || '')), 400, 'Не удалось сохранить обложку');
       need(['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(body.mime), 400, 'Неподдерживаемый формат обложки');
       need(Number.isInteger(body.size) && body.size > 0 && body.size <= 5 * 1048576, 400, 'Обложка должна быть не больше 5 МБ');

@@ -38,6 +38,7 @@ const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peer
   remoteStream: null, pendingCandidates: [], voiceActive: false };
 const radioLiveUi = { timer: 0, busy: false, advertisementBusy: false };
 const radioListeningUi = { timer: 0, busy: false, pending: false, listenerId: '' };
+const radioOrderUi = { cooldownTimer: 0 };
 let radioIdentityLoaded = false, radioPlaybackEnabled = true;
 const radioPlayerUi = { busy: false, pendingRefresh: false, trackId: '', unlocked: false, playbackBlocked: false, live: null, state: null, volume: 0.7,
   volumeEditing: false, volumeSaving: 0, volumeSave: Promise.resolve(), volumeEditRevision: 0,
@@ -2795,16 +2796,18 @@ async function uploadRadioCover(trackId, file) {
   return result.track;
 }
 async function viewRadio() {
+  clearTimeout(radioOrderUi.cooldownTimer);
   setTitle('Радио'); setActive('radio');
   const canManageRadio = !!(me && me.canManageRadio);
   const canHostRadio = !!(me && me.canHostRadio);
   const canRequestRadio = !!(me && !me.banned);
-  const [trackData, live, player, requestData, reportData] = await Promise.all([
+  const [trackData, live, player, requestData, reportData, submissionData] = await Promise.all([
     api('GET', '/radio/tracks'),
     DEMO ? Promise.resolve({ active: false, speaker: '', listenerCount: 0, isBroadcaster: false, broadcasterSessionId: '' }) : api('GET', '/radio/live'),
     DEMO ? Promise.resolve({ active: false, track: null, nextTrack: null, history: [], mode: 'auto', startedAt: 0, serverTime: Date.now(), positionMs: 0 }) : api('GET', '/radio/player'),
     canRequestRadio ? api('GET', '/radio/requests') : Promise.resolve({ items: [], ownItems: [], canReview: false }),
-    canRequestRadio ? api('GET', '/radio/reports') : Promise.resolve({ items: [], canReview: false })
+    canRequestRadio ? api('GET', '/radio/reports') : Promise.resolve({ items: [], canReview: false }),
+    canRequestRadio ? api('GET', '/radio/submissions') : Promise.resolve({ items: [], ownItems: [], canReview: false })
   ]);
   const { items } = trackData;
   const favorites = getRadioFavorites();
@@ -2819,12 +2822,18 @@ async function viewRadio() {
     return minutes < 60 ? `≈ ${minutes} мин` : `≈ ${Math.floor(minutes / 60)} ч ${minutes % 60 ? `${minutes % 60} мин` : ''}`.trim();
   };
   const radioQueue = Array.isArray(player.queue) ? player.queue : [];
+  const requestCooldownUntil = Number(requestData.cooldownUntil) || 0;
+  const requestCooldownSeconds = Math.max(0, Math.ceil((requestCooldownUntil - Date.now()) / 1000));
+  const requestCooldownLabel = requestCooldownSeconds
+    ? `Следующий трек можно заказать через ${Math.floor(requestCooldownSeconds / 60) ? `${Math.floor(requestCooldownSeconds / 60)} мин ` : ''}${requestCooldownSeconds % 60} сек`
+    : '';
   const trackRows = items.map(track => {
     const request = mineByTrack.get(track.id);
     const locked = !!request;
+    const cooldown = requestCooldownUntil > Date.now();
     const queuedRequest = request && radioQueue.find(item => item.id === request.id);
     const button = canRequestRadio
-      ? `<button type="button" class="radio-request-button" data-radio-request="${esc(track.id)}" ${locked ? 'disabled' : ''} aria-label="${locked ? 'Заявка уже отправлена' : 'Заказать композицию'}">${radioIcon(locked ? 'check' : 'play')}</button>`
+      ? `<button type="button" class="radio-request-button" data-radio-request="${esc(track.id)}" ${locked || cooldown ? 'disabled' : ''} aria-label="${locked ? 'Заявка уже отправлена' : cooldown ? requestCooldownLabel : 'Заказать композицию'}" title="${cooldown && !locked ? esc(requestCooldownLabel) : ''}">${radioIcon(locked ? 'check' : 'play')}</button>`
       : `<a class="radio-request-button" href="#/login" aria-label="Войдите, чтобы заказать композицию">${radioIcon('play')}</a>`;
     const status = request ? `<span class="radio-request-state">${queuedRequest ? `В очереди · место ${queuedRequest.position} · ${formatRadioEta(queuedRequest.etaMs)}` : request.status === 'approved' ? 'В очереди · прозвучит автоматически' : 'Заявка отправлена'}</span>` : '';
     const reported = openReportsByTrack.has(track.id);
@@ -2862,7 +2871,14 @@ async function viewRadio() {
     ${player.lastSkip ? `<div class="radio-skip-notice" role="status"><b>Автопропуск:</b> «${esc(player.lastSkip.title)}» — ${esc(player.lastSkip.reason)}.</div>` : ''}
     <div class="radio-queue-list">${queueRows || emptyBox('Очередь свободна', 'Закажи композицию в каталоге — она автоматически попадёт в эфир.')}</div>
   </section>`;
-  const upload = canManageRadio ? `<section class="panel radio-upload-panel"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('upload')}<div><span class="radio-mini-label">УПРАВЛЕНИЕ ЭФИРОМ</span><h2>Добавить трек</h2><span class="small muted">Теги и встроенная обложка подставятся сами</span></div></div><span class="radio-access">Web Developer</span></div>
+  const ownSubmissions = submissionData.ownItems || [];
+  const ownSubmissionRows = ownSubmissions.map(submission => `<article class="radio-submission-row">
+    <div><strong>${esc(submission.title)}</strong><span>${esc(submission.artist || 'Исполнитель не указан')} · ${ago(submission.uploadedAt)}</span>
+      <small class="radio-submission-status ${submission.status === 'approved' ? 'is-approved' : submission.status === 'rejected' ? 'is-rejected' : ''}">${submission.status === 'approved' ? 'Добавлен в каталог' : submission.status === 'rejected' ? 'Отклонён' : 'Ожидает проверки'}</small>
+      ${submission.status === 'rejected' && submission.reason ? `<small class="radio-submission-reason">Причина: ${esc(submission.reason)}</small>` : ''}
+    </div>${submission.status === 'pending' && submission.fileUrl ? `<audio controls preload="none" src="${esc(submission.fileUrl)}" aria-label="Прослушать ${esc(submission.title)}"></audio>` : ''}
+  </article>`).join('');
+  const upload = canRequestRadio ? `<section class="panel radio-upload-panel"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('upload')}<div><span class="radio-mini-label">${canManageRadio ? 'УПРАВЛЕНИЕ ЭФИРОМ' : 'ПРЕДЛОЖИТЬ МУЗЫКУ'}</span><h2>${canManageRadio ? 'Добавить трек' : 'Загрузить свой трек'}</h2><span class="small muted">${canManageRadio ? 'Трек сразу появится в каталоге' : 'После проверки Web Developer трек появится в общем каталоге'}</span></div></div><span class="radio-access">${canManageRadio ? 'WEB DEVELOPER' : 'НА МОДЕРАЦИИ'}</span></div>
     <form id="radioUploadForm" class="form-grid radio-upload-form">
       <div class="wide radio-upload-drop" data-radio-audio-drop tabindex="0" role="group" aria-label="Выбрать или перетащить аудиофайл">
         <span class="radio-upload-drop-icon">${radioIcon('upload')}</span>
@@ -2888,8 +2904,19 @@ async function viewRadio() {
         <div class="radio-upload-progress-copy"><span id="radioUploadStatus">Подготовка файла…</span><b id="radioUploadPercent">0%</b></div>
         <div class="radio-upload-progress-track"><i></i></div>
       </div>
-      <div class="wide radio-upload-submit"><span class="radio-upload-note">Название и исполнитель можно поправить до загрузки. Трек станет доступен в каталоге сразу.</span><button class="primary" type="submit">Добавить в библиотеку</button></div>
-    </form></section>` : '';
+      <div class="wide radio-upload-submit"><span class="radio-upload-note">${canManageRadio ? 'Название и исполнитель можно поправить до загрузки.' : 'Можно держать до трёх треков одновременно на рассмотрении.'}</span><button class="primary" type="submit">${canManageRadio ? 'Добавить в библиотеку' : 'Отправить на проверку'}</button></div>
+    </form>${ownSubmissionRows ? `<div class="radio-submission-list">${ownSubmissionRows}</div>` : ''}</section>` : '';
+  const pendingSubmissionRows = (submissionData.items || []).map(submission => `<article class="radio-review-submission">
+    <div class="radio-review-submission-info"><strong>${esc(submission.title)}</strong><span>${esc(submission.artist || 'Исполнитель не указан')} · ${esc(submission.uploader)} · ${ago(submission.uploadedAt)} · ${fmtSize(submission.size)}</span></div>
+    ${submission.fileUrl ? `<audio controls preload="none" src="${esc(submission.fileUrl)}" aria-label="Прослушать ${esc(submission.title)}"></audio>` : ''}
+    ${submission.coverUrl ? `<img class="radio-review-cover" src="${esc(submission.coverUrl)}" alt="Обложка ${esc(submission.title)}" loading="lazy">` : ''}
+    <label class="radio-review-reason">Причина отказа (необязательно)<input type="text" maxlength="240" data-radio-submission-reason="${esc(submission.id)}" placeholder="Например: трек не подходит радио"></label>
+    <div class="radio-review-actions"><button type="button" class="sm primary" data-radio-submission-review="approved" data-submission-id="${esc(submission.id)}">Одобрить</button><button type="button" class="sm" data-radio-submission-review="rejected" data-submission-id="${esc(submission.id)}">Отклонить</button></div>
+  </article>`).join('');
+  const submissionReviewPanel = submissionData.canReview ? `<section class="panel radio-submission-review-panel">
+    <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('upload')}<div><span class="radio-mini-label">МОДЕРАЦИЯ</span><h2>Загрузки игроков</h2><span class="small muted">Треки станут доступны после одобрения</span></div></div><span class="radio-access">WEB DEVELOPER</span></div>
+    <div class="radio-submission-review-list">${pendingSubmissionRows || emptyBox('Новых загрузок нет', 'Заявки игроков появятся здесь.')}</div>
+  </section>` : '';
   const liveButton = radioLiveButtonHtml(live);
   const advertisementActive = player.mode === 'advertisement';
   const liveMessage = radioVoice.mode === 'host'
@@ -2944,7 +2971,7 @@ async function viewRadio() {
     ${canManageRadio ? `<label class="radio-volume-control" for="radioGlobalVolume"><span class="radio-volume-description"><b>Общая громкость</b><small>Уровень для всех слушателей</small></span><span class="radio-volume-input"><input id="radioGlobalVolume" type="range" min="0" max="100" step="1" value="${Math.round(radioPlayerUi.volume * 100)}" aria-label="Общая громкость радио"><b id="radioVolumeValue">${Math.round(radioPlayerUi.volume * 100)}%</b></span></label>` : ''}
   </section>`;
   const requestPanel = `<section class="panel radio-order-panel">
-    <div class="radio-discovery-heading"><div class="radio-heading-lockup">${radioIcon('queue')}<div><span class="radio-mini-label">ТВОЯ МУЗЫКА В ЭФИРЕ</span><h2>Заказать трек</h2><span class="small muted">Попадёт в очередь автоматически</span></div></div>
+    <div class="radio-discovery-heading"><div class="radio-heading-lockup">${radioIcon('queue')}<div><span class="radio-mini-label">ТВОЯ МУЗЫКА В ЭФИРЕ</span><h2>Заказать трек</h2><span class="small muted">${requestCooldownLabel || 'Попадёт в очередь автоматически · один заказ в минуту'}</span></div></div>
       <label class="radio-search"><span class="sr-only">Поиск по трекам</span><input id="radioTrackSearch" type="search" placeholder="Найти трек..." autocomplete="off"><button type="button" aria-label="Поиск">${radioIcon('search')}</button></label>
     </div>
     <div class="radio-order-toolbar"><div class="radio-order-filters" role="group" aria-label="Фильтр каталога">
@@ -2979,8 +3006,13 @@ async function viewRadio() {
     </section>
     ${queuePanel}
     <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
-    ${volumeControl}${livePanel}${upload}${reportPanel}${playlist}
+    ${volumeControl}${livePanel}${upload}${submissionReviewPanel}${reportPanel}${playlist}
   </div>`);
+  if (requestCooldownUntil > Date.now()) {
+    radioOrderUi.cooldownTimer = setTimeout(() => {
+      if (location.hash === '#/radio') viewRadio();
+    }, requestCooldownUntil - Date.now() + 50);
+  }
   showRadioSoundBanner();
   setRadioMusicDucked(radioVoice.voiceActive);
   showRadioRemoteAudio();
@@ -3060,6 +3092,23 @@ async function viewRadio() {
       toast('Жалоба закрыта', 'ok');
       await viewRadio();
     } catch (error) { toast(error.message, 'err'); button.disabled = false; }
+  });
+  $$('[data-radio-submission-review]', content).forEach(button => button.onclick = async () => {
+    const submissionId = button.dataset.submissionId;
+    const status = button.dataset.radioSubmissionReview;
+    const reasonInput = $$('[data-radio-submission-reason]', content).find(input => input.dataset.radioSubmissionReason === submissionId);
+    const actions = $$('[data-submission-id="' + submissionId + '"]', content);
+    actions.forEach(action => { action.disabled = true; });
+    try {
+      await api('POST', `/radio/submissions/${enc(submissionId)}/review`, {
+        status, reason: status === 'rejected' && reasonInput ? reasonInput.value.trim() : ''
+      });
+      toast(status === 'approved' ? 'Трек опубликован в каталоге' : 'Загрузка отклонена', 'ok');
+      await viewRadio();
+    } catch (error) {
+      toast(error.message, 'err');
+      actions.forEach(action => { action.disabled = false; });
+    }
   });
   const volumeSlider = $('#radioGlobalVolume');
   if (volumeSlider) {
@@ -3266,20 +3315,21 @@ async function viewRadio() {
         catch (error) {
           if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
           coverPreviewUrl = '';
-          toast(`Трек добавлен, но обложка не загрузилась: ${error.message}`, 'err');
+          toast(`Трек ${result.track.status === 'pending' ? 'отправлен на проверку' : 'добавлен'}, но обложка не загрузилась: ${error.message}`, 'err');
           await viewRadio();
           return;
         }
       }
-      setUploadProgress('Готово — трек добавлен в библиотеку', 100);
+      const submittedForReview = result.track && result.track.status === 'pending';
+      setUploadProgress(submittedForReview ? 'Готово — трек отправлен на проверку' : 'Готово — трек добавлен в библиотеку', 100);
       if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
       coverPreviewUrl = '';
-      toast('Трек добавлен в радио', 'ok'); await viewRadio();
+      toast(submittedForReview ? 'Трек отправлен Web Developer на проверку' : 'Трек добавлен в радио', 'ok'); await viewRadio();
     } catch (err) {
       setUploadProgress(err.message, null);
       toast(err.message, 'err');
     }
-    finally { button.disabled = false; button.textContent = 'Добавить в библиотеку'; }
+    finally { button.disabled = false; button.textContent = canManageRadio ? 'Добавить в библиотеку' : 'Отправить на проверку'; }
   });
   if (live.active && !live.isBroadcaster && radioVoice.mode === 'idle' && !radioVoice.joining && Date.now() >= radioVoice.joinRetryAt && !DEMO) joinRadioVoice(live.sessionId);
 }

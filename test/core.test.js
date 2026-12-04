@@ -163,14 +163,17 @@ test('radio hosts can control broadcasts and appear below moderators without dev
   assert.ok(groups[radioHostIndex].members.some(member => member.id === host.id));
 });
 
-test('radio tracks are public, while upload and removal are restricted to Web Developer', () => {
+test('players can submit radio tracks privately, while removal and library management stay restricted to Web Developer', () => {
   const { db, admin, helper } = demo();
   const owner = db.users['demo-owner'];
   assert.deepEqual(Core.handle(db, null, 'GET', '/radio/tracks').data.items, []);
   assert.equal(Core.canManageRadio(db, owner), false);
-  assert.equal(Core.handle(db, helper, 'POST', '/radio/tracks', {
-    title: 'Ночной город', fileId: '0123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
-  }).status, 403);
+  const submitted = Core.handle(db, helper, 'POST', '/radio/tracks', {
+    title: 'Заявка игрока', fileId: '4123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
+  });
+  assert.equal(submitted.status, 200);
+  assert.equal(submitted.data.track.status, 'pending');
+  assert.deepEqual(Core.handle(db, null, 'GET', '/radio/tracks').data.items, []);
   assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${admin.id}/roles`, { roleIds: ['webdev'] }).status, 200);
   assert.equal(Core.canManageRadio(db, admin), true);
 
@@ -281,9 +284,61 @@ test('players can request playlist tracks, which are queued automatically withou
   assert.equal(requested.status, 200);
   assert.equal(requested.data.request.status, 'approved');
   assert.equal(Core.handle(db, player, 'POST', '/radio/requests', { trackId }).status, 409);
+  const secondTrack = Core.handle(db, admin, 'POST', '/radio/tracks', {
+    title: 'Утренний город', fileId: '1123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
+  }).data.track;
+  assert.equal(Core.handle(db, player, 'POST', '/radio/requests', { trackId: secondTrack.id }).status, 429);
+  assert.ok(Core.handle(db, player, 'GET', '/radio/requests').data.cooldownUntil > Date.now());
+  player.lastRadioRequestAt = Date.now() - 60000;
+  const secondRequest = Core.handle(db, player, 'POST', '/radio/requests', { trackId: secondTrack.id });
+  assert.equal(secondRequest.status, 200);
   assert.equal(Core.handle(db, admin, 'GET', '/radio/requests').data.items[0].status, 'approved');
-  assert.deepEqual(Core.handle(db, player, 'GET', '/radio/requests').data.items.map(item => item.id), [requested.data.request.id]);
+  assert.deepEqual(Core.handle(db, player, 'GET', '/radio/requests').data.items.map(item => item.id).sort(),
+    [requested.data.request.id, secondRequest.data.request.id].sort());
   assert.ok(Core.handle(db, player, 'GET', '/notifications').data.items.some(note => note.type === 'radio_request_approved'));
+});
+
+test('player radio uploads stay private until Web Developer approval and rejected files are detached', () => {
+  const { db, admin, helper, player } = demo();
+  const owner = db.users['demo-owner'];
+  assert.equal(Core.handle(db, owner, 'POST', `/admin/users/${admin.id}/roles`, { roleIds: ['webdev'] }).status, 200);
+  const fileId = '2123456789abcdef01234567';
+  const created = Core.handle(db, player, 'POST', '/radio/tracks', {
+    title: 'Мой трек', artist: 'Игрок', fileId, mime: 'audio/mpeg', size: 1024, durationMs: 120000
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.data.track.status, 'pending');
+  assert.equal(Core.handle(db, null, 'GET', '/radio/submissions').status, 401);
+  assert.deepEqual(Core.handle(db, null, 'GET', '/radio/tracks').data.items, []);
+  assert.deepEqual(Core.handle(db, helper, 'GET', '/radio/submissions').data.items, []);
+  assert.equal(Core.handle(db, helper, 'POST', `/radio/submissions/${created.data.track.id}/review`, { status: 'approved' }).status, 403);
+  assert.equal(Core.handle(db, admin, 'GET', '/radio/submissions').data.items[0].id, created.data.track.id);
+  assert.equal(Core.handle(db, player, 'GET', '/radio/submissions').data.ownItems[0].status, 'pending');
+  assert.equal(Core.handle(db, player, 'POST', '/radio/requests', { trackId: created.data.track.id }).status, 404);
+  assert.equal(Core.handle(db, player, 'POST', '/radio/reports', { trackId: created.data.track.id, issue: 'audio' }).status, 404);
+  const coverId = '5123456789abcdef01234567';
+  assert.equal(Core.handle(db, player, 'POST', `/radio/tracks/${created.data.track.id}/cover`, {
+    fileId: coverId, mime: 'image/png', size: 1024
+  }).status, 200);
+  const approved = Core.handle(db, admin, 'POST', `/radio/submissions/${created.data.track.id}/review`, { status: 'approved' });
+  assert.equal(approved.status, 200);
+  const publishedTrack = Core.handle(db, null, 'GET', '/radio/tracks').data.items[0];
+  assert.equal(publishedTrack.id, created.data.track.id);
+  assert.equal(publishedTrack.coverUrl, '/radio-covers/' + coverId);
+  assert.ok(Core.handle(db, player, 'GET', '/notifications').data.items.some(note => note.type === 'radio_submission_approved'));
+
+  const rejectedFileId = '3123456789abcdef01234567';
+  const rejected = Core.handle(db, player, 'POST', '/radio/tracks', {
+    title: 'Другой трек', fileId: rejectedFileId, mime: 'audio/mpeg', size: 1024
+  }).data.track;
+  const decision = Core.handle(db, admin, 'POST', `/radio/submissions/${rejected.id}/review`, {
+    status: 'rejected', reason: 'Не подходит для эфира'
+  });
+  assert.equal(decision.status, 200);
+  assert.equal(decision.data.fileId, rejectedFileId);
+  assert.equal(decision.data.submission.fileUrl, '');
+  assert.equal(Core.handle(db, player, 'GET', '/radio/submissions').data.ownItems.find(item => item.id === rejected.id).status, 'rejected');
+  assert.ok(Core.handle(db, player, 'GET', '/notifications').data.items.some(note => note.type === 'radio_submission_rejected' && /Не подходит/.test(note.text)));
 });
 
 test('only Web Developers can review legacy pending radio requests', () => {
@@ -294,6 +349,7 @@ test('only Web Developers can review legacy pending radio requests', () => {
     title, fileId: title === 'Первый' ? '0123456789abcdef01234567' : '1123456789abcdef01234567', mime: 'audio/mpeg', size: 1024
   }).data.track.id;
   const first = Core.handle(db, player, 'POST', '/radio/requests', { trackId: requestTrack('Первый') }).data.request;
+  player.lastRadioRequestAt = Date.now() - 60000;
   const second = Core.handle(db, player, 'POST', '/radio/requests', { trackId: requestTrack('Второй') }).data.request;
   db.radioRequests.find(request => request.id === first.id).status = 'pending';
   db.radioRequests.find(request => request.id === second.id).status = 'pending';

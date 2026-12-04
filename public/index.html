@@ -1084,6 +1084,7 @@ body:has(.radio-page) #snow { display:none; }
 .radio-page > .radio-live-panel { animation:radioPanelIn .58s .24s both; }
 .radio-page > .radio-upload-panel { animation:radioPanelIn .58s .3s both; }
 .radio-page > .radio-reports-panel { animation:radioPanelIn .58s .34s both; }
+.radio-page > .radio-submission-review-panel { animation:radioPanelIn .58s .32s both; }
 .radio-page > .radio-library { animation:radioPanelIn .58s .36s both; }
 .radio-page .radio-queue-panel,.radio-page .radio-reports-panel { min-width:0; padding:clamp(18px,2.4vw,26px); border-radius:19px; }
 .radio-queue-list,.radio-report-list { display:grid; gap:0; max-height:430px; overflow:auto; }
@@ -1105,6 +1106,20 @@ body:has(.radio-page) #snow { display:none; }
 .radio-report-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-top:1px solid var(--border); }
 .radio-report-info { flex:1; }
 .radio-report-info p { margin:0; color:var(--text-muted); font-size:11px; overflow-wrap:anywhere; }
+.radio-submission-review-panel { padding:clamp(18px,2.4vw,26px); border-radius:19px; }
+.radio-submission-review-list,.radio-submission-list { display:grid; gap:10px; }
+.radio-review-submission,.radio-submission-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; padding:13px; border:1px solid var(--border); border-radius:13px; background:color-mix(in srgb,var(--surface-2) 65%,transparent); }
+.radio-review-submission-info,.radio-submission-row > div { display:grid; gap:4px; min-width:0; }
+.radio-review-submission-info span,.radio-submission-row span,.radio-submission-row small { color:var(--text-dim); font-size:10px; overflow-wrap:anywhere; }
+.radio-review-submission audio,.radio-submission-row audio { width:min(280px,100%); height:34px; }
+.radio-review-cover { width:42px; height:42px; border-radius:8px; object-fit:cover; }
+.radio-review-reason { grid-column:1/-1; display:grid; gap:5px; color:var(--text-dim); font-size:10px; }
+.radio-review-reason input { width:100%; min-height:36px; }
+.radio-review-actions { grid-column:1/-1; display:flex; justify-content:flex-end; gap:8px; }
+.radio-submission-list { margin-top:14px; }
+.radio-submission-status { color:var(--text-dim); }
+.radio-submission-status.is-approved { color:var(--success); }
+.radio-submission-status.is-rejected,.radio-submission-reason { color:var(--danger); }
 .radio-onair-top { display:flex; align-items:center; gap:8px; min-width:0; }
 .radio-onair-symbol { display:grid; width:23px; height:23px; flex:0 0 23px; place-items:center; border-radius:7px; background:rgba(126,149,255,.12); color:#aab8ff; }
 .radio-onair-symbol .radio-icon-svg { width:14px; height:14px; }
@@ -1258,6 +1273,8 @@ body:has(.radio-page) #snow { display:none; }
   .radio-page .radio-queue-row { grid-template-columns:22px 38px minmax(0,1fr) auto; gap:8px; }
   .radio-page .radio-queue-art { width:38px; height:38px; }
   .radio-page .radio-report-row { align-items:flex-start; }
+  .radio-page .radio-review-submission,.radio-page .radio-submission-row { grid-template-columns:minmax(0,1fr); align-items:stretch; }
+  .radio-page .radio-review-submission audio,.radio-page .radio-submission-row audio { width:100%; }
   .radio-host-grid { grid-template-columns:1fr; }
   .radio-host-card > p { min-height:0; }
   .radio-page .radio-track-head { flex-wrap:wrap; }
@@ -1280,7 +1297,7 @@ body:has(.radio-page) #snow { display:none; }
   .radio-page .radio-current-title.radio-track-reveal,.radio-page .radio-history-row,
   .radio-page > .radio-queue-panel,.radio-page > .radio-discovery-grid,.radio-page > .radio-volume-panel,
   .radio-page > .radio-live-panel,.radio-page > .radio-upload-panel,.radio-page > .radio-library { animation:none !important; }
-  .radio-page > .radio-reports-panel { animation:none !important; }
+  .radio-page > .radio-reports-panel,.radio-page > .radio-submission-review-panel { animation:none !important; }
   .radio-footer.is-playing .radio-footer-vinyl,.radio-upload-progress.is-indeterminate .radio-upload-progress-track i,
   .radio-listener-stat i { animation:none !important; }
   .radio-page .panel,.radio-page .radio-order-row,.radio-page .radio-history-row,

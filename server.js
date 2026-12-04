@@ -364,10 +364,8 @@ const RADIO_MAX = 25 * 1048576;
 const RADIO_COVER_MAX = 5 * 1048576;
 async function handleRadioUpload(req, res, ip) {
   const me = sessionUser(req);
-  const access = Core.handle(db, me, 'GET', '/radio/tracks');
-  if (access.status >= 400) return send(res, access.status, access.data);
-  if (!Core.canManageRadio(db, me)) return send(res, 403, { error: 'Загружать треки может только Web Developer' });
-  if (limited(ip, 'radio-u', 5)) return send(res, 429, { error: 'Слишком много загрузок радио. Подождите минуту' });
+  if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord, чтобы загрузить трек' });
+  if (limited(ip, 'radio-u', 3)) return send(res, 429, { error: 'Слишком много загрузок радио. Подождите минуту' });
   let buf;
   try { buf = await readRaw(req, RADIO_MAX); }
   catch (e) { res.setHeader('Connection', 'close'); return send(res, e.code === 413 ? 413 : 400, { error: e.code === 413 ? 'Аудиофайл больше 25 МБ' : 'Не удалось получить аудиофайл' }); }
@@ -395,11 +393,13 @@ async function handleRadioUpload(req, res, ip) {
 }
 async function handleRadioCoverUpload(req, res, ip, url) {
   const me = sessionUser(req);
-  if (!Core.canManageRadio(db, me)) return send(res, 403, { error: 'Добавлять обложки может только Web Developer' });
   if (limited(ip, 'radio-cover-u', 20)) return send(res, 429, { error: 'Слишком много загрузок обложек. Подождите минуту' });
   const trackId = url.searchParams.get('trackId') || '';
   const track = (db.radioTracks || []).find(item => item.id === trackId);
   if (!track) return send(res, 404, { error: 'Трек не найден' });
+  if (!Core.canManageRadio(db, me) && !(me && !me.banned && track.status === 'pending' && track.uploaderId === me.id)) {
+    return send(res, 403, { error: 'Добавлять обложку может только автор ожидающей загрузки или Web Developer' });
+  }
   let buf;
   try { buf = await readRaw(req, RADIO_COVER_MAX); }
   catch (e) {
@@ -445,16 +445,17 @@ async function serveFile(req, res, ip, id) {
 }
 async function serveRadioFile(req, res, id) {
   const me = sessionUser(req);
-  const access = Core.handle(db, me, 'GET', '/radio/tracks');
-  if (access.status >= 400) return send(res, access.status, 'Not found');
   const track = (db.radioTracks || []).find(item => item.fileId === id);
   if (!track) return send(res, 404, 'Not found');
+  if (track.status === 'rejected' || track.status === 'pending'
+    && !(me && !me.banned && (track.uploaderId === me.id || Core.canManageRadio(db, me)))) return send(res, 404, 'Not found');
   const buf = await getBlob(id);
   if (!buf) return send(res, 404, 'Not found');
   const total = buf.length, headers = {
     'Content-Type': track.mime, 'Accept-Ranges': 'bytes', 'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; media-src 'self'; sandbox",
-    'Cache-Control': 'public, max-age=86400', 'Content-Disposition': 'inline'
+    'Cache-Control': track.status === 'pending' ? 'private, no-store' : 'public, max-age=86400',
+    'Content-Disposition': 'inline'
   };
   const range = parseByteRange(req.headers.range, total);
   if (!range) { res.writeHead(416, { 'Content-Range': 'bytes */' + total }); return res.end(); }
@@ -466,12 +467,15 @@ async function serveRadioFile(req, res, id) {
 async function serveRadioCover(req, res, id) {
   const track = (db.radioTracks || []).find(item => item.coverFileId === id);
   if (!track) return send(res, 404, 'Not found');
+  const me = sessionUser(req);
+  if (track.status === 'rejected' || track.status === 'pending'
+    && !(me && !me.banned && (track.uploaderId === me.id || Core.canManageRadio(db, me)))) return send(res, 404, 'Not found');
   const buf = await getBlob(id);
   if (!buf) return send(res, 404, 'Not found');
   res.writeHead(200, {
     'Content-Type': track.coverMime || 'image/jpeg', 'Content-Length': buf.length,
     'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; sandbox",
-    'Cache-Control': 'public, max-age=86400'
+    'Cache-Control': track.status === 'pending' ? 'private, no-store' : 'public, max-age=86400'
   });
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
@@ -814,7 +818,8 @@ function nextRadioIdent() {
 }
 function findRadioTrack(id) {
   return id === RADIO_ADVERTISEMENT.id ? RADIO_ADVERTISEMENT
-    : RADIO_IDENT_TRACKS.find(track => track.id === id) || (db.radioTracks || []).find(track => track.id === id) || null;
+    : RADIO_IDENT_TRACKS.find(track => track.id === id)
+      || (db.radioTracks || []).find(track => track.id === id && (!track.status || track.status === 'approved')) || null;
 }
 function isRadioIdent(track) {
   return !!track && RADIO_IDENT_TRACKS.some(item => item.id === track.id);
@@ -846,7 +851,7 @@ function syncApprovedRadioRequest() {
   }
 }
 function chooseRadioTrack(excludeId) {
-  const tracks = db.radioTracks || [];
+  const tracks = (db.radioTracks || []).filter(track => !track.status || track.status === 'approved');
   if (!tracks.length) return null;
   const recentCount = Math.min(5, Math.max(0, tracks.length - 1));
   const recentIds = new Set((db.radioHistory || []).slice(0, recentCount).map(item => item.trackId));
@@ -910,7 +915,7 @@ function setRadioPlayerTrack(track, mode, now) {
   broadcast('radio');
 }
 function ensureRadioPlayer(now = Date.now()) {
-  const tracks = db.radioTracks || [];
+  const tracks = (db.radioTracks || []).filter(track => !track.status || track.status === 'approved');
   if (radioPlayerState.trackId === RADIO_ADVERTISEMENT.id) {
     const advertisementEnd = radioPlayerState.startedAt + RADIO_ADVERTISEMENT.durationMs;
     if (now < advertisementEnd) return RADIO_ADVERTISEMENT;
@@ -1099,7 +1104,8 @@ function radioPlayerRoute(method, pathname, me, body) {
   }
   if (method === 'POST' && pathname === '/api/radio/player/play') {
     if (!Core.canHostRadio(db, me)) return fail(403, 'Запускать треки может только ведущий радио');
-    const track = (db.radioTracks || []).find(item => item.id === String(body.trackId || ''));
+    const track = (db.radioTracks || []).find(item => item.id === String(body.trackId || '')
+      && (!item.status || item.status === 'approved'));
     if (!track) return fail(404, 'Трек не найден');
     const now = Date.now();
     const ident = nextRadioIdent();
@@ -1346,6 +1352,18 @@ const server = http.createServer(async (req, res) => {
         }
         scheduleSave(); broadcast('change');
         return send(res, 200, { ok: true });
+      }
+      const radioSubmissionReview = p.match(/^\/api\/radio\/submissions\/([\w-]+)\/review$/);
+      if (radioSubmissionReview && req.method === 'POST') {
+        const result = Core.handle(db, me, 'POST', '/radio/submissions/' + radioSubmissionReview[1] + '/review', body);
+        if (result.status >= 400) return send(res, result.status, result.data);
+        for (const id of [result.data.fileId, result.data.coverFileId].filter(Boolean)) {
+          try { await delBlob(id); }
+          catch (e) { console.error('Не удалось удалить отклонённый трек радио:', e.message); }
+        }
+        ensureRadioPlayer();
+        scheduleSave(); broadcast('change'); broadcast('radio'); broadcast('notify');
+        return send(res, 200, { ok: true, submission: result.data.submission });
       }
       /* ── Решение по заявке в форуме и публикация видео через Discord webhook ── */
       const mediaReview = p.match(/^\/api\/media\/submissions\/([\w-]+)\/review$/);
