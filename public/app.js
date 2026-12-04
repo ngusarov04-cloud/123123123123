@@ -1242,6 +1242,7 @@ const NOTE_TYPES = {
   role_changed: { ico: '👤', label: 'Изменение ролей', c: '#bc8cff' }
 };
 const notif = { items: [], seenAt: 0, ready: false, canSend: false, forUser: null, shown: new Set(), open: false };
+const isTechnicalRestartNotice = n => n.type === 'important' && n.title === 'Технический рестарт';
 const unreadCount = () => notif.items.filter(n => n.createdAt > notif.seenAt).length;
 function noteHtml(n, isNew) {
   const t = NOTE_TYPES[n.type] || NOTE_TYPES.info;
@@ -1294,11 +1295,13 @@ async function loadNotifs() {
     if (v) notif.seenAt = v; else { notif.seenAt = d.now; store.set('prpNotifSeen', String(d.now)); }
   }
   const fresh = d.items.filter(n => n.createdAt > prevTop && n.createdAt > notif.seenAt);
+  const restartNotice = fresh.find(n => isTechnicalRestartNotice(n) && n.createdAt > Date.now() - 60 * 60 * 1000);
+  if (restartNotice) showTechnicalRestartBanner(restartNotice);
   if (notif.open && fresh.length) { fresh.forEach(n => notif.shown.add(n.id)); markNotifsRead(); }
   drawBell();
   if (wasReady && fresh.length && !notif.open) {
     const n = fresh[0], t = NOTE_TYPES[n.type] || NOTE_TYPES.info;
-    toast(`🔔 ${t.label}: ${n.title}`, 'ok');
+    if (!fresh.some(isTechnicalRestartNotice)) toast(`🔔 ${t.label}: ${n.title}`, 'ok');
     const b = $('#bell'); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 2000);
   }
   notif.ready = true;
@@ -3202,6 +3205,27 @@ function showRestartBanner() {
   b.classList.remove('hidden', 'show'); void b.offsetWidth;   // перезапуск анимации галочки и полоски
   requestAnimationFrame(() => b.classList.add('show'));
   rbTimer = setTimeout(hideRestartBanner, 7400);
+}
+let technicalRestartBannerTimer = 0, technicalRestartBannerId = '';
+function hideTechnicalRestartBanner() {
+  const banner = $('#technicalRestartBanner');
+  if (!banner) return;
+  clearTimeout(technicalRestartBannerTimer);
+  banner.classList.remove('show');
+  technicalRestartBannerTimer = setTimeout(() => banner.classList.add('hidden'), 450);
+}
+function showTechnicalRestartBanner(notice) {
+  const banner = $('#technicalRestartBanner');
+  if (!banner || notice.id === technicalRestartBannerId) return;
+  technicalRestartBannerId = notice.id;
+  clearTimeout(technicalRestartBannerTimer);
+  $('#technicalRestartTitle').textContent = notice.title;
+  $('#technicalRestartText').textContent = notice.text || 'Скоро будет технический рестарт. Сохраните важные данные.';
+  $('#technicalRestartClose').onclick = hideTechnicalRestartBanner;
+  banner.classList.remove('hidden', 'show');
+  void banner.offsetWidth;
+  requestAnimationFrame(() => banner.classList.add('show'));
+  technicalRestartBannerTimer = setTimeout(hideTechnicalRestartBanner, 10000);
 }
 let radioSoundBannerTimer = 0;
 function hideRadioSoundBanner() {
