@@ -976,6 +976,17 @@ a.np-item:hover { background: var(--surface-2); }
   --radio-cyan: #7cecff; --radio-violet: #a78bfa; --radio-pink: #ff83c8;
   display: grid; gap: 18px; padding-bottom: 8px;
 }
+.radio-sound-tip {
+  position:fixed; top:calc(76px + env(safe-area-inset-top)); right:16px; z-index:1000;
+  width:min(350px,calc(100vw - 32px)); padding:13px 16px;
+  border:1px solid color-mix(in srgb,var(--radio-cyan) 36%,var(--border)); border-radius:14px;
+  background:color-mix(in srgb,var(--surface-2) 96%,transparent); color:var(--text);
+  box-shadow:0 12px 34px rgba(0,0,0,.32); font-size:13px; line-height:1.5;
+  opacity:1; transform:translateX(0); transition:opacity .24s ease,transform .24s ease;
+}
+.radio-sound-tip.is-hidden { opacity:0; transform:translateX(10px); pointer-events:none; }
+@media(max-width:620px) { .radio-sound-tip { top:calc(66px + env(safe-area-inset-top)); right:10px; width:min(340px,calc(100vw - 20px)); } }
+@media(prefers-reduced-motion:reduce) { .radio-sound-tip { transition:none; } }
 .radio-page > .panel + .panel { margin-top: 0; }
 .radio-page .panel {
   border-color: color-mix(in srgb,var(--accent) 15%,var(--border));

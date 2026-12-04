@@ -1230,6 +1230,7 @@ const NOTE_TYPES = {
   news: { ico: '📣', label: 'Новость', c: '#c4b5fd' },
   event: { ico: '🎉', label: 'Событие', c: '#ff7ab8' },
   important: { ico: '⚠️', label: 'Важно', c: '#f0883e' },
+  topic_closed: { ico: '🔒', label: 'Тема закрыта', c: '#f0883e' },
   info: { ico: '💬', label: 'Информация', c: '#2ea8a0' },
   reply_topic: { ico: '🗨️', label: 'Ответ в теме', c: '#6ea8ff' },
   reply_post: { ico: '💬', label: 'Ответ на сообщение', c: '#22d3ee' },
@@ -1933,7 +1934,8 @@ async function viewPanel() {
         <div class="field"><label for="mMsg">Сообщение для посетителей (необязательно)</label><textarea id="mMsg" maxlength="300" rows="3" placeholder="Например: Обновляем систему жалоб. Ориентировочно до 18:00 МСК.">${esc(s.maintenanceMsg)}</textarea></div>
         <div class="btnrow">${s.maintenance
           ? '<button type="button" class="big maint-off" id="mToggle" data-on="">✅ Отключить технические работы</button><button type="button" class="sm" id="mSave">Обновить сообщение</button>'
-          : '<button type="button" class="big maint-on" id="mToggle" data-on="1">🛠 Включить технические работы</button>'}</div>
+          : '<button type="button" class="big maint-on" id="mToggle" data-on="1">🛠 Включить технические работы</button>'}
+          <button type="button" class="warning sm" id="restartNotice">📣 Предупредить о техническом рестарте</button></div>
       </div>
       <div class="muted small" style="margin-top:10px">Доступно только ролям «Владелец» и «Web Developer».</div>
     </div>
@@ -1960,6 +1962,12 @@ async function viewPanel() {
   };
   const ms = $('#mSave');
   if (ms) ms.onclick = async () => { if (await act(ms, () => api('POST', '/admin/maintenance', { enabled: true, message: $('#mMsg').value }), 'Сообщение обновлено')) reload(); };
+  const rn = $('#restartNotice');
+  if (rn) rn.onclick = async () => {
+    if (!confirm('Отправить всем игрокам уведомление о скором техническом рестарте?')) return;
+    const notice = { type: 'important', title: 'Технический рестарт', text: 'Скоро будет технический рестарт. Сохраните важные данные: форум и игровые сервисы могут ненадолго стать недоступны.' };
+    if (await act(rn, () => api('POST', '/admin/notifications', notice), 'Игроки предупреждены о техническом рестарте')) reload();
+  };
   const sf = $('#siteForm');
   if (sf) sf.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('POST', '/admin/site', { discordUrl: $('#sDs').value.trim(), telegramUrl: $('#sTg').value.trim() }), 'Ссылки сохранены')) reload(); };
 }
@@ -2788,7 +2796,13 @@ async function viewRadio() {
     </section>
     <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
     ${volumeControl}${livePanel}${upload}${playlist}
-  </div>`);
+  </div>
+  <aside id="radioSoundTip" class="radio-sound-tip" role="status" aria-live="polite">Не работает звук? Попробуй спуститься вниз и нажать кнопку «Включить звук».</aside>`);
+  const soundTip = $('#radioSoundTip');
+  if (soundTip) setTimeout(() => {
+    soundTip.classList.add('is-hidden');
+    soundTip.setAttribute('aria-hidden', 'true');
+  }, 2500);
   setRadioMusicDucked(radioVoice.voiceActive);
   showRadioRemoteAudio();
   applyRadioPlayerState(player);

@@ -296,6 +296,16 @@
     db.notifications.push(n);
     if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
   }
+  function createSystemNotification(db, title, message) {
+    const noticeTitle = text(title, 'Заголовок', 3, 80);
+    const noticeText = clamp(message, 500);
+    if (String(message || '').trim().length > 500) throw new HttpError(400, 'Текст: максимум 500 симв.');
+    db.notifications = db.notifications || [];
+    const n = { id: nextId(db, 'n'), type: 'important', title: noticeTitle, text: noticeText, link: '', createdAt: Date.now(), authorId: '0' };
+    db.notifications.push(n);
+    if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
+    return n;
+  }
   function syncDiscordRoles(db, userId, ids) {
     const user = db.users[userId];
     if (!user || user.system || user.pending) return false;
@@ -813,6 +823,9 @@
       if ('locked' in body) {
         const lock = !!body.locked;
         need(can(db, me, 'close') || (lock && isAuthor), 403, lock ? 'Нет права закрывать темы' : 'Открыть тему может только команда проекта');
+        if (lock && !t.locked && t.authorId !== me.id) {
+          notifyUser(db, t.authorId, 'topic_closed', 'Тема закрыта', `Команда проекта закрыла вашу тему «${t.title}». Новые ответы больше не принимаются.`, '#/topic/' + t.id);
+        }
         t.locked = lock;
       }
       if ('pinned' in body) { need(can(db, me, 'pin'), 403, 'Нет права закреплять темы'); t.pinned = !!body.pinned; }
@@ -1033,5 +1046,5 @@
     return u;
   }
 
-  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, syncDiscordRoles, HttpError, uploadGate, addFile, fileAccess, gcFiles, canManageRadio, MAX_ATT };
+  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, syncDiscordRoles, HttpError, uploadGate, addFile, fileAccess, gcFiles, canManageRadio, createSystemNotification, MAX_ATT };
 });

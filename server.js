@@ -27,6 +27,7 @@ const CLIENT_ID = env.DISCORD_CLIENT_ID || '';
 const CLIENT_SECRET = env.DISCORD_CLIENT_SECRET || '';
 const OWNER_ID = env.OWNER_DISCORD_ID || '';
 const MEDIA_WEBHOOK_URL = env.MEDIA_WEBHOOK_URL || '';
+const RESTART_NOTICE_TOKEN = String(env.RESTART_NOTICE_TOKEN || '').trim();
 const DISCORD_ROLE_MAP = (() => {
   if (!env.DISCORD_ROLE_MAP) return {};
   let map;
@@ -1221,6 +1222,21 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== 'GET') {
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'Запрещено' });
+      }
+      if (p === '/api/deploy/restart-notice') {
+        if (req.method !== 'POST') return send(res, 405, { error: 'Используйте POST' });
+        if (RESTART_NOTICE_TOKEN.length < 32) return send(res, 503, { error: 'Сигнал деплоя не настроен: задайте RESTART_NOTICE_TOKEN длиной не менее 32 символов.' });
+        const match = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
+        const supplied = Buffer.from(match ? match[1] : '', 'utf8');
+        const expected = Buffer.from(RESTART_NOTICE_TOKEN, 'utf8');
+        if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+          req.resume();
+          return send(res, 401, { error: 'Неверный токен сигнала деплоя' });
+        }
+        req.resume();
+        const notice = Core.createSystemNotification(db, 'Технический рестарт', 'Начинается техническое обновление. Форум и игровые сервисы могут быть временно недоступны.');
+        scheduleSave(); broadcast('notify');
+        return send(res, 200, { ok: true, notificationId: notice.id });
       }
       if (p === '/api/upload' && req.method === 'POST') return handleUpload(req, res, ip, u);
       if (p === '/api/radio/upload' && req.method === 'POST') return handleRadioUpload(req, res, ip);

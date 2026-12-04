@@ -39,6 +39,35 @@ test('reply and role notifications are visible only to their recipient', () => {
   assert.ok(!Core.handle(db, helper, 'GET', '/notifications').data.items.some(n => n.type === 'role_changed'));
 });
 
+test('closing a topic notifies its author once and does not notify them when it is reopened', () => {
+  const { db, admin, player, helper } = demo();
+  const created = Core.handle(db, player, 'POST', '/forum/topics', {
+    sectionId: 'talk', title: 'Проверка уведомления', content: 'Тема для закрытия.'
+  });
+  const path = `/forum/topics/${created.data.id}`;
+
+  assert.equal(Core.handle(db, admin, 'PATCH', path, { locked: true }).status, 200);
+  const closed = Core.handle(db, player, 'GET', '/notifications').data.items.filter(n => n.type === 'topic_closed');
+  assert.equal(closed.length, 1);
+  assert.match(closed[0].text, /Проверка уведомления/);
+  assert.ok(!Core.handle(db, helper, 'GET', '/notifications').data.items.some(n => n.type === 'topic_closed'));
+
+  assert.equal(Core.handle(db, admin, 'PATCH', path, { locked: true }).status, 200);
+  assert.equal(Core.handle(db, admin, 'PATCH', path, { locked: false }).status, 200);
+  assert.equal(Core.handle(db, player, 'GET', '/notifications').data.items.filter(n => n.type === 'topic_closed').length, 1);
+});
+
+test('system restart notices are visible to all users', () => {
+  const { db, player, helper } = demo();
+  const notice = Core.createSystemNotification(db, 'Технический рестарт', 'Скоро будет рестарт.');
+
+  for (const user of [player, helper]) {
+    const item = Core.handle(db, user, 'GET', '/notifications').data.items.find(n => n.id === notice.id);
+    assert.equal(item.title, 'Технический рестарт');
+    assert.equal(item.type, 'important');
+  }
+});
+
 test('media submissions accept video links, stay private, and require review permission and a rejection reason', () => {
   const { db, admin, player, helper } = demo();
 
