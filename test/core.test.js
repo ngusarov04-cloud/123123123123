@@ -14,6 +14,32 @@ function demo() {
   };
 }
 
+test('leader recruitment is a public section where players can publish topics', () => {
+  const { db, player } = demo();
+  const section = db.sections.find(item => item.id === 'leader-recruitment');
+  assert.ok(section);
+  assert.equal(section.private, false);
+  assert.equal(section.staffOnly, false);
+
+  const created = Core.handle(db, player, 'POST', '/forum/topics', {
+    sectionId: section.id, title: 'Набор лидера полиции', content: '**Критерии**\n- Возраст от 15 лет'
+  });
+  assert.equal(created.status, 200);
+  const visible = Core.handle(db, null, 'GET', `/forum/topics/${created.data.id}`);
+  assert.equal(visible.status, 200);
+  assert.equal(visible.data.posts[0].content, '**Критерии**\n- Возраст от 15 лет');
+});
+
+test('migration adds leader recruitment to existing forum databases', () => {
+  const db = Core.seed();
+  db.sections = db.sections.filter(section => section.id !== 'leader-recruitment');
+  db._mig = 12;
+
+  Core.migrate(db);
+  assert.equal(db.sections.filter(section => section.id === 'leader-recruitment').length, 1);
+  assert.equal(db.sections.find(section => section.id === 'leader-recruitment').private, false);
+});
+
 test('reply and role notifications are visible only to their recipient', () => {
   const { db, admin, helper, player } = demo();
   const created = Core.handle(db, player, 'POST', '/forum/topics', {

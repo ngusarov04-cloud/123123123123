@@ -206,6 +206,15 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .post .text a.message-link { color: var(--accent-hover); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 55%, transparent); text-underline-offset: 3px; overflow-wrap: anywhere; }
 .text a.message-link:hover { color: var(--text); text-decoration-color: currentColor; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; flex: 1; }
+.post .text h1, .post .text h2, .post .text h3 { margin: 14px 0 7px; line-height: 1.3; }
+.post .text h1 { font-size: 20px; } .post .text h2 { font-size: 17px; } .post .text h3 { font-size: 15px; }
+.post .text ul, .post .text ol { margin: 5px 0; padding-left: 24px; }
+.post .text blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--surface-2); color: var(--text-muted); }
+.post .text code { padding: 2px 5px; border-radius: 5px; background: var(--surface-2); font-family: var(--mono); }
+.post .text hr { margin: 12px 0; border: 0; border-top: 1px solid var(--border); }
+.composer-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px; }
+.composer-tools button { min-height: 30px; padding: 4px 9px; }
+.format-hint { margin-top: 4px; color: var(--text-dim); font-size: 11px; }
 .post .acts { display: flex; gap: 6px; margin-top: 12px; justify-content: flex-end; }
 .post.first { border-color: var(--accent); }
 .post.post-target { outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent); outline-offset: 2px; }

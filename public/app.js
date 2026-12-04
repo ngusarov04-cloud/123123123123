@@ -12,24 +12,53 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 // Автоматически превращаем HTTP(S)-адреса в безопасные кликабельные ссылки.
 function formatMessage(value) {
-  const text = String(value ?? '');
-  const urlPattern = /https?:\/\/[^\s<>"']+/gi;
-  let html = '', last = 0, match;
-  while ((match = urlPattern.exec(text))) {
-    const raw = match[0];
-    const trailing = raw.match(/[),.!?:;]+$/)?.[0] || '';
-    const url = trailing ? raw.slice(0, -trailing.length) : raw;
-    html += esc(text.slice(last, match.index));
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        html += `<a class="message-link" href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer nofollow">${esc(url)}</a>`;
-      } else html += esc(url);
-    } catch { html += esc(url); }
-    html += esc(trailing);
-    last = match.index + raw.length;
-  }
-  return html + esc(text.slice(last));
+  const inline = value => {
+    const text = String(value ?? '');
+    const tokens = /https?:\/\/[^\s<>"']+|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|\*[^*\n]+\*|_[^_\n]+_|`[^`\n]+`/gi;
+    let html = '', last = 0, match;
+    while ((match = tokens.exec(text))) {
+      html += esc(text.slice(last, match.index));
+      const token = match[0];
+      if (/^https?:\/\//i.test(token)) {
+        const trailing = token.match(/[),.!?:;]+$/)?.[0] || '';
+        const url = trailing ? token.slice(0, -trailing.length) : token;
+        try {
+          const parsed = new URL(url);
+          html += parsed.protocol === 'http:' || parsed.protocol === 'https:'
+            ? `<a class="message-link" href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer nofollow">${esc(url)}</a>`
+            : esc(url);
+        } catch { html += esc(url); }
+        html += esc(trailing);
+      } else if (token.startsWith('**') || token.startsWith('__')) html += `<strong>${esc(token.slice(2, -2))}</strong>`;
+      else if (token.startsWith('~~')) html += `<del>${esc(token.slice(2, -2))}</del>`;
+      else if (token.startsWith('`')) html += `<code>${esc(token.slice(1, -1))}</code>`;
+      else html += `<em>${esc(token.slice(1, -1))}</em>`;
+      last = match.index + token.length;
+    }
+    return html + esc(text.slice(last));
+  };
+  const lines = String(value ?? '').split(/\r?\n/);
+  const html = [];
+  let listType = '';
+  const closeList = () => { if (listType) html.push(`</${listType}>`); listType = ''; };
+  lines.forEach(line => {
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    const bullet = line.match(/^\s*[-*]\s+(.+)$/);
+    const numbered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+    if (bullet || numbered) {
+      const type = bullet ? 'ul' : 'ol';
+      if (type !== listType) { closeList(); html.push(`<${type}>`); listType = type; }
+      html.push(`<li>${inline((bullet || numbered)[1])}</li>`);
+      return;
+    }
+    closeList();
+    if (heading) html.push(`<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`);
+    else if (/^\s*---+\s*$/.test(line)) html.push('<hr>');
+    else if (/^>\s?/.test(line)) html.push(`<blockquote>${inline(line.replace(/^>\s?/, ''))}</blockquote>`);
+    else html.push(inline(line) || '<br>');
+  });
+  closeList();
+  return html.join('\n');
 }
 const enc = encodeURIComponent;
 let me = null, meta = { roles: [], prefixes: [], perms: {}, site: {} };
@@ -2254,12 +2283,45 @@ async function viewNew(sectionId) {
       <form id="newForm">
         <div class="field"><label>Префикс</label><div id="np">${pfxPicker(pfxList, '', def ? 'По умолчанию: ' + def.name : 'Без префикса')}</div></div>
         <div class="field"><label for="nt">Заголовок</label><input id="nt" minlength="3" maxlength="120" required placeholder="Коротко о сути темы"></div>
-        <div class="field"><label for="nc">Сообщение</label><textarea id="nc" maxlength="8000" required placeholder="Опишите подробно" rows="${s.template ? 12 : 6}">${esc(s.template)}</textarea><div class="counter"><span id="ncc">${s.template.length}</span> / 8000</div>${att ? attachHtml() : ''}</div>
+        <div class="field"><label for="nc">Сообщение</label><div class="composer-tools" role="toolbar" aria-label="Форматирование сообщения">
+          <button type="button" class="sm" data-format="bold" title="Жирный">Жирный</button>
+          <button type="button" class="sm" data-format="italic" title="Курсив">Курсив</button>
+          <button type="button" class="sm" data-format="strike" title="Зачёркнутый">Зачёркнутый</button>
+          <button type="button" class="sm" data-format="heading" title="Заголовок">Заголовок</button>
+          <button type="button" class="sm" data-format="bullet" title="Маркированный список">• Список</button>
+          <button type="button" class="sm" data-format="numbered" title="Нумерованный список">1. Список</button>
+          <button type="button" class="sm" data-format="quote" title="Цитата">Цитата</button>
+          <button type="button" class="sm" data-format="divider" title="Разделитель">Разделитель</button>
+        </div><textarea id="nc" maxlength="8000" required placeholder="Опишите подробно" rows="${s.template ? 12 : 6}">${esc(s.template)}</textarea><div class="format-hint">Выделите текст и нажмите нужный стиль. Форматирование увидят все.</div><div class="counter"><span id="ncc">${s.template.length}</span> / 8000</div>${att ? attachHtml() : ''}</div>
         <div class="btnrow"><button type="submit" class="primary">Опубликовать тему</button><button type="button" class="ghost" id="cancel">Отмена</button></div>
       </form>
     </div>`);
   $('#cancel').onclick = () => { location.hash = '#/section/' + s.id; };
   $('#nc').oninput = e => $('#ncc').textContent = e.target.value.length;
+  $$('.composer-tools [data-format]').forEach(button => button.onclick = () => {
+    const textarea = $('#nc'), start = textarea.selectionStart, end = textarea.selectionEnd;
+    const selected = textarea.value.slice(start, end);
+    const formats = {
+      bold: ['**', '**', 'жирный текст'],
+      italic: ['*', '*', 'курсив'],
+      strike: ['~~', '~~', 'зачёркнутый текст'],
+      heading: ['## ', '', 'Заголовок'],
+      bullet: ['- ', '', 'пункт списка'],
+      numbered: ['1. ', '', 'пункт списка'],
+      quote: ['> ', '', 'Цитата'],
+      divider: ['', '', '']
+    };
+    const [before, after, fallback] = formats[button.dataset.format];
+    let insertion;
+    if (button.dataset.format === 'divider') insertion = '\n---\n';
+    else if (['bullet', 'numbered', 'quote'].includes(button.dataset.format)) {
+      const lines = (selected || fallback).split('\n');
+      insertion = lines.map(line => before + line).join('\n');
+    } else insertion = before + (selected || fallback) + after;
+    textarea.setRangeText(insertion, start, end, 'select');
+    textarea.focus();
+    $('#ncc').textContent = textarea.value.length;
+  });
   let chosen = '';
   $('#np').onclick = e => {
     const b = e.target.closest('.pfx-pick'); if (!b) return;

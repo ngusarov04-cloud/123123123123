@@ -37,8 +37,14 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 12;
+  const MIG = 13;
   const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Ведущий радио', emoji: '🎙️', color: '#bc8cff', rank: 55, perms: [] };
+  const LEADER_RECRUITMENT_SECTION = {
+    id: 'leader-recruitment', cat: 'Организации', order: 65, icon: '👑', title: 'Набор на лидера',
+    desc: 'Открытый набор руководителей фракций и организаций — темы видны всем участникам',
+    staffOnly: false, private: false, defaultPrefixId: '',
+    template: '## Информация о наборе\n**Организация:**\n**Должность:**\n**Срок подачи заявок:**\n\n## Требования\n- Возраст:\n- Исправный микрофон:\n- Знание правил проекта и организации:\n- Опыт игры на проекте:\n\n## Как подать заявку\nУкажите, куда и в каком формате отправлять заявку.'
+  };
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /** Миграция существующих баз: добавляет новые поля и роли персонала. Идемпотентна. */
@@ -52,6 +58,10 @@
     if (wd && !(wd.perms || []).includes('mediaReview')) wd.perms = (wd.perms || []).concat('mediaReview');
     const admin = db.roles.find(r => r.id === 'admin');
     if (admin && !(admin.perms || []).includes('mediaReview')) admin.perms = (admin.perms || []).concat('mediaReview');
+    db.sections = db.sections || [];
+    if (!db.sections.some(section => section.id === LEADER_RECRUITMENT_SECTION.id)) {
+      db.sections.push(JSON.parse(JSON.stringify(LEADER_RECRUITMENT_SECTION)));
+    }
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
     if (!Array.isArray(db.radioTracks)) db.radioTracks = [];
     if (!Array.isArray(db.radioRequests)) db.radioRequests = [];
@@ -116,6 +126,7 @@
         { id: 'ideas', cat: 'Игровой мир', order: 46, icon: '💡', title: 'Предложения', desc: 'Идеи по развитию проекта', staffOnly: false, private: false, template: '', defaultPrefixId: 'idea' },
         { id: 'help', cat: 'Игровой мир', order: 50, icon: '❓', title: 'Вопросы и помощь', desc: 'Не получается разобраться — спросите здесь', staffOnly: false, private: false, template: '', defaultPrefixId: 'question' },
         { id: 'gov', cat: 'Организации', order: 60, icon: '🏛', title: 'Государственные структуры', desc: 'Набор, отчёты и объявления фракций', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        JSON.parse(JSON.stringify(LEADER_RECRUITMENT_SECTION)),
         { id: 'biz', cat: 'Организации', order: 70, icon: '🏪', title: 'Бизнес и сообщества', desc: 'Магазины, СТО, клубы и банды', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
         { id: 'media', cat: 'Организации', order: 80, icon: '📷', title: 'Медиа и контент', desc: 'Видео, стримы и скриншоты с проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
         { id: 'rep', cat: 'Обращения', order: 90, icon: '🚨', title: 'Жалобы на игроков', desc: 'Нарушения правил со стороны игроков. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
