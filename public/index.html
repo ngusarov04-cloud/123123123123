@@ -1176,13 +1176,13 @@ body:has(.radio-page) #snow { display:none; }
   .radio-page .radio-order-row:hover,.radio-page .radio-history-row:hover { scale:1.012; }
 }
 .radio-page .radio-history-art { width:44px; height:44px; flex-basis:44px; }
-.radio-page .radio-live-panel { border-color:color-mix(in srgb,var(--radio-violet) 26%,var(--border)); }
+.radio-page .radio-live-panel { border-color:color-mix(in srgb,var(--radio-violet) 32%,var(--border)); background:radial-gradient(ellipse at 92% 0%,color-mix(in srgb,var(--radio-violet) 10%,transparent),transparent 42%),linear-gradient(145deg,color-mix(in srgb,var(--surface) 96%,var(--radio-violet)),var(--surface)); }
 .radio-page .radio-live-heading { margin:9px 0 6px; }
 .radio-page .radio-live-heading h2 { margin:0 0 3px; }
 .radio-page .radio-live-heading p { margin:0; }
 .radio-page .radio-host-console { display:block; }
 .radio-host-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
-.radio-host-card { min-width:0; padding:16px; border:1px solid var(--border); border-radius:15px; background:color-mix(in srgb,var(--surface-2) 70%,transparent); }
+.radio-host-card { min-width:0; padding:16px; border:1px solid var(--border); border-radius:15px; background:linear-gradient(145deg,color-mix(in srgb,var(--surface-2) 84%,transparent),color-mix(in srgb,var(--surface) 92%,transparent)); }
 .radio-host-card { transition:transform .2s,border-color .2s,box-shadow .2s; }
 .radio-host-card:hover { transform:translateY(-2px); border-color:color-mix(in srgb,var(--accent) 32%,var(--border)); box-shadow:0 12px 26px rgba(0,0,0,.14); }
 .radio-ad-card { border-color:color-mix(in srgb,var(--radio-violet) 32%,var(--border)); background:radial-gradient(ellipse at 92% 8%,color-mix(in srgb,var(--radio-violet) 15%,transparent),transparent 52%),color-mix(in srgb,var(--surface-2) 78%,transparent); }
@@ -1193,6 +1193,11 @@ body:has(.radio-page) #snow { display:none; }
 .radio-host-card-meta { display:flex; flex-wrap:wrap; gap:5px 12px; margin-top:11px; color:var(--text-dim); font-size:10px; }
 .radio-host-card-meta span:first-child { color:var(--accent); font-weight:800; }
 .radio-host-card .radio-live-controls { justify-content:flex-start; margin-top:13px; }
+.radio-host-card .radio-live-controls button { min-height:38px; padding-inline:14px; border-radius:11px; font-weight:800; }
+.radio-voice-card { border-color:color-mix(in srgb,#7cecff 24%,var(--border)); }
+.radio-voice-card .radio-live-indicator { padding:5px 8px; border:1px solid var(--border); border-radius:999px; background:color-mix(in srgb,var(--surface) 80%,transparent); }
+.radio-voice-card .radio-live-indicator.on { border-color:rgba(93,232,176,.3); }
+.radio-ad-card { display:flex; flex-direction:column; align-items:flex-start; }
 .radio-ad-clock { display:inline-flex; align-items:center; gap:4px; padding:4px 7px; border:1px solid color-mix(in srgb,var(--radio-violet) 30%,var(--border)); border-radius:999px; background:color-mix(in srgb,var(--radio-violet) 10%,var(--surface)); color:var(--radio-violet); font:800 10px var(--font); }
 .radio-ad-clock .radio-icon-svg { width:13px; height:13px; }
 .radio-page .radio-ad-play { min-height:40px; margin-top:13px; border:0; border-radius:12px; background:linear-gradient(100deg,#8b6cff,#bf72e8 55%,#e37ab8); color:#fff; font-weight:800; box-shadow:0 8px 22px rgba(153,101,236,.24); transition:transform .2s,box-shadow .2s,filter .2s; }

@@ -1090,7 +1090,7 @@ function radioPlayerRoute(method, pathname, me, body) {
     return { status: 200, data: { ok: true, skipped: current.title, reason } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/advertisement') {
-    if (!Core.canManageRadio(db, me)) return fail(403, 'Запускать рекламу может только Web Developer');
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Запускать рекламу может только ведущий радио');
     const now = Date.now();
     ensureRadioPlayer(now);
     if (radioPlayerState.trackId === RADIO_ADVERTISEMENT.id) return fail(409, 'Реклама уже звучит в эфире');
@@ -1098,7 +1098,7 @@ function radioPlayerRoute(method, pathname, me, body) {
     return { status: 200, data: { ok: true } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/play') {
-    if (!Core.canManageRadio(db, me)) return fail(403, 'Запускать треки для всех может только Web Developer');
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Запускать треки может только ведущий радио');
     const track = (db.radioTracks || []).find(item => item.id === String(body.trackId || ''));
     if (!track) return fail(404, 'Трек не найден');
     const now = Date.now();
@@ -1170,7 +1170,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
   const now = Date.now();
   if (radioBroadcast && now - radioBroadcast.lastSeenAt > 30000) endRadioBroadcast();
   if (method === 'GET' && pathname === '/api/radio/live') {
-    const isBroadcaster = !!(radioBroadcast && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me));
+    const isBroadcaster = !!(radioBroadcast && me && me.id === radioBroadcast.userId && Core.canHostRadio(db, me));
     return { status: 200, data: { active: !!radioBroadcast, speaker: radioBroadcast ? radioBroadcast.speaker : '',
       voiceActive: !!(radioBroadcast && radioBroadcast.voiceActive),
       startedAt: radioBroadcast ? radioBroadcast.startedAt : 0, listenerCount: radioBroadcast ? radioBroadcast.listeners.size : 0,
@@ -1178,7 +1178,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
       broadcasterSessionId: isBroadcaster ? radioBroadcast.sessionId : '' } };
   }
   if (method === 'POST' && pathname === '/api/radio/live/start') {
-    if (!Core.canManageRadio(db, me)) return fail(403, 'Выходить в эфир может только Web Developer');
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Выходить в эфир может только ведущий радио');
     if (radioBroadcast) return fail(409, 'В эфире уже говорит ' + radioBroadcast.speaker);
     const sessionId = crypto.randomBytes(16).toString('hex');
     radioBroadcast = { userId: me.id, speaker: me.forumName || me.displayName || me.username || 'Ведущий',
@@ -1187,7 +1187,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
     return { status: 200, data: { ok: true, sessionId } };
   }
   if (method === 'POST' && pathname === '/api/radio/live/stop') {
-    if (!radioBroadcast || !me || me.id !== radioBroadcast.userId || !Core.canManageRadio(db, me)) return fail(403, 'Нет активного эфира для остановки');
+    if (!radioBroadcast || !me || me.id !== radioBroadcast.userId || !Core.canHostRadio(db, me)) return fail(403, 'Нет активного эфира для остановки');
     if (body.sessionId !== radioBroadcast.sessionId) return fail(409, 'Эфир уже завершён');
     endRadioBroadcast();
     return { status: 200, data: { ok: true } };
@@ -1204,7 +1204,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
   }
   if (method === 'POST' && pathname === '/api/radio/live/heartbeat') {
     if (!radioBroadcast || body.sessionId !== radioBroadcast.sessionId) return fail(409, 'Эфир уже завершён');
-    if (body.peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me)) radioBroadcast.lastSeenAt = now;
+    if (body.peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canHostRadio(db, me)) radioBroadcast.lastSeenAt = now;
     else {
       const listener = RADIO_PEER_ID.test(String(body.peerId || '')) && radioBroadcast.listeners.get(body.peerId);
       if (!listener) return fail(409, 'Подключение к эфиру завершено');
@@ -1225,7 +1225,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
     let data;
     try { data = JSON.stringify(body.data); } catch { return fail(400, 'Неверный сигнал'); }
     if (!data || data.length > 32000) return fail(400, 'Сигнал слишком большой');
-    if (body.peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me)) {
+    if (body.peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canHostRadio(db, me)) {
       if (!radioBroadcast.listeners.has(body.to) || !['offer', 'candidate', 'end', 'voice'].includes(body.type)) return fail(400, 'Неверный адрес или тип сигнала');
       if (body.type === 'voice' && typeof body.data.active !== 'boolean') return fail(400, 'Неверное состояние голоса');
       radioBroadcast.lastSeenAt = now;
@@ -1247,7 +1247,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
   if (method === 'GET' && pathname === '/api/radio/live/signals') {
     if (!radioBroadcast || search.get('sessionId') !== radioBroadcast.sessionId) return fail(409, 'Эфир уже завершён');
     const peerId = search.get('peerId');
-    if (peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canManageRadio(db, me)) radioBroadcast.lastSeenAt = now;
+    if (peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canHostRadio(db, me)) radioBroadcast.lastSeenAt = now;
     else {
       const listener = RADIO_PEER_ID.test(String(peerId || '')) && radioBroadcast.listeners.get(peerId);
       if (!listener) return fail(403, 'Нет доступа к этому эфиру');
@@ -1452,7 +1452,7 @@ const server = http.createServer(async (req, res) => {
 (async () => {
   try {
     await initDatabase();
-    // Новые поля (режим техработ, ссылки сообщества, роль Web Developer) для уже существующих баз.
+    // Новые поля и роли персонала для уже существующих баз.
     Core.migrate(db);
     let interruptedMediaSends = false;
     for (const submission of db.mediaSubmissions || []) {

@@ -37,14 +37,16 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 10;
+  const MIG = 11;
+  const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Ведущий радио', emoji: '🎙️', color: '#bc8cff', rank: 55, perms: [] };
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
-  /** Миграция существующих баз: добавляет новые поля и роль Web Developer. Идемпотентна. */
+  /** Миграция существующих баз: добавляет новые поля и роли персонала. Идемпотентна. */
   function migrate(db) {
     if (db._mig >= MIG) return db;
     db.site = Object.assign({}, DEFAULT_SITE, db.site || {});
     if (!db.roles.some(r => r.id === 'webdev')) db.roles.push(JSON.parse(JSON.stringify(WEBDEV_ROLE)));
+    if (!db.roles.some(r => r.id === RADIO_HOST_ROLE.id)) db.roles.push(JSON.parse(JSON.stringify(RADIO_HOST_ROLE)));
     const wd = db.roles.find(r => r.id === 'webdev');
     if (wd && !(wd.perms || []).includes('notify')) wd.perms = (wd.perms || []).concat('notify');
     if (wd && !(wd.perms || []).includes('mediaReview')) wd.perms = (wd.perms || []).concat('mediaReview');
@@ -88,6 +90,7 @@
         JSON.parse(JSON.stringify(WEBDEV_ROLE)),
         { id: 'admin', name: 'Администратор', emoji: '🛡️', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'mediaReview'] },
         { id: 'moderator', name: 'Модератор', emoji: '⚔️', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
+        JSON.parse(JSON.stringify(RADIO_HOST_ROLE)),
         { id: 'helper', name: 'Хелпер', emoji: '✨', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
         { id: 'leader', name: 'Лидер', emoji: '🏅', color: '#bc8cff', rank: 30, perms: [] },
         { id: 'media', name: 'Создатель медиа', emoji: '🎥', color: '#ff7ab8', rank: 20, perms: [] },
@@ -135,7 +138,7 @@
     mk('news', 'Добро пожаловать в Podolsk RP — начни свою историю', 'Рады видеть тебя на форуме Podolsk RP! Здесь рождаются игровые истории, собираются команды, обсуждаются события и публикуются важные новости проекта.\n\nС чего начать: загляни в правила, представься в игровом разделе и найди тех, с кем захочется разделить свою историю.\n\nОфициальные объявления публикует команда проекта. По личным обращениям используй профильные разделы — их содержимое доступно автору и администрации.', { pinned: true, prefixId: 'important' });
     mk('rules', 'Важное обновление правил — ознакомьтесь с актуальной редакцией', 'Мы обновили формулировки и уточнили отдельные положения правил. Перед следующей игровой сессией загляните на страницу «Правила» и проверьте актуальную редакцию.\n\nЕсли заметили противоречие или хотите уточнить пункт — задайте вопрос в соответствующем разделе форума.', { pinned: true });
     if (opts.demo) {
-      const demo = [['owner', 'Владелец'], ['webdev', 'Web Developer'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок']];
+      const demo = [['owner', 'Владелец'], ['webdev', 'Web Developer'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['radiohost', 'Ведущий радио'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок']];
       demo.forEach(([r, n]) => { db.users['demo-' + r] = { id: 'demo-' + r, username: 'demo_' + r, displayName: n + ' (демо)', avatar: null, roleId: r, createdAt: t - 5 * 24 * H }; });
     }
     return db;
@@ -173,7 +176,7 @@
     return ALL.filter(p => rs.some(r => (r.perms || []).includes(p)));
   };
   const can = (db, u, p) => !!u && !u.banned && permsOf(db, u).includes(p);
-  const isStaffRole = r => r.id === OWNER || r.perms.some(p => STAFF_PERMS.includes(p));
+  const isStaffRole = r => r.id === OWNER || r.id === RADIO_HOST_ROLE.id || r.perms.some(p => STAFF_PERMS.includes(p));
   const isStaffUser = (db, u) => !!u && rolesOf(db, u).some(isStaffRole);
   const pubRole = r => ({ id: r.id, name: r.name, emoji: r.emoji || '', color: r.color, color2: r.color2 || '', anim: !!r.anim, rank: r.rank });
   /**
@@ -193,10 +196,11 @@
   const nameOf = u => u.forumName || u.displayName || u.username || u.id;
   const canMaint = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => MAINT_ROLES.includes(id));
   const canManageRadio = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes('webdev');
+  const canHostRadio = (db, u) => canManageRadio(db, u) || !!u && !u.banned && roleIdsOf(db, u).includes(RADIO_HOST_ROLE.id);
   function pubUser(db, u) {
     const role = highestRole(db, u);
     return { id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null, style: styleOf(db, u), deco: u.dDeco || null, gtag: u.dTag || null, role: pubRole(role), roles: rolesOf(db, u).map(pubRole), perms: permsOf(db, u), banned: !!u.banned, postCount: db.posts.filter(p => p.authorId === u.id).length,
-      staff: !u.banned && isStaffUser(db, u), canMaintenance: canMaint(db, u), canManageRadio: canManageRadio(db, u) };
+      staff: !u.banned && isStaffUser(db, u), canMaintenance: canMaint(db, u), canManageRadio: canManageRadio(db, u), canHostRadio: canHostRadio(db, u) };
   }
   const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: db.site.maintenanceMsg || '', maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
   const isUrl = s => { try { const x = new URL(s); return x.protocol === 'https:' || x.protocol === 'http:'; } catch { return false; } };
@@ -1091,5 +1095,5 @@
     return u;
   }
 
-  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, syncDiscordRoles, HttpError, uploadGate, addFile, fileAccess, gcFiles, canManageRadio, createSystemNotification, MAX_ATT };
+  return { PERMS, seed, migrate, handle, upsertDiscordUser, applyDiscord, syncDiscordRoles, HttpError, uploadGate, addFile, fileAccess, gcFiles, canManageRadio, canHostRadio, createSystemNotification, MAX_ATT };
 });

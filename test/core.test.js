@@ -129,14 +129,38 @@ test('media submissions accept video links, stay private, and require review per
 test('legacy databases receive media-review permissions and submission storage', () => {
   const db = Core.seed();
   db._mig = 4;
+  db.roles = db.roles.filter(role => role.id !== 'radiohost');
   delete db.mediaSubmissions;
   delete db.radioTracks;
   db.roles.find(role => role.id === 'admin').perms = ['users'];
   Core.migrate(db);
   assert.ok(db.mediaSubmissions);
   assert.deepEqual(db.radioTracks, []);
+  assert.equal(db.roles.find(role => role.id === 'radiohost').rank, 55);
   assert.ok(db.roles.find(role => role.id === 'admin').perms.includes('mediaReview'));
   assert.ok(db.roles.find(role => role.id === 'webdev').perms.includes('mediaReview'));
+});
+
+test('radio hosts can control broadcasts and appear below moderators without developer permissions', () => {
+  const db = Core.seed({ demo: true });
+  const host = db.users['demo-player'];
+  const admin = db.users['demo-admin'];
+  assert.equal(Core.handle(db, admin, 'POST', `/admin/users/${host.id}/roles`, { roleIds: ['radiohost'] }).status, 200);
+
+  assert.equal(Core.canHostRadio(db, host), true);
+  assert.equal(Core.canManageRadio(db, host), false);
+  const profile = Core.handle(db, host, 'GET', '/me').data.user;
+  assert.equal(profile.canHostRadio, true);
+  assert.equal(profile.canManageRadio, false);
+  assert.equal(profile.staff, true);
+  assert.deepEqual(profile.perms, []);
+
+  const groups = Core.handle(db, host, 'GET', '/forum/team').data.groups;
+  const moderatorIndex = groups.findIndex(group => group.role.id === 'moderator');
+  const radioHostIndex = groups.findIndex(group => group.role.id === 'radiohost');
+  assert.ok(moderatorIndex >= 0);
+  assert.ok(radioHostIndex > moderatorIndex);
+  assert.ok(groups[radioHostIndex].members.some(member => member.id === host.id));
 });
 
 test('radio tracks are public, while upload and removal are restricted to Web Developer', () => {

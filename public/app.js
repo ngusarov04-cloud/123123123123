@@ -524,7 +524,7 @@ function radioLiveButtonHtml(live) {
   if (radioVoice.mode === 'host') return `<button type="button" class="primary" data-radio-talk aria-pressed="${radioVoice.voiceActive}">${radioVoice.voiceActive ? 'Закончить говорить' : 'Говорить'}</button><button type="button" class="danger" data-radio-stop>Завершить эфир</button>`;
   if (live.isBroadcaster) return `<button type="button" class="danger" data-radio-stop data-session="${esc(live.broadcasterSessionId)}">Завершить эфир</button>`;
   if (live.active) return '';
-  return me && me.canManageRadio && !DEMO ? '<button type="button" class="primary" id="radioStartLive">Начать эфир</button>' : '';
+  return me && me.canHostRadio && !DEMO ? '<button type="button" class="primary" id="radioStartLive">Начать эфир</button>' : '';
 }
 function bindRadioLiveControls(live) {
   const controls = $('.radio-live-controls', content);
@@ -678,7 +678,7 @@ function updateRadioHeroState(state) {
   if (nextDetail) nextDetail.textContent = state && state.upNextTrack
     ? state.upNextSource === 'resume' ? 'Трек продолжится с места остановки'
       : state.upNextSource === 'request' ? `Заявка от ${state.upNextRequestedBy || 'игрока'}`
-        : state.upNextSource === 'manual' ? 'Выбран Web Developer' : 'Выбран авто-диджеем'
+        : state.upNextSource === 'manual' ? 'Выбран ведущим радио' : 'Выбран авто-диджеем'
     : advertisement ? 'Эфир автоматически вернётся к музыке' : 'Следующая композиция появится здесь';
   if (nextSymbol) nextSymbol.innerHTML = radioIcon(advertisement ? 'history' : 'playlist');
   if (livePill) {
@@ -1824,13 +1824,13 @@ async function viewHot() {
 }
 
 /* ---------- команда проекта ---------- */
-const ROLE_DESC = { owner: 'Руководство проекта', webdev: 'Разработка и поддержка сайта', admin: 'Администрация сервера', moderator: 'Модерация форума и игры', helper: 'Помощь новичкам' };
+const ROLE_DESC = { owner: 'Руководство проекта', webdev: 'Разработка и поддержка сайта', admin: 'Администрация сервера', moderator: 'Модерация форума и игры', radiohost: 'Ведущие радио', helper: 'Помощь новичкам' };
 async function viewTeam() {
   const { groups } = await get('/forum/team');
   setTitle('Команда проекта'); setActive('team');
   const total = groups.reduce((n, g) => n + g.members.length, 0);
   render(`${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Команда проекта' }])}
-    <div class="panel"><h1>🛡 Команда проекта</h1><div class="muted small">Владельцы, разработчики, администрация и модерация Podolsk RP · ${total} чел.</div>
+    <div class="panel"><h1>🛡 Команда проекта</h1><div class="muted small">Владельцы, разработчики, администрация, модерация и ведущие радио Podolsk RP · ${total} чел.</div>
       <div class="notice">Команда проекта никогда не просит пароли, коды и данные от аккаунтов. По вопросам наказаний пишите в раздел «Обжалование наказаний».</div>
     </div>
     ${groups.length ? groups.map(g => `
@@ -2797,6 +2797,7 @@ async function uploadRadioCover(trackId, file) {
 async function viewRadio() {
   setTitle('Радио'); setActive('radio');
   const canManageRadio = !!(me && me.canManageRadio);
+  const canHostRadio = !!(me && me.canHostRadio);
   const canRequestRadio = !!(me && !me.banned);
   const [trackData, live, player, requestData, reportData] = await Promise.all([
     api('GET', '/radio/tracks'),
@@ -2842,7 +2843,8 @@ async function viewRadio() {
     <div class="radio-track-head"><div class="radio-track-art" aria-hidden="true">${track.coverUrl ? `<img src="${esc(track.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg>'}</div>
       <div class="radio-track-info"><h3>${esc(track.title)}</h3><div class="small muted">${track.artist ? esc(track.artist) + ' · ' : ''}Добавил ${esc(track.uploader)} · ${ago(track.uploadedAt)} · ${fmtSize(track.size)}</div></div>
       ${me && me.canManageRadio ? `<button type="button" class="sm radio-cover-select" data-radio-cover-select="${esc(track.id)}">${radioIcon('spark')}${track.coverUrl ? 'Сменить обложку' : 'Добавить обложку'}</button><input type="file" class="hidden" accept="image/jpeg,image/png,image/gif,image/webp" data-radio-cover-input="${esc(track.id)}">` : ''}
-      ${me && me.canManageRadio ? `<button type="button" class="primary radio-play-all" data-radio-play="${esc(track.id)}" title="Сначала прозвучит джингл, затем этот трек">${radioIcon('play')} Джингл → трек</button><button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : '<span class="radio-access">В плейлисте</span>'}</div>
+      ${canHostRadio ? `<button type="button" class="primary radio-play-all" data-radio-play="${esc(track.id)}" title="Сначала прозвучит джингл, затем выбранный трек">${radioIcon('play')} ${canManageRadio ? 'Джингл → трек' : 'В эфир через джингл'}</button>` : '<span class="radio-access">В плейлисте</span>'}
+      ${me && me.canManageRadio ? `<button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : ''}</div>
   </article>`).join('');
   const historyRows = (player.history || []).map(item => `<article class="radio-history-row">
     <div class="radio-history-art" aria-hidden="true">${item.coverUrl ? `<img src="${esc(item.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'}</div>
@@ -2895,8 +2897,8 @@ async function viewRadio() {
     : radioVoice.mode === 'listener' ? `Ведущий ${esc(live.speaker)} подключён автоматически.`
       : live.active ? `Подключаем ведущего ${esc(live.speaker)} автоматически…`
         : 'Голосовой эфир сейчас не идёт';
-  const livePanel = canManageRadio ? `<section class="panel radio-live-panel radio-host-console">
-      <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('signal')}<div><span class="radio-mini-label">RADIO CONTROL ROOM</span><h2>Панель ведущего</h2><span class="small muted">Управление голосовым эфиром и рекламой</span></div></div><span class="radio-access">Web Developer</span></div>
+  const livePanel = canHostRadio ? `<section class="panel radio-live-panel radio-host-console">
+      <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('signal')}<div><span class="radio-mini-label">RADIO CONTROL ROOM</span><h2>Панель ведущего</h2><span class="small muted">Голосовой эфир, музыкальная очередь и рекламные паузы</span></div></div><span class="radio-access">${canManageRadio ? 'WEB DEVELOPER' : 'RADIO HOST'}</span></div>
       <div class="radio-host-grid">
         <article class="radio-host-card radio-voice-card">
           <div class="radio-host-card-top"><span class="radio-host-card-label">ГОЛОСОВОЙ ЭФИР</span><div class="radio-live-indicator ${live.active ? 'on' : ''}"><i></i><span>${live.active ? 'В ЭФИРЕ' : 'ЭФИР ОФЛАЙН'}</span></div></div>
@@ -2913,7 +2915,7 @@ async function viewRadio() {
       </div>
       <p class="radio-mic-note">Включайте микрофон кнопкой «Говорить». Ведущий может одновременно управлять рекламной паузой; музыка автоматически возобновится после неё.</p>
     </section>` : '';
-  const playlist = canManageRadio ? `<section class="panel radio-library"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('playlist')}<div><span class="radio-mini-label">БИБЛИОТЕКА</span><h2>Плейлист</h2><span class="small muted">${items.length ? `${items.length} ${items.length === 1 ? 'трек' : items.length < 5 ? 'трека' : 'треков'}` : 'Плейлист пока пуст'}</span></div></div><span class="radio-access">Авто-Диджей</span></div>
+  const playlist = canManageRadio || canHostRadio ? `<section class="panel radio-library"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('playlist')}<div><span class="radio-mini-label">${canHostRadio ? 'УПРАВЛЕНИЕ ЭФИРОМ' : 'БИБЛИОТЕКА'}</span><h2>${canHostRadio ? 'Выбрать трек для эфира' : 'Плейлист'}</h2><span class="small muted">${items.length ? `${items.length} ${items.length === 1 ? 'трек' : items.length < 5 ? 'трека' : 'треков'}` : 'Плейлист пока пуст'}</span></div></div><span class="radio-access">${canHostRadio ? 'СНАЧАЛА ДЖИНГЛ' : 'АВТО-ДИДЖЕЙ'}</span></div>
       ${libraryTracks || emptyBox('Пока тихо', 'Загрузите первый трек — он появится здесь и станет доступен всем посетителям.')}</section>` : '';
   const reportRows = (reportData.items || []).map(report => `<article class="radio-report-row">
     <div class="radio-report-info"><strong>${esc(report.trackTitle)}</strong><span>${esc(issueLabels[report.issue] || issueLabels.other)} · ${esc(report.username)} · ${ago(report.createdAt)}</span>${report.details ? `<p>${esc(report.details)}</p>` : ''}</div>
@@ -2933,7 +2935,7 @@ async function viewRadio() {
   const upNextTrack = player.upNextTrack;
   const upNextBy = player.upNextSource === 'request'
     ? `Заявка от ${player.upNextRequestedBy || 'игрока'}`
-    : player.upNextSource === 'manual' ? 'Выбран Web Developer'
+    : player.upNextSource === 'manual' ? 'Выбран ведущим радио'
       : player.upNextSource === 'resume' ? 'Трек продолжится с места остановки' : 'Выбран авто-диджеем';
   const volumeControl = `<section class="panel radio-volume-panel">
     <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('volume')}<div><span class="radio-mini-label">АУДИО</span><h2>Настрой звук под себя</h2></div></div><span class="radio-access">Только у меня</span></div>
