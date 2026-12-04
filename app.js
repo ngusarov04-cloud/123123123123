@@ -33,33 +33,8 @@ function formatMessage(value) {
 }
 const enc = encodeURIComponent;
 let me = null, meta = { roles: [], prefixes: [], perms: {}, site: {} };
-const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peers: new Map(),
-  pollTimer: 0, heartbeatTimer: 0, pollBusy: false, joining: false, joinRetryAt: 0,
-  remoteStream: null, pendingCandidates: [], voiceActive: false };
-const radioLiveUi = { timer: 0, busy: false, advertisementBusy: false };
-const radioListeningUi = { timer: 0, busy: false, pending: false, listenerId: '' };
-let radioIdentityLoaded = false, radioPlaybackEnabled = true;
-const radioPlayerUi = { busy: false, pendingRefresh: false, trackId: '', unlocked: false, playbackBlocked: false, live: null, state: null, volume: 0.7,
-  volumeEditing: false, volumeSaving: 0, volumeSave: Promise.resolve(), volumeEditRevision: 0,
-  localVolume: 1, crossfadeTimer: 0, crossfadeFrame: 0, fade: null, historyKey: '', resumeTimer: 0 };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
 const ICON_TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 2.9c.9-.3 1.7.2 1.4 1.4Z"/></svg>';
-const RADIO_ICONS = {
-  signal: '<path d="M3 9a13 13 0 0 1 18 0M6.5 12.5a8 8 0 0 1 11 0M10 16a3 3 0 0 1 4 0M12 19h.01"/>',
-  queue: '<path d="M4 6h11M4 11h11M4 16h7"/><path d="M18 14v7m-3.5-3.5h7"/>',
-  history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  volume: '<path d="M4 10v4h4l5 4V6l-5 4H4Z"/><path d="M17 9a5 5 0 0 1 0 6m2.5-9a9 9 0 0 1 0 12"/>',
-  mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-4 0h8"/>',
-  megaphone: '<path d="m3 11 18-6v14L3 13v-2Z"/><path d="m7 14 2 6h4l-2.5-4.5M21 10v4"/>',
-  upload: '<path d="M12 16V4m-5 5 5-5 5 5"/><path d="M5 15v5h14v-5"/>',
-  playlist: '<path d="M4 6h11M4 11h11M4 16h7"/><path d="m17 14 5 3-5 3z"/>',
-  play: '<path d="m9 6 10 6-10 6z"/>',
-  check: '<path d="m5 12 4 4L19 6"/>',
-  heart: '<path d="M20.8 8.8c0 5.1-8.8 10.1-8.8 10.1S3.2 13.9 3.2 8.8a4.4 4.4 0 0 1 8.8-1.1 4.4 4.4 0 0 1 8.8 1.1Z"/>',
-  search: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/>',
-  spark: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Zm7 12 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z"/>'
-};
-const radioIcon = (name, cls = '') => `<svg class="radio-icon-svg ${cls}" viewBox="0 0 24 24" aria-hidden="true">${RADIO_ICONS[name] || RADIO_ICONS.signal}</svg>`;
 /** Кнопки Discord и Telegram: ссылки берутся из настроек сайта (Панель управления). */
 function socialButtons() {
   const s = meta.site || {};
@@ -80,72 +55,16 @@ function ago(ts) {
 }
 const day = ts => new Date(ts).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
 const fullDate = ts => new Date(ts).toLocaleString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-function avatar(name, url, cls = '', deco = null) {
+function avatar(name, url, cls = '') {
+  if (url) return `<img class="avatar ${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
   const hue = [...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-  const img = url
-    ? `<img class="avatar ${cls}" src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
-    : `<span class="avatar ${cls}" style="background:hsl(${hue} 45% 38%)">${esc(String(name).trim().charAt(0).toUpperCase() || '?')}</span>`;
-  // Украшение аватара из Discord — рамка поверх аватара, как в самом Discord.
-  return deco ? `<span class="av-deco ${cls}">${img}<img class="deco" src="${esc(deco)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>` : img;
+  return `<span class="avatar ${cls}" style="background:hsl(${hue} 45% 38%)">${esc(String(name).trim().charAt(0).toUpperCase() || '?')}</span>`;
 }
-const isHex = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
-/** Текст одним цветом, градиентом или с переливанием (как градиентные роли в Discord). */
-function paint(text, s, tag = 'span', extra = '') {
-  if (!s || !isHex(s.c)) return `<${tag} class="${extra}">${esc(text)}</${tag}>`;
-  if (!isHex(s.c2)) return `<${tag} class="${extra}" style="color:${s.c}">${esc(text)}</${tag}>`;
-  return `<${tag} class="grad ${s.anim ? 'anim' : ''} ${extra}" style="--g1:${s.c};--g2:${s.c2}">${esc(text)}</${tag}>`;
-}
-/** Ник участника в его цвете. */
-const nick = (u, tag = 'span', extra = '') => paint(u.name, u.style, tag, 'nick ' + extra);
-/** Тег сервера из Discord (Server Tag) рядом с ником. */
-const tagBadge = u => u && u.gtag && u.gtag.tag ? `<span class="gtag" title="Тег сервера в Discord">${u.gtag.badge ? `<img src="${esc(u.gtag.badge)}" alt="" referrerpolicy="no-referrer">` : ''}${esc(u.gtag.tag)}</span>` : '';
 const ROLE_ICONS = { owner:'👑', webdev:'💻', admin:'🛡️', moderator:'⚔️', helper:'✨', leader:'🏅', media:'🎥', player:'🎮' };
-const colorTag = x => {
-  if (!x) return '';
-  const icon = x.emoji || ROLE_ICONS[x.id] || '';
-  const label = isHex(x.color2)
-    ? paint(x.name, { c: x.color, c2: x.color2, anim: x.anim })
-    : esc(x.name);
-  const bg = isHex(x.color2) ? `background:linear-gradient(90deg,${x.color}22,${x.color2}22)` : `background:${esc(x.color)}22`;
-  return `<span class="tag ${icon ? 'role-tag' : ''}" style="color:${esc(x.color)};border-color:${esc(x.color)}66;${bg}">${esc(icon)}${icon ? ' ' : ''}${label}</span>`;
-};
+const colorTag = x => x ? `<span class="tag ${x.emoji || ROLE_ICONS[x.id] ? 'role-tag' : ''}" style="color:${esc(x.color)};border-color:${esc(x.color)}66;background:${esc(x.color)}22">${esc(x.emoji || ROLE_ICONS[x.id] || '')}${(x.emoji || ROLE_ICONS[x.id]) ? ' ' : ''}${esc(x.name)}</span>` : '';
 /** Все роли участника (основная первой). */
 const roleTags = x => (x && x.roles && x.roles.length ? x.roles : [x && x.role]).filter(Boolean).map(colorTag).join(' ');
-/* Префиксы (статусы тем): значок + градиентная «таблетка», у важных статусов — лёгкая анимация. */
-const PFX_SVG = {
-  review: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  approved: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-  denied: '<path d="M6 6l12 12M18 6L6 18"/>',
-  resolved: '<path d="M2.5 12.8l4.2 4.2L13 10.7M10.4 16.9l.3.3L21 7.2"/>',
-  important: '<path d="M12 5v9M12 18.6v.1"/>',
-  question: '<path d="M9 9.2a3 3 0 1 1 4.4 2.6c-.9.5-1.4 1-1.4 2M12 18.2v.1"/>',
-  idea: '<path d="M9.5 17.5h5M10 20.5h4M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.5.4.8 1 .8 1.6h5c0-.6.3-1.2.8-1.6A5.5 5.5 0 0 0 12 3.5Z"/>',
-  complaint: '<path d="M6 21V4M6 5h11l-2.5 4L17 13H6"/>'
-};
-const PFX_FX = { review: 'pulse', approved: 'shine', resolved: 'shine', important: 'pulse shine' };
-const PFX_NONE = '<path d="M6 6l12 12M18 6L6 18"/>';
-const PFX_TAG = '<path d="M4 4h8l8 8-8 8-8-8V4Z"/><circle cx="8.5" cy="8.5" r="1"/>';
-function prefixTag(x, label) {
-  if (!x) return '';
-  const svg = PFX_SVG[x.id] || PFX_TAG;
-  return `<span class="pfx ${PFX_FX[x.id] || ''}" style="--pc:${isHex(x.color) ? x.color : '#8b98a8'}"><i class="pfx-i"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg></i>${esc(label || x.name)}</span>`;
-}
-/** Ряд кликабельных префиксов (вместо выпадающего списка). */
-function pfxPicker(list, selected, noneLabel, attrs = '') {
-  const none = `<button type="button" class="pfx-pick none" data-pfx="" aria-pressed="${!selected}">${prefixTag({ id: 'none', name: '', color: '#8b98a8' }, noneLabel).replace(PFX_TAG, PFX_NONE)}</button>`;
-  return `<div class="pfx-picks" role="group" aria-label="Префикс" ${attrs}>${none}${list.map(x => `<button type="button" class="pfx-pick" style="--pc:${isHex(x.color) ? x.color : '#8b98a8'}" data-pfx="${esc(x.id)}" aria-pressed="${x.id === selected}">${prefixTag(x)}</button>`).join('')}</div>`;
-}
-const VERDICT = {
-  review: ['На рассмотрении', 'Команда проекта изучает обращение. Ответ появится в этой теме.'],
-  approved: ['Одобрено', 'Решение положительное. Подробности — в ответах команды ниже.'],
-  denied: ['Отказано', 'Обращение отклонено. Причина — в ответах команды ниже.'],
-  resolved: ['Решено', 'Вопрос закрыт. Если проблема осталась — напишите ответ в теме.']
-};
-const verdictHtml = x => {
-  const v = x && VERDICT[x.id]; if (!v) return '';
-  return `<div class="verdict" style="--pc:${isHex(x.color) ? x.color : '#d29922'}"><span class="v-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${PFX_SVG[x.id]}</svg></span><div><b>${v[0]}</b><span>${v[1]}</span></div></div>`;
-};
-const flags = t => (t.pinned ? '<span class="tag pin">📌 Закреплено</span>' : '') + (t.locked ? '<span class="tag lock">🔒 Закрыто</span>' : '') + prefixTag(t.prefix);
+const flags = t => (t.pinned ? '<span class="tag pin">Закреплено</span>' : '') + (t.locked ? '<span class="tag lock">Закрыто</span>' : '') + colorTag(t.prefix);
 const options = (list, selected) => list.map(([v, t]) => `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(t)}</option>`).join('');
 let toastT;
 function toast(msg, kind = '') {
@@ -164,24 +83,6 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   del(k) { try { localStorage.removeItem(k); } catch {} }
 };
-function radioPreferenceKey(name) {
-  return `podolsk.radio.${me && me.id ? me.id : 'guest'}.${name}`;
-}
-function hasRadioPlaybackControls() {
-  return !!(me && (me.canManageRadio || me.canMaintenance));
-}
-function getRadioPlaybackEnabled() {
-  const saved = store.get(radioPreferenceKey('playback'));
-  return saved == null ? !hasRadioPlaybackControls() : saved === '1';
-}
-function getRadioFavorites() {
-  return new Set((store.get(radioPreferenceKey('favorites')) || '').split(',').filter(Boolean));
-}
-function getRadioLocalVolume() {
-  const saved = store.get(radioPreferenceKey('volume'));
-  const volume = saved == null ? 1 : Number(saved);
-  return Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1;
-}
 
 /* ---------- API: сервер или то же ядро прямо в браузере ---------- */
 let demoDb = null;
@@ -208,1014 +109,6 @@ async function api(method, path, body) {
   if (status >= 400) throw Object.assign(new Error(data.error || 'Ошибка ' + status), { status, maintenance: !!data.maintenance });
   return data;
 }
-function newRadioPeerId() {
-  const bytes = new Uint8Array(12); crypto.getRandomValues(bytes);
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-}
-function setRadioMusicDucked(duck) {
-  const active = !!duck, changed = radioVoice.voiceActive !== active;
-  radioVoice.voiceActive = active;
-  applyRadioMusicVolume();
-  if (changed && radioVoice.mode === 'host') {
-    for (const peerId of radioVoice.peers.keys()) sendRadioSignal(peerId, 'voice', { active }, 'host');
-  }
-}
-function setRadioTalkActive(active) {
-  if (radioVoice.mode !== 'host' || !radioVoice.stream) return;
-  const tracks = radioVoice.stream.getAudioTracks().filter(track => track.readyState === 'live');
-  if (!tracks.length) return toast('Микрофон недоступен. Перезапустите эфир.', 'err');
-  for (const track of tracks) track.enabled = !!active;
-  setRadioMusicDucked(active);
-  const button = $('[data-radio-talk]', content);
-  if (button) {
-    button.textContent = active ? 'Закончить говорить' : 'Говорить';
-    button.setAttribute('aria-pressed', String(!!active));
-  }
-  const status = $('#radioLiveStatus');
-  if (status) status.textContent = active
-    ? 'Вы говорите в эфире. Нажмите «Закончить говорить», чтобы выключить микрофон.'
-    : 'Эфир идёт. Микрофон выключен, музыка играет на обычной громкости.';
-}
-function radioMusicVolume() {
-  const global = Math.max(0, Math.min(1, Number(radioPlayerUi.volume) || 0));
-  const local = Math.max(0, Math.min(1, Number(radioPlayerUi.localVolume) || 0));
-  return radioIdentityLoaded && radioPlaybackEnabled
-    ? global * local * (radioVoice.voiceActive ? .5 : 1)
-    : 0;
-}
-function applyRadioMusicVolume() {
-  const base = radioMusicVolume();
-  const remote = $('#radioRemoteAudio audio');
-  if (remote) remote.volume = base;
-  if (radioPlayerUi.fade) {
-    if (radioPlayerUi.fade.single) {
-      radioPlayerUi.fade.incoming.volume = base * radioPlayerUi.fade.progress;
-      return;
-    }
-    radioPlayerUi.fade.outgoing.volume = base * (1 - radioPlayerUi.fade.progress);
-    radioPlayerUi.fade.incoming.volume = base * radioPlayerUi.fade.progress;
-    return;
-  }
-  const audio = $('#radioSharedAudio'), next = $('#radioNextAudio');
-  if (audio) audio.volume = base;
-  if (next) next.volume = 0;
-}
-function radioAutoPlayAllowed() {
-  return radioIdentityLoaded && radioPlaybackEnabled;
-}
-function clearRadioNextAudio() {
-  const audio = $('#radioNextAudio');
-  if (!audio) return;
-  audio.pause();
-  audio.removeAttribute('src');
-  delete audio.dataset.trackId;
-  delete audio.dataset.radioStartedAt;
-  audio.load();
-}
-function stopLocalRadioPlayback() {
-  clearTimeout(radioPlayerUi.crossfadeTimer);
-  radioPlayerUi.crossfadeTimer = 0;
-  if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
-  radioPlayerUi.crossfadeFrame = 0;
-  radioPlayerUi.fade = null;
-  radioPlayerUi.trackId = '';
-  for (const audio of new Set([$('#radioSharedAudio'), $('#radioNextAudio')])) {
-    if (!audio) continue;
-    audio.pause();
-    audio.volume = 0;
-    audio.removeAttribute('src');
-    delete audio.dataset.trackId;
-    delete audio.dataset.radioStartedAt;
-    audio.load();
-  }
-  const remote = $('#radioRemoteAudio audio');
-  if (remote) {
-    remote.pause();
-    remote.volume = 0;
-  }
-  $('#radioEnableSound')?.classList.add('hidden');
-}
-function scheduleRadioCrossfade(state) {
-  clearTimeout(radioPlayerUi.crossfadeTimer);
-  radioPlayerUi.crossfadeTimer = 0;
-  if (radioPlayerUi.fade || !state.nextTrack || !state.transitionAt || !state.crossfadeMs) return;
-  const next = $('#radioNextAudio');
-  if (!next) return;
-  const nextStartedAt = Number(state.nextTrackStartedAt) || Number(state.transitionAt);
-  if (next.dataset.trackId !== state.nextTrack.id || Number(next.dataset.radioStartedAt) !== nextStartedAt) {
-    next.pause();
-    next.src = state.nextTrack.fileUrl;
-    next.dataset.trackId = state.nextTrack.id;
-    next.dataset.radioStartedAt = String(nextStartedAt);
-    next.load();
-  }
-  const delay = Math.max(0, Number(state.transitionAt) - Number(state.serverTime || Date.now()));
-  radioPlayerUi.crossfadeTimer = setTimeout(() => startRadioCrossfade(state), delay);
-}
-function finishRadioCrossfade(fade) {
-  if (radioPlayerUi.fade !== fade) return;
-  if (!fade.single) {
-    fade.outgoing.pause();
-    fade.outgoing.removeAttribute('src');
-    delete fade.outgoing.dataset.trackId;
-    delete fade.outgoing.dataset.radioStartedAt;
-    fade.outgoing.load();
-  }
-  radioPlayerUi.fade = null;
-  radioPlayerUi.crossfadeFrame = 0;
-  applyRadioMusicVolume();
-}
-function updateRadioFooterVisibility(page = parseHash().page) {
-  const footer = $('#radioFooterInfo');
-  if (!footer) return;
-  const state = radioPlayerUi.state, live = radioPlayerUi.live;
-  const active = !!(state && state.active && state.track) || !!(live && live.active);
-  footer.classList.toggle('hidden', page !== 'radio' || !active);
-}
-function animateRadioCrossfade(fade) {
-  const animate = now => {
-    if (radioPlayerUi.fade !== fade) return;
-    fade.progress = Math.min(1, (now - fade.startedAt) / fade.durationMs);
-    applyRadioMusicVolume();
-    if (fade.progress < 1) {
-      radioPlayerUi.crossfadeFrame = requestAnimationFrame(animate);
-      return;
-    }
-    if (fade.waitForTrackId && (!radioPlayerUi.state || !radioPlayerUi.state.track
-      || radioPlayerUi.state.track.id !== fade.waitForTrackId)) {
-      setTimeout(() => {
-        if (radioPlayerUi.fade === fade) refreshRadioPlayer();
-      }, 250);
-      return;
-    }
-    finishRadioCrossfade(fade);
-    refreshRadioPlayer();
-  };
-  radioPlayerUi.crossfadeFrame = requestAnimationFrame(animate);
-}
-function setRadioStageCover(track) {
-  const cover = $('#radioVinylCover');
-  if (!cover) return;
-  if (track && track.coverUrl) {
-    if (cover.getAttribute('src') !== track.coverUrl) cover.src = track.coverUrl;
-    cover.classList.remove('hidden');
-    cover.onerror = () => cover.classList.add('hidden');
-  } else {
-    cover.removeAttribute('src');
-    cover.classList.add('hidden');
-    cover.onerror = null;
-  }
-}
-function beginRadioCrossfade(outgoing, incoming, track, startedAt, positionMs, waitForTrackId = '', durationMs = 1500) {
-  const sameTrackSource = incoming.dataset.trackId === track.id && incoming.getAttribute('src') === track.fileUrl;
-  if (!sameTrackSource) {
-    incoming.pause();
-    incoming.src = track.fileUrl;
-    incoming.dataset.trackId = track.id;
-    incoming.load();
-  }
-  incoming.dataset.radioStartedAt = String(startedAt);
-  const begin = () => {
-    if (incoming.dataset.trackId !== track.id) return;
-    if (Number.isFinite(incoming.duration)) {
-      try { incoming.currentTime = Math.min(Math.max(0, Number(positionMs) / 1000), Math.max(0, incoming.duration - .25)); } catch {}
-    }
-    const single = outgoing === incoming;
-    incoming.volume = single ? radioMusicVolume() : 0;
-    incoming.play().then(() => {
-      radioPlayerUi.playbackBlocked = false;
-      if (outgoing !== incoming) {
-        incoming.id = 'radioSharedAudio';
-        outgoing.id = 'radioNextAudio';
-      }
-      radioPlayerUi.trackId = track.id;
-      radioPlayerUi.fade = single ? null : { incoming, outgoing, progress: 0,
-        startedAt: performance.now(), durationMs: Math.max(100, Number(durationMs) || 1500), waitForTrackId };
-      const title = $('#radioNowPlaying');
-      if (title) title.textContent = track.title;
-      setRadioStageCover(track);
-      const cover = $('#radioNowPlayingCover');
-      if (cover) {
-        if (track.coverUrl) { cover.src = track.coverUrl; cover.classList.remove('hidden'); }
-        else { cover.removeAttribute('src'); cover.classList.add('hidden'); }
-      }
-      applyRadioMusicVolume();
-      if (radioPlayerUi.fade) animateRadioCrossfade(radioPlayerUi.fade);
-    }).catch(() => {
-      radioPlayerUi.playbackBlocked = true;
-      const enable = $('#radioEnableSound');
-      if (enable) enable.classList.remove('hidden');
-    });
-  };
-  if (incoming.readyState >= 1) begin();
-  else incoming.addEventListener('loadedmetadata', begin, { once: true });
-}
-function startRadioCrossfade(state) {
-  radioPlayerUi.crossfadeTimer = 0;
-  const outgoing = $('#radioSharedAudio'), incoming = $('#radioNextAudio');
-  const current = radioPlayerUi.state;
-  if (!outgoing || !incoming || !current || !current.track || !state.nextTrack
-    || current.track.id !== state.track.id || Number(current.startedAt) !== Number(state.startedAt)
-    || outgoing.dataset.trackId !== state.track.id
-    || !radioAutoPlayAllowed()) return;
-  const begin = () => {
-    const latest = radioPlayerUi.state;
-    if (outgoing.dataset.trackId !== state.track.id
-      || !latest || !latest.track || latest.track.id !== state.track.id
-      || Number(latest.startedAt) !== Number(state.startedAt)
-      || !latest.nextTrack || latest.nextTrack.id !== state.nextTrack.id
-      || !radioAutoPlayAllowed()) return;
-    const positionMs = Number(state.nextTrackPositionMs) || 0;
-    const startedAt = Number(state.nextTrackStartedAt) || Number(state.transitionAt);
-    beginRadioCrossfade(outgoing, incoming, state.nextTrack, startedAt, positionMs, state.nextTrack.id, state.crossfadeMs);
-  };
-  if (incoming.readyState >= 1) begin();
-  else incoming.addEventListener('loadedmetadata', begin, { once: true });
-}
-function radioSignal(to, type, data, peerId) {
-  return api('POST', '/radio/live/signal', { sessionId: radioVoice.sessionId, peerId: peerId || (radioVoice.mode === 'host' ? 'host' : radioVoice.peerId), to, type, data });
-}
-function closeRadioPeer(peerId) {
-  const record = radioVoice.peers.get(peerId);
-  if (!record) return;
-  record.closing = true;
-  clearTimeout(record.recoveryTimer);
-  record.pc.close();
-  radioVoice.peers.delete(peerId);
-}
-function showRadioRemoteAudio() {
-  const target = $('#radioRemoteAudio');
-  if (!target || !radioVoice.remoteStream) return;
-  const existing = $('audio', target);
-  if (existing && existing.srcObject === radioVoice.remoteStream) {
-    if (!radioAutoPlayAllowed()) {
-      existing.pause();
-      existing.volume = 0;
-    } else if (existing.paused) {
-      existing.volume = radioMusicVolume();
-      existing.play().catch(() => $('#radioEnableSound')?.classList.remove('hidden'));
-    }
-    return;
-  }
-  target.innerHTML = '';
-  const audio = document.createElement('audio');
-  audio.className = 'radio-voice-player'; audio.controls = false;
-  audio.setAttribute('aria-label', 'Голос ведущего'); audio.srcObject = radioVoice.remoteStream;
-  target.appendChild(audio);
-  if (!radioAutoPlayAllowed()) {
-    audio.pause();
-    audio.volume = 0;
-    return;
-  }
-  audio.volume = radioMusicVolume();
-  audio.play().catch(() => {
-    const status = $('#radioLiveStatus');
-    const enable = $('#radioEnableSound');
-    if (enable) enable.classList.remove('hidden');
-    if (status) status.textContent = 'Эфир подключён. Нажмите «Включить звук», если браузер заблокировал автовоспроизведение.';
-  });
-}
-function radioListenerLabel(count) {
-  const n = Math.max(0, Number(count) || 0), lastTwo = n % 100, last = n % 10;
-  const word = lastTwo >= 11 && lastTwo <= 14 ? 'слушателей' : last === 1 ? 'слушатель' : last >= 2 && last <= 4 ? 'слушателя' : 'слушателей';
-  return `${n} ${word}`;
-}
-function updateRadioListenerCount(count) {
-  const label = radioListenerLabel(count);
-  const footerCount = $('#radioFooterListeners');
-  const homeCount = $('#radioListenerCountHome');
-  const hostCount = $('#radioHostMusicListeners');
-  if (footerCount) footerCount.textContent = label;
-  if (homeCount) homeCount.textContent = label;
-  if (hostCount) hostCount.textContent = label;
-}
-function getRadioListenerId() {
-  if (radioListeningUi.listenerId) return radioListeningUi.listenerId;
-  try { radioListeningUi.listenerId = sessionStorage.getItem('podolsk.radio.listenerId') || ''; } catch {}
-  if (!radioListeningUi.listenerId) {
-    radioListeningUi.listenerId = newRadioPeerId();
-    try { sessionStorage.setItem('podolsk.radio.listenerId', radioListeningUi.listenerId); } catch {}
-  }
-  return radioListeningUi.listenerId;
-}
-async function reportRadioListening() {
-  if (DEMO) return;
-  if (radioListeningUi.busy) { radioListeningUi.pending = true; return; }
-  radioListeningUi.busy = true;
-  const audio = $('#radioSharedAudio');
-  const voice = $('#radioRemoteAudio audio');
-  const next = $('#radioNextAudio');
-  const listening = [audio, next, voice].some(player => player && !player.paused && !player.ended && player.volume > 0);
-  try {
-    const result = await api('POST', '/radio/listeners', { listenerId: getRadioListenerId(), listening });
-    updateRadioListenerCount(result.listenerCount);
-  } catch (error) {
-    console.warn('Не удалось обновить число слушателей радио:', error.message);
-  } finally {
-    radioListeningUi.busy = false;
-    if (radioListeningUi.pending) {
-      radioListeningUi.pending = false;
-      setTimeout(reportRadioListening, 0);
-    }
-  }
-}
-function radioLiveButtonHtml(live) {
-  if (radioVoice.mode === 'host') return `<button type="button" class="primary" data-radio-talk aria-pressed="${radioVoice.voiceActive}">${radioVoice.voiceActive ? 'Закончить говорить' : 'Говорить'}</button><button type="button" class="danger" data-radio-stop>Завершить эфир</button>`;
-  if (live.isBroadcaster) return `<button type="button" class="danger" data-radio-stop data-session="${esc(live.broadcasterSessionId)}">Завершить эфир</button>`;
-  if (live.active) return '';
-  return me && me.canManageRadio && !DEMO ? '<button type="button" class="primary" id="radioStartLive">Начать эфир</button>' : '';
-}
-function bindRadioLiveControls(live) {
-  const controls = $('.radio-live-controls', content);
-  if (!controls) return;
-  const html = radioLiveButtonHtml(live);
-  if (controls.innerHTML !== html) controls.innerHTML = html;
-  const start = $('#radioStartLive', controls);
-  if (start) start.onclick = startRadioVoice;
-  const talk = $('[data-radio-talk]', controls);
-  if (talk) talk.onclick = () => setRadioTalkActive(!radioVoice.voiceActive);
-  $$('[data-radio-stop]', controls).forEach(button => button.onclick = async () => {
-    button.disabled = true;
-    if (radioVoice.mode !== 'idle') {
-      if (await stopRadioVoice(true)) toast('Эфир завершён', 'ok');
-    } else {
-      try { await api('POST', '/radio/live/stop', { sessionId: button.dataset.session }); toast('Эфир завершён', 'ok'); }
-      catch (error) { toast(error.message, 'err'); }
-    }
-    await viewRadio();
-  });
-}
-function updateRadioLiveCard(live) {
-  radioPlayerUi.live = live;
-  updateRadioOnAirBadge();
-  const indicator = $('.radio-live-indicator', content);
-  const stateText = $('#radioLiveStatus'), count = $('#radioListenerCount');
-  if (indicator && stateText) {
-    indicator.classList.toggle('on', !!live.active);
-    $('span', indicator).textContent = live.active ? 'В ЭФИРЕ' : 'ЭФИР ОФЛАЙН';
-    stateText.textContent = radioVoice.mode === 'host'
-      ? radioVoice.voiceActive ? 'Вы говорите в эфире. Нажмите «Закончить говорить», чтобы выключить микрофон.' : 'Эфир идёт. Микрофон выключен, музыка играет на обычной громкости.'
-      : radioVoice.mode === 'listener' ? (radioVoice.remoteStream ? `Слушаете ведущего ${live.speaker}.` : 'Подключаем ведущего автоматически…')
-        : live.active ? `Подключаем ведущего ${live.speaker} автоматически…` : 'Голосовой эфир сейчас не идёт';
-    if (count) count.textContent = radioListenerLabel(live.listenerCount);
-    bindRadioLiveControls(live);
-  }
-  if (radioVoice.mode === 'host' && !live.isBroadcaster || radioVoice.mode === 'listener' && !live.active) {
-    stopRadioVoice(false).then(() => { toast('Эфир завершён', 'info'); if (parseHash().page === 'radio') viewRadio(); });
-  } else if (live.active && !live.isBroadcaster && radioVoice.mode === 'idle' && !radioVoice.joining && Date.now() >= radioVoice.joinRetryAt) {
-    joinRadioVoice(live.sessionId);
-  }
-}
-async function refreshRadioLiveCard() {
-  if (DEMO || radioLiveUi.busy) return;
-  radioLiveUi.busy = true;
-  try {
-    const live = await api('GET', '/radio/live');
-    updateRadioLiveCard(live);
-  } catch {} finally { radioLiveUi.busy = false; }
-}
-function updateRadioOnAirBadge() {
-  const badge = $('#radioOnAirBadge');
-  if (!badge) return;
-  const live = radioPlayerUi.live;
-  const state = radioPlayerUi.state;
-  badge.textContent = state && state.mode === 'advertisement' ? 'Рекламная пауза'
-    : live && live.active && live.voiceActive
-    ? `В эфире: ${live.speaker || 'ведущий'}` : 'Авто-Диджей';
-  badge.classList.toggle('speaking', !!(live && live.active && live.voiceActive));
-  updateRadioFooterVisibility();
-}
-function updateRadioHeroState(state) {
-  const track = state && state.active ? state.track : null;
-  const advertisement = !!(track && state.mode === 'advertisement');
-  const ident = !!(track && String(track.id).startsWith('podolsk-radio-ident-'));
-  const currentLabel = $('#radioCurrentLabel');
-  const currentTitle = $('#radioCurrentTitle');
-  const currentDetail = $('#radioCurrentDetail');
-  const currentSymbol = $('#radioCurrentSymbol');
-  const currentDot = $('#radioCurrentDot');
-  const currentCard = $('#radioCurrentCard');
-  const nextLabel = $('#radioNextLabel');
-  const nextTitle = $('#radioNextTitle');
-  const nextDetail = $('#radioNextDetail');
-  const nextSymbol = $('#radioNextSymbol');
-  const livePill = $('#radioLivePill');
-  const stage = $('#radioStage');
-  if (currentCard) {
-    currentCard.classList.toggle('is-playing', !!track);
-    currentCard.classList.toggle('is-advertisement', advertisement);
-    currentCard.classList.toggle('is-jingle', ident);
-  }
-  if (currentLabel) currentLabel.textContent = advertisement ? 'РЕКЛАМА В ЭФИРЕ'
-    : track ? ident ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ';
-  if (currentTitle) {
-    const trackKey = track ? `${track.id}:${state.startedAt}` : 'idle';
-    if (currentTitle.dataset.radioTrackKey !== trackKey) {
-      currentTitle.dataset.radioTrackKey = trackKey;
-      currentTitle.classList.remove('radio-track-reveal');
-      currentTitle.offsetWidth;
-      currentTitle.classList.add('radio-track-reveal');
-    }
-    currentTitle.textContent = track ? track.title : 'Ожидаем трек';
-  }
-  if (currentDetail) currentDetail.textContent = advertisement ? 'Рекламный ролик · тихая музыкальная подложка'
-    : ident ? 'Заставка перед композицией' : track ? track.artist || 'Авто-Диджей' : 'Авто-Диджей';
-  if (currentSymbol) currentSymbol.innerHTML = radioIcon(advertisement ? 'megaphone' : ident ? 'spark' : 'signal');
-  if (currentDot) currentDot.classList.toggle('is-live', !!track);
-  if (nextLabel) nextLabel.textContent = advertisement ? 'ПОСЛЕ РЕКЛАМЫ' : 'ПОСЛЕ ДЖИНГЛА';
-  if (nextTitle) nextTitle.textContent = state && state.upNextTrack ? state.upNextTrack.title
-    : advertisement ? 'Очередь продолжится после ролика' : 'Пока нет трека в очереди';
-  if (nextDetail) nextDetail.textContent = state && state.upNextTrack
-    ? state.upNextSource === 'resume' ? 'Трек продолжится с места остановки'
-      : state.upNextSource === 'request' ? `Заявка от ${state.upNextRequestedBy || 'игрока'}`
-        : state.upNextSource === 'manual' ? 'Выбран Web Developer' : 'Выбран авто-диджеем'
-    : advertisement ? 'Эфир автоматически вернётся к музыке' : 'Следующая композиция появится здесь';
-  if (nextSymbol) nextSymbol.innerHTML = radioIcon(advertisement ? 'history' : 'playlist');
-  if (livePill) {
-    livePill.classList.toggle('is-live', !!track);
-    livePill.lastChild.textContent = advertisement ? 'РЕКЛАМА В ЭФИРЕ' : track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ';
-  }
-  if (stage) stage.classList.toggle('is-playing', !!track);
-  const adButton = $('[data-radio-ad-play]', content);
-  if (adButton) {
-    adButton.disabled = DEMO || advertisement || radioLiveUi.advertisementBusy;
-    adButton.innerHTML = `${radioIcon(advertisement ? 'signal' : 'megaphone')} ${advertisement ? 'Реклама звучит в эфире' : 'Включить сейчас'}`;
-  }
-}
-function renderRadioHistory(history) {
-  const list = $('#radioHistoryList');
-  if (!list) return;
-  const items = Array.isArray(history) ? history : [];
-  const key = items.map(item => item.id).join(',');
-  if (key === radioPlayerUi.historyKey) return;
-  radioPlayerUi.historyKey = key;
-  list.innerHTML = items.length ? items.map(item => {
-    const playedAt = Number(item.playedAt), date = new Date(playedAt);
-    const time = Number.isFinite(playedAt) ? date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
-    const datetime = Number.isFinite(playedAt) ? date.toISOString() : '';
-    return `<article class="radio-history-row">
-      <div class="radio-history-art" aria-hidden="true">${item.coverUrl ? `<img src="${esc(item.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'}</div>
-      <div class="radio-history-info"><strong>${esc(item.title)}</strong><span>${esc(item.artist || 'Радио Подольска')}</span></div>
-      <time ${datetime ? `datetime="${datetime}"` : ''}>${time}</time>
-    </article>`;
-  }).join('') : emptyBox('Эфир только начинается', 'Здесь появятся уже прозвучавшие композиции.');
-}
-function applyRadioPlayerState(state) {
-  const audio = $('#radioSharedAudio');
-  const title = $('#radioNowPlaying');
-  const cover = $('#radioNowPlayingCover');
-  const enable = $('#radioEnableSound');
-  if (!audio || !title) return;
-  radioPlayerUi.state = state;
-  const volume = Number(state.volume);
-  if (Number.isFinite(volume)) {
-    const slider = $('#radioGlobalVolume');
-    if (!radioPlayerUi.volumeEditing && !radioPlayerUi.volumeSaving) {
-      radioPlayerUi.volume = Math.max(0, Math.min(1, volume));
-    }
-    if (slider && !radioPlayerUi.volumeEditing && !radioPlayerUi.volumeSaving) {
-      slider.value = String(Math.round(radioPlayerUi.volume * 100));
-    }
-    const value = $('#radioVolumeValue');
-    if (value) value.textContent = Math.round(radioPlayerUi.volume * 100) + '%';
-    applyRadioMusicVolume();
-  }
-  const localSlider = $('#radioLocalVolume');
-  if (localSlider && document.activeElement !== localSlider) localSlider.value = String(Math.round(radioPlayerUi.localVolume * 100));
-  const localValue = $('#radioLocalVolumeValue');
-  if (localValue) localValue.textContent = Math.round(radioPlayerUi.localVolume * 100) + '%';
-  updateRadioListenerCount(state.listenerCount);
-  const footer = $('#radioFooterInfo');
-  if (footer) footer.classList.toggle('is-playing', !!state.active);
-  updateRadioOnAirBadge();
-  updateRadioHeroState(state);
-  if (!state.active || !state.track) {
-    title.textContent = 'Ожидаем следующий трек';
-    setRadioStageCover(null);
-    if (cover) { cover.removeAttribute('src'); cover.classList.add('hidden'); }
-    clearTimeout(radioPlayerUi.crossfadeTimer);
-    radioPlayerUi.crossfadeTimer = 0;
-    if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
-    if (radioPlayerUi.fade) {
-      radioPlayerUi.fade.outgoing.pause();
-      radioPlayerUi.fade.incoming.pause();
-      radioPlayerUi.fade = null;
-      radioPlayerUi.crossfadeFrame = 0;
-    }
-    audio.pause();
-    audio.removeAttribute('src');
-    radioPlayerUi.trackId = '';
-    delete audio.dataset.trackId;
-    delete audio.dataset.radioStartedAt;
-    clearRadioNextAudio();
-    renderRadioHistory(state.history || []);
-    if (enable) enable.classList.add('hidden');
-    return;
-  }
-  const track = state.track;
-  title.textContent = track.title;
-  setRadioStageCover(track);
-  if (cover) {
-    if (track.coverUrl) { cover.src = track.coverUrl; cover.classList.remove('hidden'); }
-    else { cover.removeAttribute('src'); cover.classList.add('hidden'); }
-  }
-  if (!radioAutoPlayAllowed()) {
-    stopLocalRadioPlayback();
-    if (enable) enable.classList.add('hidden');
-    renderRadioHistory(state.history || []);
-    return;
-  }
-  const activeFade = radioPlayerUi.fade;
-  if (activeFade) {
-    if (activeFade.incoming.dataset.trackId === track.id) {
-      if (activeFade.progress >= 1) finishRadioCrossfade(activeFade);
-      else {
-        renderRadioHistory(state.history || []);
-        updateRadioOnAirBadge();
-        updateRadioHeroState(state);
-        return;
-      }
-    } else if (!activeFade.single && activeFade.outgoing.dataset.trackId === track.id) {
-      renderRadioHistory(state.history || []);
-      updateRadioOnAirBadge();
-      updateRadioHeroState(state);
-      return;
-    }
-  }
-  const isNewPlayback = audio.dataset.trackId !== track.id || Number(audio.dataset.radioStartedAt) !== Number(state.startedAt);
-  if (isNewPlayback) {
-    clearTimeout(radioPlayerUi.crossfadeTimer);
-    radioPlayerUi.crossfadeTimer = 0;
-    if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
-    if (radioPlayerUi.fade) {
-      radioPlayerUi.fade.outgoing.pause();
-      radioPlayerUi.fade = null;
-      radioPlayerUi.crossfadeFrame = 0;
-    }
-    if (radioAutoPlayAllowed()) {
-      const playing = !audio.paused && !audio.ended && !!audio.dataset.trackId;
-      const incoming = playing ? $('#radioNextAudio') : audio;
-      beginRadioCrossfade(audio, incoming, track, state.startedAt, state.positionMs, track.id, 1500);
-      renderRadioHistory(state.history || []);
-      scheduleRadioCrossfade(state);
-      if (enable) enable.classList.add('hidden');
-      return;
-    }
-    clearRadioNextAudio();
-    radioPlayerUi.trackId = track.id;
-    audio.dataset.trackId = track.id;
-    audio.dataset.radioStartedAt = String(state.startedAt);
-    audio.src = track.fileUrl;
-    audio.load();
-    applyRadioMusicVolume();
-    const seek = () => {
-      if (audio.dataset.trackId !== track.id || !Number.isFinite(audio.duration)) return;
-      const target = Math.max(0, Number(state.positionMs || 0) / 1000);
-      try { audio.currentTime = Math.min(target, Math.max(0, audio.duration - .25)); } catch {}
-      const durationMs = Math.round(audio.duration * 1000);
-      if (!track.durationMs && me && me.canManageRadio && Number.isSafeInteger(durationMs) && durationMs >= 1000 && durationMs <= 12 * 60 * 60 * 1000) {
-        api('POST', '/radio/player/duration', { trackId: track.id, durationMs }).catch(error => toast('Не удалось сохранить длительность трека: ' + error.message, 'err'));
-      }
-    };
-    audio.addEventListener('loadedmetadata', seek, { once: true });
-    if (radioAutoPlayAllowed()) {
-      audio.play().then(() => {
-        radioPlayerUi.playbackBlocked = false;
-        if (enable) enable.classList.add('hidden');
-      }).catch(() => {
-        radioPlayerUi.playbackBlocked = true;
-        if (enable) enable.classList.remove('hidden');
-      });
-    } else if (enable) enable.classList.remove('hidden');
-  } else if (audio.paused && !audio.ended && !radioPlayerUi.playbackBlocked && radioAutoPlayAllowed()) {
-    audio.play().then(() => {
-      radioPlayerUi.playbackBlocked = false;
-      if (enable) enable.classList.add('hidden');
-    }).catch(() => {
-      radioPlayerUi.playbackBlocked = true;
-      if (enable) enable.classList.remove('hidden');
-    });
-  } else if (!audio.paused && Number.isFinite(audio.duration)) {
-    const target = Math.max(0, Number(state.positionMs || 0) / 1000);
-    if (Math.abs(audio.currentTime - target) > 5) {
-      try { audio.currentTime = Math.min(target, Math.max(0, audio.duration - .25)); } catch {}
-    }
-  }
-  if (enable && radioPlayerUi.unlocked) enable.classList.add('hidden');
-  renderRadioHistory(state.history || []);
-  scheduleRadioCrossfade(state);
-}
-async function refreshRadioPlayer() {
-  if (DEMO) return;
-  if (radioPlayerUi.busy) { radioPlayerUi.pendingRefresh = true; return; }
-  radioPlayerUi.busy = true;
-  try {
-    const state = await api('GET', '/radio/player');
-    applyRadioPlayerState(state);
-  } catch (error) {
-    console.warn('Не удалось получить состояние радио:', error.message);
-  } finally {
-    radioPlayerUi.busy = false;
-    if (radioPlayerUi.pendingRefresh) {
-      radioPlayerUi.pendingRefresh = false;
-      setTimeout(refreshRadioPlayer, 0);
-    }
-  }
-}
-function resumeRadioAfterVisibility() {
-  if (document.visibilityState === 'hidden' || !radioAutoPlayAllowed()) return;
-  radioPlayerUi.playbackBlocked = false;
-  refreshRadioLiveCard();
-  refreshRadioPlayer().then(() => {
-    if (!radioAutoPlayAllowed()) return;
-    const fade = radioPlayerUi.fade;
-    if (fade) {
-      if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
-      radioPlayerUi.crossfadeFrame = 0;
-      animateRadioCrossfade(fade);
-    }
-    applyRadioMusicVolume();
-    const players = fade ? [fade.outgoing, fade.incoming] : [$('#radioSharedAudio')];
-    const remote = $('#radioRemoteAudio audio');
-    if (remote && remote.srcObject) players.push(remote);
-    for (const audio of players) {
-      if (!audio || (!audio.src && !audio.srcObject) || !audio.paused) continue;
-      audio.play().then(() => {
-        radioPlayerUi.playbackBlocked = false;
-        $('#radioEnableSound')?.classList.add('hidden');
-      }).catch(() => {
-        radioPlayerUi.playbackBlocked = true;
-        $('#radioEnableSound')?.classList.remove('hidden');
-      });
-    }
-    reportRadioListening();
-  });
-}
-function startRadioBackgroundSync() {
-  if (DEMO) return;
-  const players = [$('#radioSharedAudio'), $('#radioNextAudio')].filter(Boolean);
-  players.forEach(audio => {
-    audio.addEventListener('play', () => {
-      radioPlayerUi.unlocked = true;
-      radioPlayerUi.playbackBlocked = false;
-      $('#radioEnableSound')?.classList.add('hidden');
-      reportRadioListening();
-    });
-    audio.addEventListener('ended', refreshRadioPlayer);
-    audio.addEventListener('pause', reportRadioListening);
-  });
-  const enable = $('#radioEnableSound');
-  if (enable) enable.onclick = enableRadioSound;
-  const scheduleResume = () => {
-    if (document.visibilityState === 'hidden') return;
-    clearTimeout(radioPlayerUi.resumeTimer);
-    radioPlayerUi.resumeTimer = setTimeout(resumeRadioAfterVisibility, 120);
-  };
-  document.addEventListener('visibilitychange', scheduleResume);
-  window.addEventListener('pageshow', scheduleResume);
-  window.addEventListener('focus', scheduleResume);
-  refreshRadioLiveCard();
-  refreshRadioPlayer();
-  reportRadioListening();
-  radioLiveUi.timer = setInterval(() => {
-    refreshRadioLiveCard();
-    refreshRadioPlayer();
-  }, 3500);
-  radioListeningUi.timer = setInterval(reportRadioListening, 15000);
-  window.addEventListener('pagehide', () => {
-    if (DEMO || !radioListeningUi.listenerId) return;
-    fetch('/api/radio/listeners', {
-      method: 'POST', credentials: 'same-origin', keepalive: true,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ listenerId: radioListeningUi.listenerId, listening: false })
-    }).catch(error => console.warn('Не удалось завершить учёт слушателя радио:', error.message));
-  }, { once: true });
-}
-function enableRadioSound() {
-  const audio = $('#radioSharedAudio');
-  const state = radioPlayerUi.state;
-  const current = state && state.track;
-  if (radioPlaybackEnabled && current && audio
-    && (audio.dataset.trackId !== current.id || audio.getAttribute('src') !== current.fileUrl)) {
-    audio.src = current.fileUrl;
-    audio.dataset.trackId = current.id;
-    audio.dataset.radioStartedAt = String(radioPlayerUi.state.startedAt);
-    audio.load();
-    audio.addEventListener('loadedmetadata', () => {
-      if (audio.dataset.trackId !== current.id || !Number.isFinite(audio.duration)) return;
-      const target = Math.max(0, Number(state.positionMs || 0) / 1000);
-      try { audio.currentTime = Math.min(target, Math.max(0, audio.duration - .25)); } catch {}
-    }, { once: true });
-  }
-  const players = [audio, $('#radioRemoteAudio audio')];
-  const next = $('#radioNextAudio');
-  if (radioPlayerUi.fade || current && next && next.dataset.trackId === current.id) players.push(next);
-  const activePlayers = players.filter(audio => audio && (audio.src || audio.srcObject));
-  radioPlayerUi.unlocked = true;
-  radioPlayerUi.playbackBlocked = false;
-  applyRadioMusicVolume();
-  if (!activePlayers.length) { refreshRadioPlayer(); return; }
-  Promise.all(activePlayers.map(audio => audio.play())).then(() => {
-    const button = $('#radioEnableSound');
-    if (button) button.classList.add('hidden');
-    refreshRadioPlayer();
-  }).catch(error => {
-    radioPlayerUi.playbackBlocked = true;
-    $('#radioEnableSound')?.classList.remove('hidden');
-    toast('Не удалось включить звук: ' + error.message, 'err');
-  });
-}
-function updateRadioPlaybackToggle() {
-  const button = $('#radioLocalPlaybackToggle');
-  if (!button) return;
-  button.textContent = radioPlaybackEnabled ? 'Выключить радио у меня' : 'Включить радио';
-  button.setAttribute('aria-pressed', String(radioPlaybackEnabled));
-}
-function toggleRadioLocalPlayback() {
-  radioPlaybackEnabled = !radioPlaybackEnabled;
-  store.set(radioPreferenceKey('playback'), radioPlaybackEnabled ? '1' : '0');
-  updateRadioPlaybackToggle();
-  if (radioPlaybackEnabled) {
-    enableRadioSound();
-    return;
-  }
-  radioPlayerUi.unlocked = false;
-  stopLocalRadioPlayback();
-  $('#radioEnableSound')?.classList.add('hidden');
-  reportRadioListening();
-}
-async function playRadioTrackForAll(track, button) {
-  if (radioPlaybackEnabled) {
-    radioPlayerUi.unlocked = true;
-    radioPlayerUi.playbackBlocked = false;
-    primeRadioPlaybackFromGesture(track);
-  }
-  button.disabled = true;
-  try {
-    await api('POST', '/radio/player/play', { trackId: track.id });
-    await refreshRadioPlayer();
-    toast('Сначала прозвучит джингл, затем выбранный трек', 'ok');
-  } catch (error) {
-    toast(error.message, 'err');
-    await refreshRadioPlayer();
-  } finally {
-    button.disabled = false;
-  }
-}
-function primeRadioPlaybackFromGesture(track) {
-  const incoming = $('#radioNextAudio');
-  if (!incoming || !track || !track.fileUrl) return;
-  incoming.pause();
-  if (incoming.dataset.trackId !== track.id || incoming.getAttribute('src') !== track.fileUrl) {
-    incoming.src = track.fileUrl;
-    incoming.dataset.trackId = track.id;
-    delete incoming.dataset.radioStartedAt;
-    incoming.load();
-  }
-  incoming.volume = 0;
-  incoming.play().catch(() => {
-    radioPlayerUi.playbackBlocked = true;
-    $('#radioEnableSound')?.classList.remove('hidden');
-  });
-}
-async function playRadioAdvertisement(button) {
-  if (radioLiveUi.advertisementBusy) return;
-  radioLiveUi.advertisementBusy = true;
-  if (radioPlaybackEnabled) {
-    radioPlayerUi.unlocked = true;
-    radioPlayerUi.playbackBlocked = false;
-    primeRadioPlaybackFromGesture({ id: 'podolsk-radio-advertisement', fileUrl: '/radio-advertisement.mp3' });
-  }
-  button.disabled = true;
-  try {
-    await api('POST', '/radio/player/advertisement', {});
-    await refreshRadioPlayer();
-    toast('Рекламная пауза запущена', 'ok');
-  } catch (error) {
-    toast(error.message, 'err');
-    await refreshRadioPlayer();
-  } finally {
-    radioLiveUi.advertisementBusy = false;
-    button.disabled = DEMO || !!(radioPlayerUi.state && radioPlayerUi.state.mode === 'advertisement');
-  }
-}
-function sendRadioSignal(to, type, data, peerId) {
-  radioSignal(to, type, data, peerId).catch(error => {
-    if (radioVoice.mode !== 'idle' && !radioVoice.signalErrorShown) {
-      radioVoice.signalErrorShown = true; toast('Не удалось установить аудиосвязь: ' + error.message, 'err');
-    }
-  });
-}
-async function createRadioPeer(peerId) {
-  const old = radioVoice.peers.get(peerId);
-  if (old) closeRadioPeer(peerId);
-  const pc = new RTCPeerConnection({ iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' }
-  ] });
-  const record = { pc, pendingCandidates: [], closing: false, recoveryTimer: 0 };
-  radioVoice.peers.set(peerId, record);
-  pc.onicecandidate = event => {
-    if (event.candidate) sendRadioSignal(peerId === 'host' ? 'host' : peerId, 'candidate', event.candidate.toJSON(), peerId === 'host' ? radioVoice.peerId : 'host');
-  };
-  pc.onconnectionstatechange = () => {
-    if (record.closing) return;
-    if (pc.connectionState === 'connected') {
-      clearTimeout(record.recoveryTimer);
-      record.recoveryTimer = 0;
-      return;
-    }
-    if (pc.connectionState === 'disconnected') {
-      clearTimeout(record.recoveryTimer);
-      record.recoveryTimer = setTimeout(() => {
-        if (record.closing || !['disconnected', 'failed'].includes(pc.connectionState)) return;
-        recoverRadioPeer(peerId, record);
-      }, 7000);
-      return;
-    }
-    if (pc.connectionState !== 'failed' && pc.connectionState !== 'closed') return;
-    recoverRadioPeer(peerId, record);
-  };
-  if (radioVoice.mode === 'host') {
-    for (const track of radioVoice.stream.getAudioTracks()) pc.addTrack(track, radioVoice.stream);
-  } else {
-    pc.ontrack = event => {
-      radioVoice.remoteStream = event.streams[0] || new MediaStream([event.track]);
-      showRadioRemoteAudio();
-    };
-  }
-  return record;
-}
-function recoverRadioPeer(peerId, record) {
-  if (record.closing) return;
-  const mode = radioVoice.mode;
-  closeRadioPeer(peerId);
-  if (mode === 'host') {
-    sendRadioSignal(peerId, 'end', {}, 'host');
-    return;
-  }
-  if (mode === 'listener') {
-    radioVoice.remoteStream = null;
-    const status = $('#radioLiveStatus');
-    if (status) status.textContent = 'Связь с ведущим прервалась. Переподключаемся…';
-    stopRadioVoice(true).then(() => {
-      radioVoice.joinRetryAt = Date.now() + 1000;
-    });
-  }
-}
-async function handleRadioSignals(messages) {
-  for (const message of messages) {
-    if (radioVoice.mode === 'host') {
-      if (message.type === 'join') {
-        const record = await createRadioPeer(message.peerId);
-        const offer = await record.pc.createOffer();
-        await record.pc.setLocalDescription(offer);
-        await radioSignal(message.peerId, 'offer', record.pc.localDescription.toJSON(), 'host');
-        await radioSignal(message.peerId, 'voice', { active: radioVoice.voiceActive }, 'host');
-      } else if (message.type === 'leave') closeRadioPeer(message.peerId);
-      else if (message.type === 'answer' || message.type === 'candidate') {
-        const record = radioVoice.peers.get(message.peerId);
-        if (!record) continue;
-        if (message.type === 'answer') {
-          await record.pc.setRemoteDescription(message.data);
-          for (const candidate of record.pendingCandidates.splice(0)) await record.pc.addIceCandidate(candidate);
-        } else if (record.pc.remoteDescription) await record.pc.addIceCandidate(message.data);
-        else record.pendingCandidates.push(message.data);
-      }
-    } else if (radioVoice.mode === 'listener') {
-      if (message.type === 'offer') {
-        let record = radioVoice.peers.get('host');
-        if (!record) record = await createRadioPeer('host');
-        record.pendingCandidates.push(...radioVoice.pendingCandidates.splice(0));
-        await record.pc.setRemoteDescription(message.data);
-        for (const candidate of record.pendingCandidates.splice(0)) await record.pc.addIceCandidate(candidate);
-        const answer = await record.pc.createAnswer();
-        await record.pc.setLocalDescription(answer);
-        await radioSignal('host', 'answer', record.pc.localDescription.toJSON(), radioVoice.peerId);
-      } else if (message.type === 'candidate') {
-        const record = radioVoice.peers.get('host');
-        if (!record) { radioVoice.pendingCandidates.push(message.data); continue; }
-        if (record.pc.remoteDescription) await record.pc.addIceCandidate(message.data);
-        else record.pendingCandidates.push(message.data);
-      } else if (message.type === 'voice') {
-        setRadioMusicDucked(!!message.data.active);
-      }
-    }
-  }
-}
-async function pollRadioSignals() {
-  if (radioVoice.mode === 'idle' || radioVoice.pollBusy) return;
-  radioVoice.pollBusy = true;
-  const peerId = radioVoice.mode === 'host' ? 'host' : radioVoice.peerId;
-  try {
-    const { messages } = await api('GET', `/radio/live/signals?peerId=${enc(peerId)}&sessionId=${enc(radioVoice.sessionId)}`);
-    await handleRadioSignals(messages);
-  } catch (error) {
-    if (error.status === 403 || error.status === 409) {
-      await stopRadioVoice(false);
-      toast('Эфир завершён или соединение прервано', 'err');
-      if (parseHash().page === 'radio') viewRadio();
-    } else if (error.status !== 429 && !radioVoice.signalErrorShown) {
-      radioVoice.signalErrorShown = true; toast('Проблема со связью эфира: ' + error.message, 'err');
-    }
-  } finally { radioVoice.pollBusy = false; }
-}
-function startRadioTimers() {
-  clearInterval(radioVoice.pollTimer); clearInterval(radioVoice.heartbeatTimer);
-  radioVoice.pollTimer = setInterval(pollRadioSignals, 700);
-  radioVoice.heartbeatTimer = setInterval(async () => {
-    if (radioVoice.mode === 'idle') return;
-    const peerId = radioVoice.mode === 'host' ? 'host' : radioVoice.peerId;
-    try { await api('POST', '/radio/live/heartbeat', { sessionId: radioVoice.sessionId, peerId }); }
-    catch { await stopRadioVoice(false); toast('Соединение с эфиром потеряно', 'err'); if (parseHash().page === 'radio') viewRadio(); }
-  }, 10000);
-}
-async function startRadioVoice() {
-  if (!window.isSecureContext) {
-    toast('Для доступа к микрофону сайт должен быть открыт через HTTPS.', 'err'); return;
-  }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.RTCPeerConnection) {
-    toast('Браузер не поддерживает голосовой эфир', 'err'); return;
-  }
-  const button = $('#radioStartLive'); if (button) { button.disabled = true; button.textContent = 'Запрашиваем микрофон…'; }
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, latency: { ideal: 0.02 } },
-      video: false
-    });
-    for (const track of stream.getAudioTracks()) {
-      track.enabled = false;
-      track.addEventListener('ended', () => {
-        if (radioVoice.mode !== 'host' || radioVoice.stream !== stream) return;
-        toast('Микрофон отключился. Проверьте устройство и запустите эфир снова.', 'err');
-        stopRadioVoice(true).then(() => { if (parseHash().page === 'radio') viewRadio(); });
-      });
-    }
-    const result = await api('POST', '/radio/live/start', {});
-    radioVoice.mode = 'host'; radioVoice.sessionId = result.sessionId; radioVoice.stream = stream; radioVoice.signalErrorShown = false;
-    startRadioTimers(); await viewRadio();
-  } catch (error) {
-    if (radioVoice.mode !== 'idle') await stopRadioVoice(true);
-    else if (stream) stream.getTracks().forEach(track => track.stop());
-    if (button) { button.disabled = false; button.textContent = 'Начать эфир'; }
-    const messages = {
-      NotAllowedError: 'Разрешите сайту доступ к микрофону в настройках браузера.',
-      NotFoundError: 'Микрофон не найден. Подключите устройство и попробуйте снова.',
-      NotReadableError: 'Микрофон занят другим приложением или недоступен системе.',
-      SecurityError: 'Для микрофона откройте сайт через HTTPS и разрешите доступ к устройству.',
-      AbortError: 'Не удалось открыть микрофон. Проверьте устройство и попробуйте снова.'
-    };
-    toast(messages[error.name] || error.message || 'Не удалось включить микрофон', 'err');
-  }
-}
-async function joinRadioVoice(sessionId) {
-  if (!window.RTCPeerConnection) { toast('Браузер не поддерживает голосовой эфир', 'err'); return; }
-  if (radioVoice.joining || radioVoice.mode !== 'idle') return;
-  radioVoice.joining = true;
-  const peerId = newRadioPeerId();
-  try {
-    await api('POST', '/radio/live/join', { sessionId, peerId });
-    radioVoice.mode = 'listener'; radioVoice.sessionId = sessionId; radioVoice.peerId = peerId; radioVoice.signalErrorShown = false;
-    radioVoice.joinRetryAt = 0; radioVoice.joining = false;
-    startRadioTimers();
-    if (parseHash().page === 'radio') await viewRadio();
-  } catch (error) {
-    if (radioVoice.mode !== 'idle') await stopRadioVoice(true);
-    radioVoice.joinRetryAt = Date.now() + 15000;
-    toast(error.message, 'err');
-  } finally {
-    radioVoice.joining = false;
-  }
-}
-async function stopRadioVoice(notifyServer = true) {
-  const mode = radioVoice.mode, sessionId = radioVoice.sessionId, peerId = radioVoice.peerId;
-  let stopped = true;
-  clearInterval(radioVoice.pollTimer); clearInterval(radioVoice.heartbeatTimer);
-  radioVoice.pollTimer = radioVoice.heartbeatTimer = 0;
-  if (notifyServer && sessionId) {
-    try {
-      if (mode === 'host') await api('POST', '/radio/live/stop', { sessionId });
-      else if (mode === 'listener') await api('POST', '/radio/live/leave', { sessionId, peerId });
-    } catch (error) { stopped = false; toast('Не удалось завершить подключение: ' + error.message, 'err'); }
-  }
-  for (const id of radioVoice.peers.keys()) closeRadioPeer(id);
-  if (radioVoice.stream) radioVoice.stream.getTracks().forEach(track => track.stop());
-  radioVoice.remoteStream = null; radioVoice.mode = 'idle'; radioVoice.voiceActive = false; applyRadioMusicVolume();
-  radioVoice.sessionId = ''; radioVoice.peerId = ''; radioVoice.stream = null; radioVoice.signalErrorShown = false; radioVoice.pendingCandidates = [];
-  radioVoice.joining = false;
-  const target = $('#radioRemoteAudio'); if (target) target.innerHTML = '';
-  return stopped;
-}
-function radioPageLeave() {
-  clearInterval(radioLiveUi.timer); radioLiveUi.timer = 0;
-  if (radioVoice.mode === 'idle') return;
-  const url = radioVoice.mode === 'host' ? '/api/radio/live/stop' : '/api/radio/live/leave';
-  const body = radioVoice.mode === 'host' ? { sessionId: radioVoice.sessionId } : { sessionId: radioVoice.sessionId, peerId: radioVoice.peerId };
-  try { navigator.sendBeacon(url, new Blob([JSON.stringify(body)], { type: 'application/json' })); } catch {}
-  stopRadioVoice(false);
-}
 /* действие по кнопке: запрос → сообщение → обновление страницы */
 async function act(btn, fn, done) {
   if (btn) btn.disabled = true;
@@ -1223,256 +116,6 @@ async function act(btn, fn, done) {
   catch (e) { toast(e.message, 'err'); return false; }
   finally { if (btn) btn.disabled = false; }
 }
-
-/* ---------- уведомления (колокольчик) ---------- */
-const NOTE_TYPES = {
-  update: { ico: '🚀', label: 'Обновление', c: '#6ea8ff' },
-  news: { ico: '📣', label: 'Новость', c: '#c4b5fd' },
-  event: { ico: '🎉', label: 'Событие', c: '#ff7ab8' },
-  important: { ico: '⚠️', label: 'Важно', c: '#f0883e' },
-  info: { ico: '💬', label: 'Информация', c: '#2ea8a0' },
-  reply_topic: { ico: '🗨️', label: 'Ответ в теме', c: '#6ea8ff' },
-  reply_post: { ico: '💬', label: 'Ответ на сообщение', c: '#22d3ee' },
-  media_submitted: { ico: '🎬', label: 'Новая медиа-заявка', c: '#ff7ab8' },
-  media_approved: { ico: '✅', label: 'Видео одобрено', c: '#3fb950' },
-  media_rejected: { ico: '❌', label: 'Видео отклонено', c: '#f85149' },
-  radio_request_approved: { ico: '✅', label: 'Трек добавлен в очередь', c: '#3fb950' },
-  radio_request_rejected: { ico: '❌', label: 'Заявка на трек отклонена', c: '#f85149' },
-  role_changed: { ico: '👤', label: 'Изменение ролей', c: '#bc8cff' }
-};
-const notif = { items: [], seenAt: 0, ready: false, canSend: false, forUser: null, shown: new Set(), open: false };
-const unreadCount = () => notif.items.filter(n => n.createdAt > notif.seenAt).length;
-function noteHtml(n, isNew) {
-  const t = NOTE_TYPES[n.type] || NOTE_TYPES.info;
-  const ext = /^https?:/i.test(n.link || '');
-  const body = `<span class="np-ico" aria-hidden="true">${t.ico}</span><div>
-      <div class="np-top"><span class="np-kind">${t.label}</span><span class="np-time" title="${esc(fullDate(n.createdAt))}">${ago(n.createdAt)}</span></div>
-      <b class="np-title">${esc(n.title)}</b>${n.text ? `<p class="np-text">${esc(n.text)}</p>` : ''}${n.link ? `<span class="np-go">Подробнее →</span>` : ''}</div>`;
-  const cls = `np-item ${isNew ? 'new' : ''}`, st = `style="--nc:${t.c}"`;
-  return n.link ? `<a class="${cls}" ${st} href="${esc(n.link)}" ${ext ? 'target="_blank" rel="noopener noreferrer"' : ''}>${body}</a>` : `<div class="${cls}" ${st}>${body}</div>`;
-}
-function drawBell() {
-  const n = unreadCount(), badge = $('#bellBadge');
-  badge.textContent = n > 9 ? '9+' : String(n);
-  badge.classList.toggle('hidden', !n);
-  $('#bell').classList.toggle('has-new', n > 0);
-  $('#bellBtn').setAttribute('aria-label', n ? `Уведомления, непрочитанных: ${n}` : 'Уведомления');
-  if (notif.open) renderPop();
-}
-function renderPop() {
-  const pop = $('#notifPop'), fresh = notif.shown.size;
-  pop.innerHTML = `<div class="np-head"><h3>🔔 Уведомления ${fresh ? `<em>${fresh} нов.</em>` : ''}</h3></div>
-    <div class="np-list">${notif.items.length ? notif.items.map(n => noteHtml(n, notif.shown.has(n.id))).join('') : '<div class="np-empty"><span>🔕</span>Пока уведомлений нет.<br>Новости и обновления проекта появятся здесь.</div>'}</div>
-    ${notif.canSend ? '<div class="np-foot"><span>У вас есть право отправлять</span><a class="btn sm" href="#/admin/panel">＋ Создать</a></div>' : ''}`;
-}
-async function markNotifsRead() {
-  const top = notif.items.reduce((m, n) => Math.max(m, n.createdAt), 0);
-  if (me && !me.banned) { try { const d = await api('POST', '/notifications/read'); notif.seenAt = d.seenAt; } catch { return; } }
-  else { notif.seenAt = Math.max(notif.seenAt, top); store.set('prpNotifSeen', String(notif.seenAt)); }
-  drawBell();
-}
-function setBell(open) {
-  notif.open = open;
-  const pop = $('#notifPop');
-  $('#bellBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
-  pop.classList.toggle('hidden', !open);
-  if (open) {
-    notif.shown = new Set(notif.items.filter(n => n.createdAt > notif.seenAt).map(n => n.id));
-    renderPop();
-    if (notif.shown.size) markNotifsRead();
-  } else notif.shown = new Set();
-}
-async function loadNotifs() {
-  let d;
-  try { d = await api('GET', '/notifications'); } catch { return; }
-  const prevTop = notif.items.length ? notif.items[0].createdAt : 0, wasReady = notif.ready;
-  notif.items = d.items; notif.canSend = !!d.canSend;
-  if (d.seenAt != null) notif.seenAt = d.seenAt;
-  else {
-    const v = +store.get('prpNotifSeen');
-    if (v) notif.seenAt = v; else { notif.seenAt = d.now; store.set('prpNotifSeen', String(d.now)); }
-  }
-  const fresh = d.items.filter(n => n.createdAt > prevTop && n.createdAt > notif.seenAt);
-  if (notif.open && fresh.length) { fresh.forEach(n => notif.shown.add(n.id)); markNotifsRead(); }
-  drawBell();
-  if (wasReady && fresh.length && !notif.open) {
-    const n = fresh[0], t = NOTE_TYPES[n.type] || NOTE_TYPES.info;
-    toast(`🔔 ${t.label}: ${n.title}`, 'ok');
-    const b = $('#bell'); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 2000);
-  }
-  notif.ready = true;
-}
-
-/* ---------- вложения: фото и видео ---------- */
-const ATT_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime'];
-const canAttach = () => !!meta.upload && !!me && !me.banned;
-const mb = n => Math.round(n / 1048576);
-/** Большие фото уменьшаем прямо в браузере: быстрее грузится и меньше места на сервере. */
-async function shrinkImage(file) {
-  if (file.size <= 2.5 * 1048576) return file;
-  try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h);
-    if (bmp.close) bmp.close();
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
-    return blob && blob.size < file.size ? blob : file;
-  } catch { return file; }
-}
-function xhrUpload(item, blob) {
-  return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest(); item.xhr = x;
-    x.open('POST', '/api/upload?name=' + enc(item.name));
-    x.setRequestHeader('Content-Type', blob.type || 'application/octet-stream');
-    x.upload.onprogress = e => { if (e.lengthComputable) { item.pct = Math.round(e.loaded / e.total * 100); item.onprogress && item.onprogress(); } };
-    x.onload = () => {
-      let d = null; try { d = JSON.parse(x.responseText); } catch {}
-      if (x.status === 200 && d && d.file) resolve(d.file); else reject(new Error((d && d.error) || 'Ошибка загрузки (' + x.status + ')'));
-    };
-    x.onerror = () => reject(new Error('Нет связи с сервером'));
-    x.onabort = () => reject(Object.assign(new Error('abort'), { aborted: true }));
-    x.send(blob);
-  });
-}
-const attachHtml = () => `<div class="attach">
-  <div class="attach-bar"><button type="button" class="sm attach-add">📎 Фото или видео</button>
-    <span class="muted small">до ${meta.upload.perPost} файлов · перетащите сюда или вставьте скриншот (Ctrl+V)</span></div>
-  <input type="file" class="attach-file" multiple hidden accept="${ATT_TYPES.join(',')}">
-  <div class="attach-list"></div></div>`;
-/** Контроллер вложений формы. Живёт отдельно от разметки, поэтому загрузка не прерывается при перерисовке страницы. */
-function createAttach() {
-  const ctl = { items: [], root: null, seq: 0, queue: Promise.resolve() };
-  ctl.ids = () => ctl.items.filter(i => i.status === 'done').map(i => i.id);
-  ctl.busy = () => ctl.items.some(i => i.status === 'up');
-  const el = sel => ctl.root && $(sel, ctl.root);
-  ctl.sync = () => { const ta = el('textarea'); if (ta && ta.dataset.optional !== '1') ta.required = !ctl.items.length; };
-  ctl.render = () => {
-    const box = el('.attach-list'); if (!box) return;
-    box.innerHTML = ctl.items.map(i => `<div class="att ${i.status}" data-k="${i.key}">
-      ${i.kind === 'image' ? `<img src="${i.url}" alt="">` : `<video src="${i.url}#t=0.1" muted preload="metadata" playsinline></video>`}
-      <span class="att-kind">${i.kind === 'image' ? 'ФОТО' : 'ВИДЕО'} · ${fmtSize(i.size)}</span>
-      ${i.status === 'up' ? `<span class="att-pct">${i.pct}%</span><span class="att-prog" style="--p:${i.pct}%"><i></i></span>` : ''}
-      ${i.status === 'err' ? `<span class="att-err">${esc(i.error)}</span>` : ''}
-      <button type="button" class="att-x" aria-label="Убрать файл">✕</button></div>`).join('');
-    ctl.sync();
-  };
-  ctl.remove = key => {
-    const i = ctl.items.find(x => x.key === key); if (!i) return;
-    if (i.status === 'up' && i.xhr) i.xhr.abort();
-    if (i.status === 'done') api('DELETE', '/uploads/' + enc(i.id)).catch(() => {});
-    if (i.url) URL.revokeObjectURL(i.url);
-    ctl.items = ctl.items.filter(x => x !== i); ctl.render();
-  };
-  ctl.reset = () => { ctl.items.forEach(i => i.url && URL.revokeObjectURL(i.url)); ctl.items = []; ctl.render(); };
-  ctl.add = files => {
-    const lim = meta.upload, added = [];
-    for (const f of files) {
-      const type = String(f.type || '').toLowerCase();
-      if (ctl.items.length >= lim.perPost) { toast('Можно прикрепить не больше ' + lim.perPost + ' файлов', 'err'); break; }
-      if (!ATT_TYPES.includes(type)) { toast(`«${f.name || 'файл'}»: поддерживаются фото (JPG, PNG, GIF, WebP) и видео (MP4, WebM, MOV)`, 'err'); continue; }
-      const kind = type.startsWith('image/') ? 'image' : 'video';
-      const item = { key: ++ctl.seq, kind, status: 'up', pct: 0, size: f.size, name: f.name || (kind === 'image' ? 'screenshot.png' : 'video.mp4'), url: URL.createObjectURL(f), id: '', file: f, error: '' };
-      item.onprogress = () => {
-        const n = ctl.root && $(`.att[data-k="${item.key}"]`, ctl.root); if (!n) return;
-        const pct = $('.att-pct', n), prog = $('.att-prog', n); if (pct) pct.textContent = item.pct + '%'; if (prog) prog.style.setProperty('--p', item.pct + '%');
-      };
-      ctl.items.push(item); added.push(item);
-    }
-    ctl.render();
-    // Загружаем по очереди, чтобы не перегружать канал и сервер.
-    added.forEach(item => { ctl.queue = ctl.queue.then(() => upload(item)); });
-  };
-  async function upload(item) {
-    if (!ctl.items.includes(item)) return;
-    const lim = meta.upload;
-    try {
-      let blob = item.file;
-      if (item.kind === 'image' && blob.type !== 'image/gif') blob = await shrinkImage(blob);
-      const max = item.kind === 'image' ? lim.imageMax : lim.videoMax;
-      if (blob.size > max) throw new Error((item.kind === 'image' ? 'Фото' : 'Видео') + ' больше ' + mb(max) + ' МБ');
-      item.size = blob.size;
-      const f = await xhrUpload(item, blob);
-      item.id = f.id; item.status = 'done';
-    } catch (e) {
-      if (e.aborted) return;
-      item.status = 'err'; item.error = e.message; toast(e.message, 'err');
-    }
-    item.file = null; item.xhr = null;
-    if (ctl.items.includes(item)) ctl.render();
-  }
-  ctl.mount = root => {
-    ctl.root = root;
-    const add = $('.attach-add', root), input = $('.attach-file', root), ta = $('textarea', root);
-    add.onclick = () => input.click();
-    input.onchange = () => { ctl.add([...input.files]); input.value = ''; };
-    $('.attach-list', root).onclick = e => { const b = e.target.closest('.att-x'); if (b) ctl.remove(+b.closest('.att').dataset.k); };
-    if (ta) ta.onpaste = e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (fs.length) { e.preventDefault(); ctl.add(fs); } };
-    const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
-    let depth = 0;
-    root.ondragenter = e => { if (hasFiles(e)) { e.preventDefault(); depth++; root.classList.add('dragging'); } };
-    root.ondragover = e => { if (hasFiles(e)) e.preventDefault(); };
-    root.ondragleave = e => { if (hasFiles(e) && --depth <= 0) { depth = 0; root.classList.remove('dragging'); } };
-    root.ondrop = e => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; root.classList.remove('dragging'); ctl.add([...e.dataTransfer.files]); };
-    ctl.render();
-  };
-  return ctl;
-}
-const fmtSize = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' КБ' : (n / 1048576).toFixed(1).replace('.0', '') + ' МБ';
-/** Фото и видео внутри сообщения. */
-function mediaHtml(list) {
-  if (!list || !list.length) return '';
-  const imgs = list.filter(a => a.kind === 'image'), vids = list.filter(a => a.kind === 'video');
-  const u = a => '/files/' + esc(a.id);
-  return `<div class="media">
-    ${imgs.length ? `<div class="media-imgs ${imgs.length === 1 ? 'one' : ''}">${imgs.map(a => `<button type="button" class="media-img" data-src="${u(a)}" aria-label="Открыть фото"><img src="${u(a)}" alt="${esc(a.name)}" loading="lazy"></button>`).join('')}</div>` : ''}
-    ${vids.map(a => `<div class="media-vid"><video src="${u(a)}" controls preload="metadata" playsinline></video><a class="small" href="${u(a)}" download="${esc(a.name)}">Не воспроизводится? Скачать (${fmtSize(a.size)})</a></div>`).join('')}</div>`;
-}
-/** Просмотр фото на весь экран: стрелки и Esc, соседние фото из того же сообщения. */
-function openLightbox(srcs, idx, alts = []) {
-  const prevFocus = document.activeElement;
-  const lb = document.createElement('div'); lb.className = 'lb'; lb.setAttribute('role', 'dialog'); lb.setAttribute('aria-modal', 'true'); lb.setAttribute('aria-label', 'Просмотр фото');
-  lb.innerHTML = `<img alt=""><button type="button" class="lb-btn lb-close" aria-label="Закрыть">✕</button>
-    ${srcs.length > 1 ? '<button type="button" class="lb-btn lb-prev" aria-label="Назад">‹</button><button type="button" class="lb-btn lb-next" aria-label="Вперёд">›</button>' : ''}
-    <div class="lb-cap"><span></span><a target="_blank" rel="noopener">Открыть оригинал</a></div>`;
-  const img = $('img', lb), cap = $('.lb-cap span', lb), orig = $('.lb-cap a', lb);
-  const show = i => { idx = (i + srcs.length) % srcs.length; img.src = srcs[idx]; img.alt = alts[idx] || 'Фото'; orig.href = srcs[idx]; cap.textContent = srcs.length > 1 ? `${idx + 1} из ${srcs.length}` : ''; };
-  const close = () => { lb.remove(); document.removeEventListener('keydown', key); document.body.style.overflow = ''; if (prevFocus && prevFocus.focus) prevFocus.focus(); };
-  const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft' && srcs.length > 1) show(idx - 1); else if (e.key === 'ArrowRight' && srcs.length > 1) show(idx + 1); };
-  lb.onclick = e => { if (e.target === lb || e.target.closest('.lb-close')) close(); else if (e.target.closest('.lb-prev')) show(idx - 1); else if (e.target.closest('.lb-next')) show(idx + 1); };
-  document.addEventListener('keydown', key); document.body.style.overflow = 'hidden';
-  document.body.appendChild(lb); show(idx); $('.lb-close', lb).focus();
-}
-function openTermModal(term) {
-  const summary = $('.term-detail summary', term);
-  const content = $('.term-expanded', term);
-  if (!summary || !content) return;
-  const title = $('b', summary)?.childNodes[0]?.textContent?.trim() || 'RP-термин';
-  const modal = document.createElement('div');
-  modal.className = 'term-modal';
-  modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', title);
-  modal.innerHTML = `<section class="term-modal-card"><div class="term-modal-kicker">Podolsk RP · Словарь терминов</div><h2 class="term-modal-title"></h2><div class="term-modal-body"></div><button class="term-modal-close" type="button" aria-label="Закрыть" title="Закрыть · Esc">×</button></section>`;
-  $('.term-modal-title', modal).textContent = title;
-  $('.term-modal-body', modal).innerHTML = content.innerHTML;
-  const previous = document.activeElement;
-  const close = () => { modal.classList.add('is-closing'); modal.remove(); document.removeEventListener('keydown', onKey); document.body.style.overflow = ''; if (previous?.focus) previous.focus(); };
-  const onKey = ev => { if (ev.key === 'Escape') close(); };
-  modal.addEventListener('click', ev => { if (ev.target === modal || ev.target.closest('.term-modal-close')) close(); });
-  document.addEventListener('keydown', onKey); document.body.style.overflow = 'hidden';
-  document.body.appendChild(modal); $('.term-modal-close', modal).focus();
-}
-document.addEventListener('click', e => {
-  const termSummary = e.target.closest('.term-detail summary');
-  if (termSummary) {
-    e.preventDefault();
-    const term = termSummary.closest('.term-detail');
-    if (term) openTermModal(term);
-    try { const C = window.AudioContext || window.webkitAudioContext; if (C) { const c = new C(), o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(720, c.currentTime); o.frequency.exponentialRampToValueAtTime(460, c.currentTime + .045); g.gain.setValueAtTime(.035, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .055); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .06); o.onended = () => c.close(); } } catch {}
-  }
-  const b = e.target.closest('.media-img'); if (!b) return;
-  const all = $$('.media-img', b.closest('.media-imgs'));
-  openLightbox(all.map(x => x.dataset.src), all.indexOf(b), all.map(x => x.dataset.alt || $('img', x)?.alt || 'Фото'));
-});
 
 /* ---------- каркас и роутер ---------- */
 const content = $('#content');
@@ -1485,19 +128,12 @@ function setTitle(t) {
   document.title = t + ' · Podolsk RP';
 }
 function setActive(key) {
-  const top = ['rules', 'members', 'team', 'hot', 'media', 'radio'].includes(key) ? key
-    : key === 'home' || key === 'my' || key.startsWith('section/') ? 'home' : '';
-  $$('.mainnav a, .sidebar a').forEach(a => {
-    const active = a.dataset.nav === top;
-    a.classList.toggle('active', active);
-    if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
-  });
+  const top = ['rules', 'members', 'team', 'hot'].includes(key) ? key : key === '' || key === 'none' ? '' : 'home';
+  $$('.mainnav a').forEach(a => a.classList.toggle('active', a.dataset.nav === top));
 }
 function render(html, keepScroll) {
   const y = window.scrollY;
   content.style.animation = 'none';
-  // При тихом обновлении (живая синхронизация, сохранение) карточки не «прыгают» анимацией появления.
-  content.classList.toggle('quiet', !!keepScroll);
   if (!keepScroll) { void content.offsetWidth; content.style.animation = ''; }
   content.innerHTML = html;
   window.scrollTo(0, keepScroll ? y : 0);
@@ -1505,7 +141,7 @@ function render(html, keepScroll) {
 const crumbs = list => `<nav class="crumbs">${list.map(c => c.href ? `<a href="${esc(c.href)}">${esc(c.t)}</a>` : `<span>${esc(c.t)}</span>`).join('<i>/</i>')}</nav>`;
 const emptyBox = (title, text) => `<div class="empty"><b>${esc(title)}</b>${text}</div>`;
 
-const hasPanel = () => !!me && !me.banned && (me.canMaintenance || can('users') || can('settings') || can('notify'));
+const hasPanel = () => !!me && !me.banned && (me.canMaintenance || can('users') || can('settings'));
 function drawShell() {
   const links = [me && ['player/' + enc(me.id), '👤 Мой профиль'], me && !me.banned && ['settings/profile', '✏️ Редактировать профиль'], me && ['my', '🗂 Мои темы'],
     hasPanel() && ['admin/panel', '🧭 Панель управления'],
@@ -1514,13 +150,11 @@ function drawShell() {
   $('#socialLinks').innerHTML = socialButtons();
   $('#maintBar').classList.toggle('hidden', !(meta.site && meta.site.maintenance && me && me.staff));
   $('#userbar').innerHTML = me
-    ? `<details class="menu"><summary aria-label="Меню аккаунта">${avatar(me.name, me.avatar, 'sm', me.deco)}${nick(me)}</summary>
-        <div class="menu-list"><div class="menu-head">${nick(me, 'b')}<span class="tags" style="margin:0">${roleTags(me)}</span></div>
+    ? `<details class="menu"><summary aria-label="Меню аккаунта">${avatar(me.name, me.avatar, 'sm')}<span>${esc(me.name)}</span></summary>
+        <div class="menu-list"><div class="menu-head"><b>${esc(me.name)}</b><span class="tags" style="margin:0">${roleTags(me)}</span></div>
         ${links.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('')}<button type="button" class="ghost" id="logoutBtn">Выход</button></div></details>`
     : `<a class="btn discord" href="#/login">${$('#discordIcon').innerHTML}<span>Войти</span></a>`;
   const out = $('#logoutBtn'); if (out) out.onclick = logout;
-  const who = me ? me.id : '';
-  if (notif.forUser !== who) { notif.forUser = who; notif.ready = false; loadNotifs(); }
   $('#createBtn').onclick = () => {
     const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
     if (!me) location.hash = '#/login';
@@ -1557,20 +191,11 @@ async function route(keepScroll) {
   keepScroll = keepScroll === true;
   const n = ++nav;
   const { page, id, query } = parseHash();
-  updateRadioFooterVisibility(page);
   if (page !== 'login') lastPage = location.hash || '#/';
   try {
     const [m, u] = await Promise.all([api('GET', '/meta'), api('GET', '/me')]);
     if (n !== nav) return;
-    meta = m; me = u.user;
-    radioIdentityLoaded = true;
-    radioPlaybackEnabled = getRadioPlaybackEnabled();
-    radioPlayerUi.localVolume = getRadioLocalVolume();
-    if (!radioPlaybackEnabled) stopLocalRadioPlayback();
-    applyRadioMusicVolume();
-    updateRadioPlaybackToggle();
-    if (radioPlaybackEnabled && radioPlayerUi.state) applyRadioPlayerState(radioPlayerUi.state);
-    drawShell();
+    meta = m; me = u.user; drawShell();
     if (page === 'login') {
       showMaintenance(false);
       if (me) return location.replace('#/');
@@ -1597,8 +222,6 @@ async function route(keepScroll) {
     else if (page === 'player' && id) await viewPlayer(id);
     else if (page === 'my') await viewMy();
     else if (page === 'rules') viewRules();
-    else if (page === 'media') viewMedia();
-    else if (page === 'radio') await viewRadio();
     else if (page === 'admin' && id === 'users') await viewUsers();
     else if (page === 'admin' && ['roles', 'prefixes', 'sections'].includes(id)) await viewConfig(id, keepScroll);
     else await viewHome();
@@ -1617,24 +240,12 @@ async function viewHome() {
   const [{ categories }, o] = await Promise.all([get('/forum/categories'), get('/forum/overview')]);
   setTitle('Форум'); setActive('home');
   const stat = (n, label) => `<div><b>${n}</b><span>${label}</span></div>`;
-  const galleryShots = [
-    { src: 'podolsk-game-police.webp', title: 'Отдел полиции', alt: 'Здание отдела полиции в Подольске' },
-    { src: 'podolsk-game-winter-houses.webp', title: 'Зимний район', alt: 'Заснеженные жилые многоэтажки Подольска' },
-    { src: 'podolsk-game-bus-stop.webp', title: 'Доска объявлений', alt: 'Доска объявлений в зимнем районе Подольска' },
-    { src: 'podolsk-game-sports-ground.webp', title: 'Детская площадка зимой', alt: 'Детская площадка в зимнем Подольске' }
-  ];
   render(`
     <div class="hero">
       <h2>Добро пожаловать на форум Podolsk RP</h2>
       <p>Создайте персонажа, найдите работу, вступите в организацию и проживите свою историю в подмосковном городе.</p>
       <div class="hero-stats">${stat(o.stats.topics, 'тем')}${stat(o.stats.posts, 'сообщений')}${stat(o.stats.online, 'сейчас на форуме')}</div>
     </div>
-    <section class="panel home-gallery">
-      <div class="home-gallery-head"><div><span class="media-kicker">PODOLSK RP · В ГОРОДЕ</span><h2>Кадры из игры</h2><p class="muted small">Скриншоты улиц, районов и повседневной жизни города. Нажмите на снимок, чтобы рассмотреть его.</p></div><span class="gallery-count">${galleryShots.length} СКРИНШОТА</span></div>
-      <div class="media-imgs home-gallery-grid">
-        ${galleryShots.map(shot => `<button type="button" class="media-img home-gallery-shot" data-src="${esc(shot.src)}" data-alt="${esc(shot.alt)}" aria-label="Открыть скриншот: ${esc(shot.title)}"><img src="${esc(shot.src)}" alt="${esc(shot.alt)}" loading="lazy" decoding="async"><span>${esc(shot.title)}</span></button>`).join('')}
-      </div>
-    </section>
     <div class="columns">
       <div>${categories.map(c => `
         <section class="board">
@@ -1650,7 +261,7 @@ async function viewHome() {
       <aside>
         <div class="panel">
           <h2>Сейчас на форуме</h2>
-          ${o.online.length ? `<div class="chips">${o.online.map(u => `<a class="chip player-chip ${u.staff ? 'staff' : ''}" href="#/player/${esc(u.id)}" title="Открыть профиль · ${esc(u.role.name)}">${nick(u)}</a>`).join('')}</div>` : '<div class="muted small">Из участников сейчас никого нет.</div>'}
+          ${o.online.length ? `<div class="chips">${o.online.map(u => `<a class="chip player-chip ${u.staff ? 'staff' : ''}" href="#/player/${esc(u.id)}" title="Открыть профиль · ${esc(u.role.name)}">${esc(u.name)}</a>`).join('')}</div>` : '<div class="muted small">Из участников сейчас никого нет.</div>'}
         </div>
         <div class="panel">
           <h2>🔥 Обсуждают сейчас</h2>
@@ -1658,18 +269,18 @@ async function viewHome() {
         </div>
         <div class="panel">
           <h2>Последние темы</h2>
-          ${o.latest.length ? o.latest.map(t => `<div class="recent"><a href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b></a><span><a class="ulink" href="#/player/${esc(t.author.id)}">${nick(t.author)}</a> · ${when(t.lastAt)}</span></div>`).join('') : '<div class="muted small">Тем пока нет.</div>'}
+          ${o.latest.length ? o.latest.map(t => `<div class="recent"><a href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b></a><span><a class="ulink" href="#/player/${esc(t.author.id)}">${esc(t.author.name)}</a> · ${when(t.lastAt)}</span></div>`).join('') : '<div class="muted small">Тем пока нет.</div>'}
         </div>
         <div class="panel">
           <h2>🛡 Команда проекта</h2>
-          ${o.team && o.team.length ? o.team.map(u => `<a class="team-mini" href="#/player/${esc(u.id)}"><span class="av-wrap">${avatar(u.name, u.avatar, 'sm', u.deco)}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span><div class="grow">${nick(u, 'b')}</div>${colorTag(u.role)}${u.roles && u.roles.length > 1 ? `<span class="small muted" title="${esc(u.roles.slice(1).map(r => r.name).join(', '))}">+${u.roles.length - 1}</span>` : ''}</a>`).join('') + '<a class="panel-link" href="#/team">Вся команда →</a>' : '<div class="muted small">Состав команды появится после первого входа персонала.</div>'}
+          ${o.team && o.team.length ? o.team.map(u => `<a class="team-mini" href="#/player/${esc(u.id)}"><span class="av-wrap">${avatar(u.name, u.avatar, 'sm')}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span><div class="grow"><b>${esc(u.name)}</b></div>${colorTag(u.role)}${u.roles && u.roles.length > 1 ? `<span class="small muted" title="${esc(u.roles.slice(1).map(r => r.name).join(', '))}">+${u.roles.length - 1}</span>` : ''}</a>`).join('') + '<a class="panel-link" href="#/team">Вся команда →</a>' : '<div class="muted small">Состав команды появится после первого входа персонала.</div>'}
         </div>
       </aside>
     </div>`);
 }
 
 /* ---------- игроки ---------- */
-const memberCards = members => members.map(u => `<a href="#/player/${esc(u.id)}" class="card user-row member-link">${avatar(u.name, u.avatar, '', u.deco)}<div class="grow">${nick(u, 'b')} ${tagBadge(u)} ${u.online ? '<i class="dot" title="На форуме"></i>' : ''}${u.status ? `<span class="member-status">«${esc(u.status)}»</span>` : ''}<div class="small muted">Сообщений: ${u.posts}${u.since ? ' · с ' + day(u.since) : ''}${u.gameNick ? ' · в игре: ' + esc(u.gameNick) : ''}</div></div><span class="tags" style="margin:0;justify-content:flex-end">${roleTags(u)}</span></a>`).join('');
+const memberCards = members => members.map(u => `<a href="#/player/${esc(u.id)}" class="card user-row member-link">${avatar(u.name, u.avatar)}<div class="grow"><b>${esc(u.name)}</b> ${u.online ? '<i class="dot" title="На форуме"></i>' : ''}${u.status ? `<span class="member-status">«${esc(u.status)}»</span>` : ''}<div class="small muted">Сообщений: ${u.posts}${u.since ? ' · с ' + day(u.since) : ''}${u.gameNick ? ' · в игре: ' + esc(u.gameNick) : ''}</div></div><span class="tags" style="margin:0;justify-content:flex-end">${roleTags(u)}</span></a>`).join('');
 async function viewMembers(query = '') {
   const first = await get('/forum/members?q=' + enc(query));
   setTitle('Игроки'); setActive('members');
@@ -1703,7 +314,7 @@ async function viewHot() {
     ${topics.length ? topics.map((t, i) => `
       <a class="row topic" href="#/topic/${esc(t.id)}">
         <div><div class="title"><span class="hot-rank">${i + 1}</span>${flags(t)}<h3 style="margin:0">${esc(t.title)}</h3></div>
-        <p>${nick(t.author)} · ${esc(t.sectionTitle)} · <span class="hot-n">💬 ${t.recent} за неделю</span></p></div>
+        <p>${esc(t.author.name)} · ${esc(t.sectionTitle)} · <span class="hot-n">💬 ${t.recent} за неделю</span></p></div>
         <div class="num"><b>${t.replies}</b><span>ответов</span></div>
         <div class="num views"><b>${t.views}</b><span>просмотров</span></div>
         <div class="last"><b>${esc(t.lastAuthor)}</b>${ago(t.lastAt)}</div>
@@ -1726,45 +337,28 @@ async function viewTeam() {
         <div class="team-group-head">${colorTag(g.role)}<h2>${esc(ROLE_DESC[g.role.id] || g.role.name)}</h2><span class="small muted">${g.members.length}</span></div>
         <div class="team-grid">${g.members.map(u => `
           <a class="team-card" href="#/player/${esc(u.id)}" style="--role-color:${esc(g.role.color)}">
-            <span class="av-wrap">${avatar(u.name, u.avatar, 'lg', u.deco)}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span>
-            <div class="grow">${nick(u, 'b')}${u.status ? `<span class="member-status">«${esc(u.status)}»</span>` : ''}<span class="small muted">${u.online ? 'Сейчас на форуме' : u.since ? 'С нами с ' + day(u.since) : ''}</span></div>
+            <span class="av-wrap">${avatar(u.name, u.avatar, 'lg')}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span>
+            <div class="grow"><b>${esc(u.name)}</b>${u.status ? `<span class="member-status">«${esc(u.status)}»</span>` : ''}<span class="small muted">${u.online ? 'Сейчас на форуме' : u.since ? 'С нами с ' + day(u.since) : ''}</span></div>
           </a>`).join('')}</div>
       </section>`).join('') : `<div class="panel">${emptyBox('Состав пока не указан', 'Участники команды появятся после первого входа.')}</div>`}`);
 }
 
 /* ---------- профиль игрока ---------- */
-async function viewPlayer(id, keepScroll = false) {
+async function viewPlayer(id) {
   const { profile: u } = await get('/forum/members/' + enc(id));
   setTitle('Профиль · ' + u.name); setActive('members');
   const roleIcons = ROLE_ICONS;
-  const canGrant = r => me && (me.role.id === 'owner' || r.rank < me.role.rank);
-  const roleEditor = u.canManageRoles ? `<section class="panel profile-activity role-editor">
-      <div class="toolbar"><div><h2>Роли участника</h2><div class="muted small">Изменения сохраняются сразу. Роли с пометкой Discord синхронизируются автоматически.</div></div></div>
-      <form id="profileRolesForm"><div class="role-checks">${meta.roles.slice().sort((a, b) => b.rank - a.rank).map(r => {
-        const synced = (u.discordRoleIds || []).includes(r.id);
-        return `<label class="role-check ${canGrant(r) && !synced ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Роль управляется Discord"' : ''}>
-        <input type="checkbox" name="roleIds" value="${esc(r.id)}" ${u.roleIds.includes(r.id) ? 'checked' : ''} ${canGrant(r) && !synced ? '' : 'disabled'}>
-        <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord</small>' : ''}</span></label>`;
-      }).join('')}</div>
-        <div class="btnrow"><button type="submit" class="primary sm">Сохранить роли</button></div></form>
-    </section>` : '';
   const roleNames = { owner: 'Команда проекта', webdev: 'Разработка сайта', admin: 'Администрация', moderator: 'Модерация', helper: 'Поддержка', leader: 'Лидер организации', media: 'Медиа-команда', player: 'Игрок проекта' };
-  const d = u.discord || {};
-  // Цвет профиля: свой цвет на форуме, иначе — цвет баннера из Discord.
-  const accent = isHex(u.accent) ? u.accent : isHex(d.bannerColor) ? d.bannerColor : '';
-  const badges = (d.badges || []).map(b => DISCORD_BADGES[b]).filter(Boolean);
-  if (d.nitro) badges.unshift(['💎', 'Discord Nitro']);
+  const accent = /^#[0-9a-f]{6}$/i.test(u.accent || '') ? u.accent : '';
   render(`
     ${crumbs([{ t: 'Игроки', href: '#/members' }, { t: u.name }])}
-    ${d.banner ? `<div class="profile-banner" style="background-image:url('${esc(d.banner)}')" role="img" aria-label="Баннер из Discord"></div>` : ''}
-    <section class="panel profile-head profile-hero ${accent ? 'accented' : ''} ${d.banner ? 'has-banner' : ''}" ${accent ? `style="--accent-c:${accent}"` : ''}>
-      <div class="profile-avatar">${avatar(u.name, u.avatar, 'xl', d.deco)}</div>
+    <section class="panel profile-head profile-hero ${accent ? 'accented' : ''}" ${accent ? `style="--accent-c:${accent}"` : ''}>
+      <div class="profile-avatar">${avatar(u.name, u.avatar, 'xl')}</div>
       <div class="profile-info">
         <div class="profile-kicker">ЛИЧНОЕ ДЕЛО ИГРОКА</div>
-        <h1>${nick(u)} ${tagBadge({ gtag: d.gtag })} ${u.online ? '<i class="dot" title="Сейчас на форуме"></i>' : ''}</h1>
+        <h1>${esc(u.name)} ${u.online ? '<i class="dot" title="Сейчас на форуме"></i>' : ''}</h1>
         ${u.status ? `<p class="profile-status">«${esc(u.status)}»</p>` : ''}
-        ${badges.length ? `<div class="dbadges" aria-label="Значки Discord">${badges.map(([i, t]) => `<span class="dbadge" title="${esc(t)}">${i}<em>${esc(t)}</em></span>`).join('')}</div>` : ''}
-        <div class="profile-facts">${u.gameNick ? `<span class="tag">🎮 Игровой ник: ${esc(u.gameNick)}</span>` : ''}${u.discordName ? `<span class="tag">Discord: @${esc(u.discordName)}</span>` : ''}${d.syncedAt ? `<span class="tag" title="Аватар, украшение, баннер и значки берутся из Discord">🔄 Синхронизировано с Discord ${ago(d.syncedAt)}</span>` : ''}</div>
+        <div class="profile-facts">${u.gameNick ? `<span class="tag">🎮 Игровой ник: ${esc(u.gameNick)}</span>` : ''}${u.discordName ? `<span class="tag">Discord: @${esc(u.discordName)}</span>` : ''}</div>
         <div class="profile-role" style="--role-color:${esc(u.role.color)}"><span>${esc(u.role.emoji || roleIcons[u.role.id] || '🎮')}</span><div><b>${esc(u.role.name)}</b><small>${roleNames[u.role.id] || 'Участник сообщества'}</small></div></div>
         ${u.roles && u.roles.length > 1 ? `<div class="tags" style="margin-top:8px"><span class="small muted" style="align-self:center">Также:</span>${u.roles.slice(1).map(colorTag).join('')}</div>` : ''}
         <div class="profile-stats">
@@ -1774,39 +368,15 @@ async function viewPlayer(id, keepScroll = false) {
           <div><b>${u.online ? 'В сети' : 'Не в сети'}</b><span>статус</span></div>
         </div>
       </div>
-      ${u.isMe && !me.banned ? `<div class="profile-actions btnrow flush" style="flex-direction:column;align-items:stretch"><a class="btn" href="#/settings/profile">✏️ Редактировать профиль</a>${DEMO ? '' : '<button type="button" class="sm" id="dSync">🔄 Обновить из Discord</button>'}</div>` : ''}
+      ${u.isMe && !me.banned ? '<div class="profile-actions"><a class="btn" href="#/settings/profile">✏️ Редактировать профиль</a></div>' : ''}
     </section>
-    ${roleEditor}
     ${u.about ? `<section class="panel profile-activity"><h2>О себе</h2><p class="profile-about">${formatMessage(u.about)}</p></section>` : u.isMe ? `<section class="panel profile-activity">${emptyBox('Расскажите о себе', '<a href="#/settings/profile">Заполните профиль</a> — добавьте статус, игровой ник и пару слов о себе.')}</section>` : ''}
     <section class="panel profile-activity"><div class="toolbar"><h2>Последние темы игрока</h2><span class="tag">${u.topics} всего</span></div>
       ${u.recentTopics.length ? u.recentTopics.map(t => `<a class="recent profile-topic" href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.sectionTitle)} · ${ago(t.createdAt)} · ${t.replies} ответов</span></a>`).join('') : emptyBox('Пока без тем', 'Когда игрок создаст свою первую тему, она появится здесь.')}
-    </section>`, keepScroll);
-  const roleForm = $('#profileRolesForm');
-  if (roleForm) roleForm.onsubmit = async e => {
-    e.preventDefault();
-    const roleIds = $$('input[name="roleIds"]:checked', roleForm).map(input => input.value);
-    if (await act(e.submitter, () => api('POST', '/admin/users/' + enc(u.id) + '/roles', { roleIds }), 'Роли обновлены')) await viewPlayer(id, true);
-  };
-  const sync = $('#dSync');
-  if (sync) sync.onclick = async () => {
-    if (await act(sync, async () => {
-      const r = await fetch('/api/forum/profile/sync', { method: 'POST', credentials: 'same-origin' });
-      const x = await r.json().catch(() => ({})); if (!r.ok) throw new Error(x.error || 'Ошибка ' + r.status);
-    }, 'Профиль обновлён из Discord')) route(true);
-  };
+    </section>`);
 }
-/** Значки Discord (public_flags). Иконки — эмодзи, официальные картинки Discord не используем. */
-const DISCORD_BADGES = {
-  staff: ['🛠️', 'Сотрудник Discord'], partner: ['🤝', 'Партнёр Discord'], hypesquad: ['🎉', 'HypeSquad Events'],
-  bug_hunter: ['🐛', 'Охотник за багами'], bug_hunter_2: ['🐞', 'Охотник за багами (золото)'],
-  hs_bravery: ['🟣', 'HypeSquad Bravery'], hs_brilliance: ['🟠', 'HypeSquad Brilliance'], hs_balance: ['🟢', 'HypeSquad Balance'],
-  early_supporter: ['⭐', 'Ранний сторонник'], verified_dev: ['🧩', 'Ранний верифицированный разработчик'],
-  certified_mod: ['🛡️', 'Выпускник программы модераторов'], active_dev: ['⚙️', 'Активный разработчик']
-};
 
 /* ---------- редактирование своего профиля ---------- */
-/** Готовые градиенты для ников (в духе градиентных ролей Discord). */
-const NAME_PRESETS = [['#6ea8ff', '#c084fc'], ['#f472b6', '#facc15'], ['#22d3ee', '#34d399'], ['#f97316', '#ef4444'], ['#a78bfa', '#38bdf8'], ['#fde68a', '#d4af37'], ['#ff7ab8', '#7c3aed'], ['#e2e8f0', '#64748b']];
 const ACCENTS = ['#6ea8ff', '#22d3ee', '#3fb950', '#d4af37', '#f0883e', '#f85149', '#ff7ab8', '#bc8cff'];
 async function viewEditProfile() {
   if (!me) { session.set('prpBack', '#/settings/profile'); return location.replace('#/login'); }
@@ -1822,17 +392,6 @@ async function viewEditProfile() {
           <div class="field"><label for="pfStatus">Статус</label><input id="pfStatus" name="status" maxlength="80" value="${esc(p.status)}" placeholder="Например: Ищу напарника для работы такси"><div class="counter"><span id="pfStatusC">${p.status.length}</span> / 80</div></div>
           <div class="field"><label for="pfGame">Игровой ник</label><input id="pfGame" name="gameNick" maxlength="32" value="${esc(p.gameNick)}" placeholder="Имя_Фамилия"></div>
           <div class="field"><label for="pfAbout">О себе</label><textarea id="pfAbout" name="about" maxlength="1000" rows="6" placeholder="Пара слов о себе, своём персонаже или организации">${esc(p.about)}</textarea><div class="counter"><span id="pfAboutC">${p.about.length}</span> / 1000</div></div>
-          <div class="field"><label>Цвет ника</label>
-            <div class="nc-modes" role="radiogroup" aria-label="Вид ника">
-              ${[['role', 'Как у роли'], ['solid', 'Один цвет'], ['grad', 'Градиент'], ['anim', '✨ Переливание']].map(([v, t]) => `<button type="button" class="nc-mode" data-mode="${v}" role="radio">${t}</button>`).join('')}
-            </div>
-            <div class="nc-colors">
-              <label class="nc-pick">Цвет 1<input type="color" id="nc1" value="${esc(p.nameColor || '#6ea8ff')}"></label>
-              <label class="nc-pick" id="nc2wrap">Цвет 2<input type="color" id="nc2" value="${esc(p.nameColor2 || '#c084fc')}"></label>
-              <div class="nc-presets">${NAME_PRESETS.map(([a, b]) => `<button type="button" class="nc-preset" data-a="${a}" data-b="${b}" style="background:linear-gradient(90deg,${a},${b})" aria-label="Градиент ${a} → ${b}"></button>`).join('')}</div>
-            </div>
-            <div class="hint">«Как у роли» — ник окрашивается цветом вашей основной роли, как в Discord.</div>
-          </div>
           <div class="field"><label>Цвет оформления профиля</label>
             <div class="color-row" id="pfColors">
               <button type="button" class="swatch" data-c="" aria-label="Без цвета" aria-pressed="${!p.accent}" style="background:var(--surface-3)"></button>
@@ -1848,37 +407,22 @@ async function viewEditProfile() {
       </aside>
     </div>`);
   let accent = p.accent || '';
-  let mode = !p.nameColor ? 'role' : !p.nameColor2 ? 'solid' : p.nameAnim ? 'anim' : 'grad';
   const f = $('#profForm');
-  const nameStyle = () => mode === 'role' ? p.roleStyle
-    : { c: $('#nc1').value, c2: mode === 'solid' ? '' : $('#nc2').value, anim: mode === 'anim' };
-  const setMode = m => {
-    mode = m;
-    $$('.nc-mode', f).forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === m)));
-    $('.nc-colors', f).classList.toggle('hidden', m === 'role');
-    $('#nc2wrap').classList.toggle('hidden', m === 'solid');
-    $('.nc-presets', f).classList.toggle('hidden', m === 'solid');
-    preview();
-  };
   const preview = () => {
     const name = $('#pfName').value.trim() || p.discordName, status = $('#pfStatus').value.trim(), game = $('#pfGame').value.trim();
-    const d = p.discord || {};
-    $('#pfPreview').innerHTML = `<div class="preview-card" style="--accent-c:${accent || d.bannerColor || '#6ea8ff'}"><div class="pc-top" ${d.banner ? `style="background:url('${esc(d.banner)}') center/cover"` : ''}></div><div class="pc-body">${avatar(name, p.avatar, 'lg', d.deco)}
-      ${paint(name, nameStyle(), 'b', 'nick pv-name')}${status ? `<span class="member-status">«${esc(status)}»</span>` : ''}
+    $('#pfPreview').innerHTML = `<div class="preview-card" style="--accent-c:${accent || '#6ea8ff'}"><div class="pc-top"></div><div class="pc-body">${avatar(name, p.avatar, 'lg')}
+      <b style="display:block;margin-top:8px;overflow-wrap:anywhere">${esc(name)}</b>${status ? `<span class="member-status">«${esc(status)}»</span>` : ''}
       <div class="tags">${roleTags(p)}${game ? `<span class="tag">🎮 ${esc(game)}</span>` : ''}</div></div></div>`;
     $('#pfStatusC').textContent = $('#pfStatus').value.length; $('#pfAboutC').textContent = $('#pfAbout').value.length;
   };
   const pick = c => { accent = c; $$('.swatch', f).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === c))); preview(); };
   $$('.swatch', f).forEach(b => b.onclick = () => pick(b.dataset.c));
   $('#pfColor').oninput = e => pick(e.target.value);
-  $$('.nc-mode', f).forEach(b => b.onclick = () => setMode(b.dataset.mode));
-  $$('.nc-preset', f).forEach(b => b.onclick = () => { $('#nc1').value = b.dataset.a; $('#nc2').value = b.dataset.b; if (mode === 'role' || mode === 'solid') setMode('anim'); else preview(); });
-  f.oninput = preview; setMode(mode);
+  f.oninput = preview; preview();
   f.onsubmit = e => {
     e.preventDefault();
-    const ns = mode === 'role' ? { nameColor: '', nameColor2: '', nameAnim: false } : { nameColor: $('#nc1').value, nameColor2: mode === 'solid' ? '' : $('#nc2').value, nameAnim: mode === 'anim' };
     act(e.submitter, async () => {
-      await api('PATCH', '/forum/profile', Object.assign({ forumName: $('#pfName').value, status: $('#pfStatus').value, gameNick: $('#pfGame').value, about: $('#pfAbout').value, accent }, ns));
+      await api('PATCH', '/forum/profile', { forumName: $('#pfName').value, status: $('#pfStatus').value, gameNick: $('#pfGame').value, about: $('#pfAbout').value, accent });
       location.hash = '#/player/' + enc(me.id);
     }, 'Профиль сохранён');
   };
@@ -1889,7 +433,6 @@ async function viewPanel() {
   if (!hasPanel()) return render(`<div class="panel">${emptyBox('Нет доступа', 'Панель управления доступна только команде проекта.')}</div>`);
   const s = meta.site || {};
   setTitle('Панель управления'); setActive('none');
-  if (can('notify')) await loadNotifs();
   const tiles = [
     can('users') && ['admin/users', '👥', 'Участники', 'Роли и блокировки'],
     can('settings') && ['admin/roles', '🎖', 'Роли', 'Названия, цвета, права'],
@@ -1901,26 +444,6 @@ async function viewPanel() {
     <div class="panel"><h1>🧭 Панель управления</h1><div class="muted small">Вы вошли как ${esc(me.name)} · <span class="tags" style="margin:0">${roleTags(me)}</span></div>
       <div class="cp-grid">${tiles.map(([h, i, t, d]) => `<a class="cp-tile" href="#/${h}"><span>${i}</span><b>${t}</b><small>${d}</small></a>`).join('')}</div>
     </div>
-    ${can('notify') ? `
-    <div class="panel" id="notifPanel">
-      <h2>🔔 Уведомления для всех</h2>
-      <div class="muted small">Появятся в колокольчике у всех участников и гостей. Тем, кто сейчас на форуме, придёт всплывающее оповещение.</div>
-      <form id="ntForm">
-        <div class="field"><label>Тип уведомления</label>
-          <div class="nt-types" role="group" aria-label="Тип уведомления">${Object.entries(NOTE_TYPES).map(([k, t], i) => `<button type="button" class="nt-type" style="--nc:${t.c}" data-t="${k}" aria-pressed="${i === 0}">${t.ico} ${t.label}</button>`).join('')}</div>
-          <div class="hint">«Обновление» — для выхода новой версии, остальные типы — для всего прочего.</div></div>
-        <div class="grid-form field">
-          <div class="wide"><label for="ntTitle">Заголовок</label><input id="ntTitle" maxlength="80" minlength="3" required placeholder="Например: Вышло обновление форума"></div>
-          <div class="wide"><label for="ntText">Текст (необязательно)</label><textarea id="ntText" maxlength="500" rows="3" placeholder="Коротко, что изменилось или что нужно знать"></textarea></div>
-          <div class="wide"><label for="ntLink">Ссылка (необязательно)</label><input id="ntLink" maxlength="300" placeholder="#/rules или https://…"><div class="hint">Внутри форума: #/rules, #/team, #/topic/t1002. Внешняя ссылка — полностью, с https://</div></div>
-        </div>
-        <label>Так увидят участники</label>
-        <div class="nt-prev" id="ntPrev"></div>
-        <div class="btnrow"><button type="submit" class="primary">🔔 Отправить всем</button></div>
-      </form>
-      <h2 style="margin-top:22px">Отправленные</h2>
-      <div id="ntSent"></div>
-    </div>` : ''}
     ${me.canMaintenance ? `
     <div class="panel">
       <h2>⚙️ Технические работы</h2>
@@ -1938,10 +461,6 @@ async function viewPanel() {
       <div class="muted small" style="margin-top:10px">Доступно только ролям «Владелец» и «Web Developer».</div>
     </div>
     <div class="panel">
-      <h2>💾 Хранилище данных</h2>
-      <div id="storageBox" class="muted small">${DEMO ? 'В демо-режиме данные хранятся только в этом браузере.' : 'Проверяем…'}</div>
-    </div>
-    <div class="panel">
       <h2>🔗 Ссылки сообщества</h2>
       <div class="muted small">Используются в кнопках внизу сайта и на странице технических работ.</div>
       <form id="siteForm" class="grid-form field">
@@ -1950,8 +469,6 @@ async function viewPanel() {
         <div class="wide"><button type="submit" class="primary">Сохранить ссылки</button></div>
       </form>
     </div>` : ''}`);
-  if (me.canMaintenance && !DEMO) loadStorage();
-  if (can('notify')) mountNotifForm();
   const tg = $('#mToggle');
   if (tg) tg.onclick = async () => {
     const on = !!tg.dataset.on;
@@ -1962,73 +479,6 @@ async function viewPanel() {
   if (ms) ms.onclick = async () => { if (await act(ms, () => api('POST', '/admin/maintenance', { enabled: true, message: $('#mMsg').value }), 'Сообщение обновлено')) reload(); };
   const sf = $('#siteForm');
   if (sf) sf.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('POST', '/admin/site', { discordUrl: $('#sDs').value.trim(), telegramUrl: $('#sTg').value.trim() }), 'Ссылки сохранены')) reload(); };
-}
-
-/* Форма отправки уведомления в панели управления. */
-function mountNotifForm() {
-  const form = $('#ntForm'); if (!form) return;
-  let type = 'update';
-  const prev = () => {
-    const t = $('#ntTitle').value.trim() || 'Заголовок уведомления';
-    $('#ntPrev').innerHTML = noteHtml({ type, title: t, text: $('#ntText').value.trim(), link: '', createdAt: Date.now() }, true).replace(/^<a /, '<div ').replace(/<\/a>$/, '</div>');
-  };
-  const drawSent = () => {
-    $('#ntSent').innerHTML = notif.items.length ? notif.items.map(n => `<div class="nt-sent">${noteHtml(n, false).replace(/^<a /, '<div ').replace(/<\/a>$/, '</div>')}<button type="button" class="danger sm" data-del="${esc(n.id)}" style="margin-right:12px">Удалить</button></div>`).join('') : '<div class="muted small">Вы ещё ничего не отправляли.</div>';
-  };
-  $('.nt-types', form).onclick = e => {
-    const b = e.target.closest('.nt-type'); if (!b) return;
-    type = b.dataset.t; $$('.nt-type', form).forEach(x => x.setAttribute('aria-pressed', String(x === b))); prev();
-  };
-  $('#ntTitle').oninput = prev; $('#ntText').oninput = prev;
-  form.onsubmit = async e => {
-    e.preventDefault();
-    if (await act(e.submitter, () => api('POST', '/admin/notifications', { type, title: $('#ntTitle').value, text: $('#ntText').value, link: $('#ntLink').value.trim() }), 'Уведомление отправлено всем')) {
-      $('#ntTitle').value = ''; $('#ntText').value = ''; $('#ntLink').value = '';
-      await loadNotifs(); prev(); drawSent();
-    }
-  };
-  $('#ntSent').onclick = async e => {
-    const b = e.target.closest('[data-del]'); if (!b || !confirm('Удалить это уведомление у всех?')) return;
-    if (await act(b, () => api('DELETE', '/admin/notifications/' + enc(b.dataset.del)), 'Уведомление удалено')) { await loadNotifs(); drawSent(); }
-  };
-  prev(); drawSent();
-}
-
-/* Состояние базы: куда пишутся данные, когда было последнее сохранение, были ли ошибки. */
-async function loadStorage() {
-  const box = $('#storageBox'); if (!box) return;
-  let s;
-  try {
-    const r = await fetch('/api/admin/storage', { credentials: 'same-origin', cache: 'no-store' });
-    const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Ошибка ' + r.status); s = d.storage;
-  } catch (e) { box.innerHTML = `<div class="notice err">Не удалось получить состояние хранилища: ${esc(e.message)}</div>`; return; }
-  if (!$('#storageBox')) return;
-  const pg = s.kind === 'postgres';
-  const danger = !pg && s.onRailway;
-  const verdict = danger
-    ? `<div class="notice err"><b>Данные НЕ сохраняются надёжно.</b> На Railway не подключён PostgreSQL (нет переменной <code>DATABASE_URL</code>), поэтому форум пишет в файл внутри контейнера — Railway стирает его при каждом деплое и перезапуске. Отсюда пропадающие роли и правки.<br>Исправление: Railway → сервис форума → Variables → <b>New Variable</b> → <code>DATABASE_URL</code> = <code>\${{Postgres.DATABASE_URL}}</code> → Redeploy.</div>`
-    : s.lastError
-    ? `<div class="notice err"><b>Последнее сохранение не удалось</b> (${s.failures} попыт.): ${esc(s.lastError)}. Сервер повторяет попытки автоматически.</div>`
-    : `<div class="notice" style="border-left-color:var(--success);background:rgba(63,185,80,.1)">✅ ${pg ? 'Данные хранятся в PostgreSQL и сохраняются нормально.' : 'Данные сохраняются в локальный файл.'}</div>`;
-  box.className = '';
-  box.innerHTML = `${verdict}
-    <div class="profile-stats" style="margin-top:4px">
-      <div><b>${pg ? 'PostgreSQL' : 'Файл'}</b><span>хранилище</span></div>
-      <div><b>${s.lastSaveAt ? ago(s.lastSaveAt) : '—'}</b><span>последнее сохранение</span></div>
-      <div><b>${s.pending ? 'Да' : 'Нет'}</b><span>есть несохранённое</span></div>
-      <div><b>${s.users} / ${s.topics} / ${s.posts}</b><span>участники / темы / сообщения</span></div>
-      <div><b>${ago(s.startedAt)}</b><span>сервер запущен</span></div>
-      ${pg ? `<div><b>${s.rev}</b><span>версия данных</span></div>` : ''}
-    </div>
-    ${s.conflicts ? `<div class="notice">Обнаружено конфликтов записи: ${s.conflicts}. Скорее всего, в Railway запущено больше одной реплики сервиса форума — оставьте 1 (Settings → Deploy → Replicas).</div>` : ''}
-    <div class="btnrow"><button type="button" class="sm" id="stSave">💾 Сохранить сейчас</button><button type="button" class="sm ghost" id="stRefresh">Обновить</button></div>`;
-  $('#stRefresh').onclick = loadStorage;
-  $('#stSave').onclick = async e => {
-    if (await act(e.currentTarget, async () => {
-      const r = await fetch('/api/admin/storage/save', { method: 'POST', credentials: 'same-origin' });
-      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Ошибка ' + r.status);
-    }, 'Данные сохранены')) loadStorage();
-  };
 }
 
 /* ---------- юридические документы ---------- */
@@ -2065,7 +515,7 @@ function topicRows(topics, showSection) {
     <a class="row topic ${t.pinned ? 'pinned' : ''}" href="#/topic/${esc(t.id)}">
       <div>
         <div class="title">${flags(t)}<h3 style="margin:0">${esc(t.title)}</h3></div>
-        <p>${nick(t.author)} · ${ago(t.createdAt)}${showSection ? ' · ' + esc(t.sectionTitle) : ''}</p>
+        <p>${esc(t.author.name)} · ${ago(t.createdAt)}${showSection ? ' · ' + esc(t.sectionTitle) : ''}</p>
       </div>
       <div class="num"><b>${t.replies}</b><span>ответов</span></div>
       <div class="num views"><b>${t.views}</b><span>просмотров</span></div>
@@ -2076,8 +526,6 @@ function topicRows(topics, showSection) {
 async function viewSection(id) {
   const { section: s, topics } = await get('/forum/sections/' + enc(id));
   setTitle(s.title); setActive('section/' + id);
-  const privacyKey = 'prpPrivateSectionNotice:' + s.id;
-  const showPrivacyNote = s.private && store.get(privacyKey) !== '1';
   const button = s.canCreate ? `<a href="#/new/${esc(s.id)}"><button type="button" class="primary">Создать тему</button></a>`
     : !me ? '<a href="#/login"><button type="button">Войти, чтобы писать</button></a>'
     : '<span class="tag lock">Создание тем недоступно</span>';
@@ -2085,11 +533,9 @@ async function viewSection(id) {
     ${crumbs([{ t: 'Форум', href: '#/' }, { t: s.title }])}
     <div class="panel">
       <div class="toolbar"><div><h1>${esc(s.icon)} ${esc(s.title)}</h1><div class="muted small">${esc(s.desc)}</div></div>${button}</div>
-      ${showPrivacyNote ? '<div class="section-privacy-note" role="note"><span class="privacy-note-mark" aria-hidden="true">i</span><span class="privacy-note-text">Темы этого раздела видят только автор и команда проекта.</span><button class="privacy-note-dismiss" type="button" data-dismiss-privacy aria-label="Скрыть подсказку" title="Скрыть">×</button></div>' : ''}
+      ${s.private ? '<div class="notice">Темы этого раздела видят только автор и команда проекта.</div>' : ''}
       ${topicRows(topics)}
     </div>`);
-  const dismissPrivacy = $('[data-dismiss-privacy]', content);
-  if (dismissPrivacy) dismissPrivacy.onclick = () => { store.set(privacyKey, '1'); $('.section-privacy-note', content)?.remove(); };
 }
 
 async function viewMy() {
@@ -2104,35 +550,27 @@ async function viewNew(sectionId) {
   setTitle('Новая тема'); setActive('section/' + sectionId);
   if (!s.canCreate) return render(`<div class="panel">${emptyBox('Нет доступа', me ? 'Вы не можете создавать темы в этом разделе.' : '<a href="#/login">Войдите через Discord</a>, чтобы создать тему.')}</div>`);
   const def = meta.prefixes.find(p => p.id === s.defaultPrefixId);
-  const pfxList = meta.prefixes.filter(p => !p.staffOnly || can('prefix'));
-  const att = canAttach() ? createAttach() : null;
+  const list = [['', def ? 'По умолчанию: ' + def.name : 'Без префикса'], ...meta.prefixes.filter(p => !p.staffOnly || can('prefix')).map(p => [p.id, p.name])];
   render(`
     ${crumbs([{ t: 'Форум', href: '#/' }, { t: s.title, href: '#/section/' + s.id }, { t: 'Новая тема' }])}
     <div class="panel">
       <h1>Новая тема</h1>
       <div class="muted small">Раздел: ${esc(s.title)}</div>
       <form id="newForm">
-        <div class="field"><label>Префикс</label><div id="np">${pfxPicker(pfxList, '', def ? 'По умолчанию: ' + def.name : 'Без префикса')}</div></div>
+        <div class="field"><label for="np">Префикс</label><select id="np">${options(list, '')}</select></div>
         <div class="field"><label for="nt">Заголовок</label><input id="nt" minlength="3" maxlength="120" required placeholder="Коротко о сути темы"></div>
-        <div class="field"><label for="nc">Сообщение</label><textarea id="nc" maxlength="8000" required placeholder="Опишите подробно" rows="${s.template ? 12 : 6}">${esc(s.template)}</textarea><div class="counter"><span id="ncc">${s.template.length}</span> / 8000</div>${att ? attachHtml() : ''}</div>
+        <div class="field"><label for="nc">Сообщение</label><textarea id="nc" maxlength="8000" required placeholder="Опишите подробно" rows="${s.template ? 12 : 6}">${esc(s.template)}</textarea><div class="counter"><span id="ncc">${s.template.length}</span> / 8000</div></div>
         <div class="btnrow"><button type="submit" class="primary">Опубликовать тему</button><button type="button" class="ghost" id="cancel">Отмена</button></div>
       </form>
     </div>`);
   $('#cancel').onclick = () => { location.hash = '#/section/' + s.id; };
   $('#nc').oninput = e => $('#ncc').textContent = e.target.value.length;
-  let chosen = '';
-  $('#np').onclick = e => {
-    const b = e.target.closest('.pfx-pick'); if (!b) return;
-    chosen = b.dataset.pfx; $$('.pfx-pick', $('#np')).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-  };
-  if (att) { att.mount($('#newForm')); $('#nc').dataset.optional = '0'; }
   $('#newForm').onsubmit = e => {
     e.preventDefault();
     const text = $('#nc').value.trim();
     if (s.template && text === s.template.trim()) return toast('Заполните шаблон перед отправкой', 'err');
-    if (att && att.busy()) return toast('Дождитесь окончания загрузки файлов', 'err');
     act(e.submitter, async () => {
-      const r = await api('POST', '/forum/topics', { sectionId: s.id, prefixId: chosen, title: $('#nt').value, content: text, attachments: att ? att.ids() : [] });
+      const r = await api('POST', '/forum/topics', { sectionId: s.id, prefixId: $('#np').value, title: $('#nt').value, content: text });
       location.hash = '#/topic/' + r.id; toast('Тема опубликована', 'ok');
     });
   };
@@ -2145,169 +583,74 @@ async function viewTopic(id, keepScroll) {
   const banned = !!me && me.banned, c = t.can, url = '/forum/topics/' + enc(id);
   const ownPrefix = c.prefixOwn && !(t.prefix && t.prefix.staffOnly);
   const showPrefix = !banned && (c.prefix || ownPrefix);
-  const prefixList = meta.prefixes.filter(p => c.prefix || !p.staffOnly);
+  const prefixList = [['', 'Без префикса'], ...meta.prefixes.filter(p => c.prefix || !p.staffOnly).map(p => [p.id, p.name])];
   const buttons = banned ? '' : [
     c.pin && `<button class="warning sm" data-act="pin">${t.pinned ? 'Открепить' : 'Закрепить'}</button>`,
     (c.close || c.closeOwn) && `<button class="warning sm" data-act="lock">${t.locked ? 'Открыть тему' : 'Закрыть тему'}</button>`,
     c.rename && '<button class="sm" data-act="rename">Переименовать</button>',
-    c.delete && '<button class="danger sm" data-act="deltopic">Удалить тему</button>'
+    c.delete && '<button class="danger sm" data-act="deltopic">Удалить тему</button>',
+    showPrefix && `<select class="inline-select" id="tp" aria-label="Префикс темы">${options(prefixList, t.prefix ? t.prefix.id : '')}</select>`
   ].filter(Boolean).join('');
-  // Черновик ответа переживает перерисовку темы.
-  const draft = topicState && topicState.id === id && $('#rc') ? $('#rc').value : '';
-  const prevAtt = topicState && topicState.id === id ? topicState.att : null;
-  const att = canAttach() && c.reply ? (prevAtt || createAttach()) : null;
-  topicState = { id, t, posts, headKey: topicHeadKey(t), att };
   render(`
     ${crumbs([{ t: 'Форум', href: '#/' }, { t: t.sectionTitle, href: '#/section/' + t.sectionId }, { t: t.title }])}
     <div class="panel">
       <div class="toolbar">
-        <div><h1>${esc(t.title)}</h1><div class="tags">${flags(t)}<span class="tag live-tag" title="Новые сообщения появляются автоматически"><i></i>В реальном времени</span></div></div>
+        <div><h1>${esc(t.title)}</h1><div class="tags">${flags(t)}</div></div>
         ${buttons ? `<div class="btnrow flush">${buttons}</div>` : ''}
       </div>
-      ${showPrefix ? `<div class="pfx-bar"><div class="pfx-bar-h">Статус темы</div>${pfxPicker(prefixList, t.prefix ? t.prefix.id : '', 'Без статуса')}</div>` : ''}
-      ${verdictHtml(t.prefix)}
-      <div id="posts">${posts.map((p, i) => postHtml(p, i)).join('')}</div>
+      ${posts.map((p, i) => `
+        <article class="post ${i === 0 ? 'first' : ''}" data-id="${esc(p.id)}">
+          <div class="author"><a class="profile-author" href="#/player/${esc(p.author.id)}">${avatar(p.author.name, p.author.avatar, 'lg')}<b>${esc(p.author.name)}</b></a><span class="tags" style="justify-content:center;margin:0">${roleTags(p.author)}</span><span class="small muted">Сообщений: ${p.authorPosts}${p.authorSince ? `<br>С нами с ${day(p.authorSince)}` : ''}</span></div>
+          <div class="body">
+            <div class="meta"><span>${i === 0 ? 'Автор темы' : 'Ответ #' + i}</span><span title="${esc(fullDate(p.createdAt))}">${ago(p.createdAt)}${p.editedAt ? ' · изменено ' + ago(p.editedAt) : ''}</span></div>
+            <div class="text">${formatMessage(p.content)}</div>
+            ${!banned && (p.canEdit || p.canDelete) ? `<div class="acts">${p.canEdit ? '<button class="ghost sm" data-act="edit">Изменить</button>' : ''}${p.canDelete ? '<button class="ghost sm danger" data-act="delpost">Удалить</button>' : ''}</div>` : ''}
+          </div>
+        </article>`).join('')}
     </div>
     <div class="panel composer">
       ${c.reply ? `
         <h2>Ваш ответ</h2>
         <form id="replyForm">
-          <textarea id="rc" maxlength="8000" required placeholder="Напишите ответ… (Ctrl+Enter — отправить)" aria-label="Ваш ответ">${esc(draft)}</textarea>
-          <div class="counter"><span id="rcc">${draft.length}</span> / 8000</div>
-          ${att ? attachHtml() : ''}
+          <textarea id="rc" maxlength="8000" required placeholder="Напишите ответ…" aria-label="Ваш ответ"></textarea>
+          <div class="counter"><span id="rcc">0</span> / 8000</div>
           <div class="btnrow"><button type="submit" class="primary">Ответить</button></div>
         </form>`
       : !me ? emptyBox('Хотите ответить?', '<a href="#/login">Войдите через Discord</a>.')
       : emptyBox(banned ? 'Доступ ограничен' : 'Тема закрыта', 'Новые ответы не принимаются.')}
-    </div>
-    <button type="button" id="newPostsBtn" class="primary new-posts hidden">↓ Новые сообщения</button>`, keepScroll);
+    </div>`, keepScroll);
 
   const rf = $('#replyForm');
   if (rf) {
     $('#rc').oninput = e => $('#rcc').textContent = e.target.value.length;
-    $('#rc').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); rf.requestSubmit(); } };
-    if (att) att.mount(rf);
     rf.onsubmit = async e => {
       e.preventDefault();
-      const btn = e.submitter || $('button[type=submit]', rf);
-      if (att && att.busy()) return toast('Дождитесь окончания загрузки файлов', 'err');
-      if (await act(btn, () => api('POST', url + '/posts', { content: $('#rc').value, attachments: att ? att.ids() : [] }), 'Ответ опубликован')) {
-        $('#rc').value = ''; $('#rcc').textContent = '0'; if (att) att.reset();
-        await syncTopic(true);
-      }
+      if (await act(e.submitter, () => api('POST', url + '/posts', { content: $('#rc').value }), 'Ответ опубликован')) { await reload(); window.scrollTo(0, document.body.scrollHeight); }
     };
   }
-  $('#newPostsBtn').onclick = () => { const last = $('#posts .post:last-child'); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#newPostsBtn').classList.add('hidden'); };
   const patch = async (btn, body) => { await act(btn, () => api('PATCH', url, body), 'Сохранено'); reload(); };
-  // Делегирование: кнопки работают и у сообщений, пришедших позже по живой синхронизации.
-  $('.panel', content).onclick = async ev => {
-    const pk = ev.target.closest('.pfx-pick');
-    if (pk) { if (pk.getAttribute('aria-pressed') !== 'true') patch(pk, { prefixId: pk.dataset.pfx }); return; }
-    const b = ev.target.closest('button[data-act]'); if (!b) return;
-    const a = b.dataset.act, post = b.closest('.post'), T = topicState.t;
-    if (a === 'pin') return patch(b, { pinned: !T.pinned });
+  const tp = $('#tp'); if (tp) tp.onchange = () => patch(tp, { prefixId: tp.value });
+  $$('button[data-act]', content).forEach(b => b.onclick = async () => {
+    const a = b.dataset.act, post = b.closest('.post');
+    if (a === 'pin') return patch(b, { pinned: !t.pinned });
     if (a === 'lock') {
-      if (!T.locked && !T.can.close && !confirm('Закрыть тему? Открыть её сможет только команда проекта.')) return;
-      return patch(b, { locked: !T.locked });
+      if (!t.locked && !c.close && !confirm('Закрыть тему? Открыть её сможет только команда проекта.')) return;
+      return patch(b, { locked: !t.locked });
     }
-    if (a === 'rename') { const v = prompt('Новый заголовок', T.title); if (v !== null) patch(b, { title: v }); return; }
+    if (a === 'rename') { const v = prompt('Новый заголовок', t.title); if (v !== null) patch(b, { title: v }); return; }
     if (a === 'deltopic' && confirm('Удалить тему целиком вместе со всеми ответами?')) {
-      if (await act(b, () => api('DELETE', url), 'Тема удалена')) location.hash = '#/section/' + T.sectionId;
+      if (await act(b, () => api('DELETE', url), 'Тема удалена')) location.hash = '#/section/' + t.sectionId;
     }
-    if (a === 'delpost' && confirm('Удалить это сообщение?')) { if (await act(b, () => api('DELETE', '/forum/posts/' + enc(post.dataset.id)), 'Сообщение удалено')) syncTopic(); }
+    if (a === 'delpost' && confirm('Удалить это сообщение?')) { if (await act(b, () => api('DELETE', '/forum/posts/' + enc(post.dataset.id)), 'Сообщение удалено')) reload(); }
     if (a === 'edit') {
-      const p = topicState.posts.find(x => x.id === post.dataset.id), body = $('.body', post);
-      post.classList.add('editing');
+      const p = posts.find(x => x.id === post.dataset.id), body = $('.body', post);
       $('.acts', body).remove();
-      const oldMedia = $('.media', body); if (oldMedia) oldMedia.remove();
-      const editMedia = p.attachments && p.attachments.length
-        ? `<div class="edit-media">${p.attachments.map(a => `<label title="${esc(a.name)}">${a.kind === 'image' ? `<img src="/files/${esc(a.id)}" alt="">` : `<video src="/files/${esc(a.id)}#t=0.1" muted preload="metadata"></video>`}<input type="checkbox" value="${esc(a.id)}" aria-label="Убрать файл ${esc(a.name)}"></label>`).join('')}</div><div class="hint">Отметьте файлы, которые нужно убрать из сообщения.</div>` : '';
-      $('.text', body).outerHTML = `<form><textarea maxlength="8000" aria-label="Текст сообщения">${esc(p.content)}</textarea>${editMedia}<div class="btnrow"><button type="submit" class="primary sm">Сохранить</button><button type="button" class="ghost sm">Отмена</button></div></form>`;
+      $('.text', body).outerHTML = `<form><textarea maxlength="8000" required aria-label="Текст сообщения">${esc(p.content)}</textarea><div class="btnrow"><button type="submit" class="primary sm">Сохранить</button><button type="button" class="ghost sm">Отмена</button></div></form>`;
       const f = $('form', body);
-      const restore = () => { const cur = topicState.posts.find(x => x.id === p.id), i = topicState.posts.indexOf(cur); if (cur) post.outerHTML = postHtml(cur, i); else post.remove(); };
-      $('button[type=button]', f).onclick = () => { restore(); syncTopic(); };
-      f.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('PATCH', '/forum/posts/' + enc(p.id), { content: $('textarea', f).value, removeAttachments: $$('.edit-media input:checked', f).map(i => i.value) }), 'Сообщение изменено')) { post.classList.remove('editing'); await syncTopic(); if (post.isConnected) restore(); } };
-    }
-  };
-}
-
-/* ---------- живая синхронизация темы ---------- */
-let topicState = null;
-const topicHeadKey = t => JSON.stringify([t.title, t.locked, t.pinned, t.prefix && t.prefix.id, t.can]);
-function postHtml(p, i) {
-  const banned = !!me && me.banned;
-  return `<article class="post ${i === 0 ? 'first' : ''}" data-id="${esc(p.id)}" data-ed="${p.editedAt || 0}">
-    <div class="author"><a class="profile-author" href="#/player/${esc(p.author.id)}">${avatar(p.author.name, p.author.avatar, 'lg', p.author.deco)}${nick(p.author, 'b')}</a>${tagBadge(p.author)}<span class="tags" style="justify-content:center;margin:0">${roleTags(p.author)}</span><span class="small muted">Сообщений: ${p.authorPosts}${p.authorSince ? `<br>С нами с ${day(p.authorSince)}` : ''}</span></div>
-    <div class="body">
-      <div class="meta"><span>${i === 0 ? 'Автор темы' : 'Ответ #' + i}</span><span title="${esc(fullDate(p.createdAt))}">${ago(p.createdAt)}${p.editedAt ? ' · изменено ' + ago(p.editedAt) : ''}</span></div>
-      <div class="text">${formatMessage(p.content)}</div>
-      ${mediaHtml(p.attachments)}
-      ${!banned && (p.canEdit || p.canDelete) ? `<div class="acts">${p.canEdit ? '<button class="ghost sm" data-act="edit">Изменить</button>' : ''}${p.canDelete ? '<button class="ghost sm danger" data-act="delpost">Удалить</button>' : ''}</div>` : ''}
-    </div>
-  </article>`;
-}
-/** Подтягивает свежее состояние темы и точечно обновляет страницу, ничего не перезагружая. */
-async function syncTopic(scrollToEnd) {
-  const st = topicState; if (!st) return;
-  let data;
-  try { data = await api('GET', '/forum/topics/' + enc(st.id) + '?live=1'); }
-  catch (e) { if (e.maintenance || e.status === 404 || e.status === 403 || e.status === 401) route(true); return; }
-  if (topicState !== st || parseHash().id !== st.id) return;
-  const box = $('#posts'); if (!box) return;
-  // Сменились заголовок/статус/права — перерисовываем тему целиком (черновик сохранится), если никто не редактирует.
-  if (topicHeadKey(data.topic) !== st.headKey) { if (!$('.post.editing', box)) return reload(); }
-  const nearBottom = innerHeight + scrollY > document.body.scrollHeight - 260;
-  const ids = new Set(data.posts.map(p => p.id));
-  let added = 0, fromOthers = 0;
-  $$('.post', box).forEach(el => { if (!ids.has(el.dataset.id) && !el.classList.contains('editing')) el.remove(); });
-  data.posts.forEach((p, i) => {
-    const el = box.querySelector(`.post[data-id="${CSS.escape(p.id)}"]`);
-    if (!el) {
-      box.insertAdjacentHTML('beforeend', postHtml(p, i));
-      const fresh = box.lastElementChild; fresh.classList.add('fresh');
-      added++; if (!me || p.author.id !== me.id) fromOthers++;
-    } else if (!el.classList.contains('editing') && String(p.editedAt || 0) !== el.dataset.ed) {
-      el.outerHTML = postHtml(p, i);
+      $('button[type=button]', f).onclick = reload;
+      f.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('PATCH', '/forum/posts/' + enc(p.id), { content: $('textarea', f).value }), 'Сообщение изменено')) reload(); };
     }
   });
-  topicState = Object.assign({}, st, { t: data.topic, posts: data.posts });
-  if (scrollToEnd || (added && nearBottom)) { const last = $('#posts .post:last-child'); if (last) last.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); }
-  else if (fromOthers) { const nb = $('#newPostsBtn'); if (nb) { nb.textContent = `↓ Новые сообщения: ${fromOthers}`; nb.classList.remove('hidden'); } }
-}
-
-/* ---------- живые обновления: сервер присылает событие, страница обновляется сама ---------- */
-let liveTimer = 0, liveConnected = false, livePending = false;
-function liveRefresh() { clearTimeout(liveTimer); liveTimer = setTimeout(doLiveRefresh, 250); }
-async function doLiveRefresh() {
-  if (document.hidden) { livePending = true; return; }
-  livePending = false;
-  const { page, id } = parseHash();
-  if (page === 'topic' && id && topicState && topicState.id === id) return syncTopic();
-  // Списки (главная, разделы, обсуждаемое…) обновляем, только если человек ничего не печатает и не открыл меню.
-  const busy = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || $('details[open]');
-  if (busy) { livePending = true; return; }
-  if (['', 'section', 'hot', 'my', 'members', 'team', 'player', 'media'].includes(page || '')) route(true);
-}
-function startLive() {
-  if (DEMO) {
-    // Демо: синхронизация между вкладками одного браузера.
-    addEventListener('storage', e => { if (e.key === 'prpDemoDb' && e.newValue) { try { demoDb = JSON.parse(e.newValue); } catch {} liveRefresh(); loadNotifs(); } });
-  } else if ('EventSource' in window) {
-    const es = new EventSource('/api/events');
-    es.onopen = () => { liveConnected = true; };
-    es.onmessage = e => {
-      let type = 'change'; try { type = JSON.parse(e.data).type; } catch {}
-      if (type === 'notify') loadNotifs();
-      else if (type === 'radio') refreshRadioPlayer();
-      else liveRefresh();
-    };
-    es.onerror = () => { liveConnected = false; };   // браузер переподключится сам
-  }
-  // Запасной вариант, если соединение с сервером событий недоступно.
-  setInterval(() => { if (!DEMO && !liveConnected && !document.hidden) liveRefresh(); }, 8000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && livePending) liveRefresh(); if (!document.hidden) loadNotifs(); });
-  setInterval(() => { if (!document.hidden) loadNotifs(); }, 60000);   // запасной вариант, если живое соединение оборвалось
-  document.addEventListener('focusout', () => { if (livePending) setTimeout(() => { if (livePending) liveRefresh(); }, 300); });
 }
 
 /* ---------- управление: участники ---------- */
@@ -2320,12 +663,9 @@ async function viewUsers(query = '') {
   const rankOf = id => (meta.roles.find(r => r.id === id) || { rank: 0 }).rank;
   const roleById = id => meta.roles.find(r => r.id === id);
   // Галочки ролей: роли выше вашего ранга видны, но недоступны для изменения.
-  const roleChecks = (selected, name, syncedIds = []) => `<div class="role-checks">${byRankDesc.map(r => {
-    const synced = syncedIds.includes(r.id);
-    return `<label class="role-check ${grantable(r) && !synced ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Роль управляется Discord"' : ''}>
-      <input type="checkbox" name="${name}" value="${esc(r.id)}" ${selected.includes(r.id) ? 'checked' : ''} ${grantable(r) && !synced ? '' : 'disabled'}>
-      <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord</small>' : ''}</span></label>`;
-  }).join('')}</div>`;
+  const roleChecks = (selected, name) => `<div class="role-checks">${byRankDesc.map(r => `<label class="role-check ${grantable(r) ? '' : 'locked'}" style="--rc:${esc(r.color)}">
+      <input type="checkbox" name="${name}" value="${esc(r.id)}" ${selected.includes(r.id) ? 'checked' : ''} ${grantable(r) ? '' : 'disabled'}>
+      <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}</span></label>`).join('')}</div>`;
   render(`
     <div class="panel">
       <h1>Участники</h1>
@@ -2335,10 +675,10 @@ async function viewUsers(query = '') {
         const ids = u.roleIds || [u.roleId];
         const editable = isOwner || rankOf(u.roleId) < mine.rank;
         return `<div class="card user-row" data-id="${esc(u.id)}">
-          ${avatar(u.name, u.avatar, '', u.deco)}
-          <div class="grow">${nick(u, 'b')} ${u.banned ? '<span class="tag p-ban">Заблокирован</span>' : ''} ${u.pending ? '<span class="tag pin">Ждёт входа</span>' : ''}<div class="small muted">${esc(u.username)} · ${esc(u.id)}${u.lastLogin ? ' · вход ' + ago(u.lastLogin) : ''}</div>
+          ${avatar(u.name, u.avatar)}
+          <div class="grow"><b>${esc(u.name)}</b> ${u.banned ? '<span class="tag p-ban">Заблокирован</span>' : ''} ${u.pending ? '<span class="tag pin">Ждёт входа</span>' : ''}<div class="small muted">${esc(u.username)} · ${esc(u.id)}${u.lastLogin ? ' · вход ' + ago(u.lastLogin) : ''}</div>
             <div class="tags">${ids.map(id => colorTag(roleById(id))).join('')}</div></div>
-          ${editable ? `<details class="role-pop"><summary class="btn sm">🎖 Роли</summary><form class="role-pop-body">${roleChecks(ids, 'r', u.discordRoleIds || [])}<div class="btnrow flush"><button type="submit" class="primary sm">Сохранить роли</button></div></form></details>` : ''}
+          ${editable ? `<details class="role-pop"><summary class="btn sm">🎖 Роли</summary><form class="role-pop-body">${roleChecks(ids, 'r')}<div class="btnrow flush"><button type="submit" class="primary sm">Сохранить роли</button></div></form></details>` : ''}
           ${editable && u.id !== me.id ? `<button class="sm ${u.banned ? '' : 'danger'}" data-ban="${u.banned ? '' : '1'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
         </div>`; }).join('') : emptyBox('Никого не нашлось', 'Измените запрос.')}
     </div>
@@ -2375,13 +715,6 @@ async function viewUsers(query = '') {
 
 /* ---------- управление: роли, префиксы, разделы ---------- */
 const field = (label, name, value, attrs = '') => `<div><label>${label}<input name="${name}" value="${esc(value)}" ${attrs}></label></div>`;
-/** Градиент роли: второй цвет и переливание, как у градиентных ролей Discord. */
-const roleGradFields = r => `${field('Второй цвет (градиент)', 'color2', r.color2 || '#c084fc', 'type="color"')}
-  <div class="wide checks">
-    <label><input type="checkbox" name="grad" ${r.color2 ? 'checked' : ''}>Градиент из двух цветов</label>
-    <label><input type="checkbox" name="anim" ${r.anim ? 'checked' : ''}>✨ Переливание</label>
-    <span class="small muted">Пример: ${colorTag({ id: r.id, name: r.name || 'Роль', emoji: r.emoji, color: r.color, color2: r.color2 || '#c084fc', anim: true })}</span>
-  </div>`;
 const check = (name, label, on, value = '') => `<label><input type="checkbox" name="${name}" value="${esc(value)}" ${on ? 'checked' : ''}>${esc(label)}</label>`;
 
 async function viewConfig(kind, keepScroll) {
@@ -2393,16 +726,16 @@ async function viewConfig(kind, keepScroll) {
       title: 'Роли', add: 'Новая роль', list: cfg.roles.slice().sort((a, b) => b.rank - a.rank),
       blank: { name: '', emoji: '✨', color: '#8b98a8', rank: 15, perms: [] },
       head: r => `${colorTag(r)}<span class="small muted">ранг ${r.rank}</span>`,
-      form: r => r.id === 'owner' ? field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Эмодзи роли', 'emoji', r.emoji || ROLE_ICONS[r.id] || '', 'maxlength="8" placeholder="Например 👑"') + `<div class="wide emoji-picks"><span class="small muted">Быстрый выбор:</span> ${['👑','🛡️','⚔️','✨','🏅','🎥','🎮','💎','🔥','🚀','💠','⭐'].map(e => `<button type="button" class="emoji-pick" data-emoji="${e}" aria-label="Выбрать ${e}">${e}</button>`).join('')}</div>` + field('Цвет', 'color', r.color, 'type="color"') + roleGradFields(r) :
-        field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Эмодзи роли', 'emoji', r.emoji || ROLE_ICONS[r.id] || '', 'maxlength="8" placeholder="Например 👑"') + `<div class="wide emoji-picks"><span class="small muted">Быстрый выбор:</span> ${['👑','🛡️','⚔️','✨','🏅','🎥','🎮','💎','🔥','🚀','💠','⭐'].map(e => `<button type="button" class="emoji-pick" data-emoji="${e}" aria-label="Выбрать ${e}">${e}</button>`).join('')}</div>` + field('Цвет', 'color', r.color, 'type="color"') + roleGradFields(r) + field('Ранг (1–99)', 'rank', r.rank, 'type="number" min="1" max="99" required') +
+      form: r => r.id === 'owner' ? field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Эмодзи роли', 'emoji', r.emoji || ROLE_ICONS[r.id] || '', 'maxlength="8" placeholder="Например 👑"') + `<div class="wide emoji-picks"><span class="small muted">Быстрый выбор:</span> ${['👑','🛡️','⚔️','✨','🏅','🎥','🎮','💎','🔥','🚀','💠','⭐'].map(e => `<button type="button" class="emoji-pick" data-emoji="${e}" aria-label="Выбрать ${e}">${e}</button>`).join('')}</div>` + field('Цвет', 'color', r.color, 'type="color"') :
+        field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Эмодзи роли', 'emoji', r.emoji || ROLE_ICONS[r.id] || '', 'maxlength="8" placeholder="Например 👑"') + `<div class="wide emoji-picks"><span class="small muted">Быстрый выбор:</span> ${['👑','🛡️','⚔️','✨','🏅','🎥','🎮','💎','🔥','🚀','💠','⭐'].map(e => `<button type="button" class="emoji-pick" data-emoji="${e}" aria-label="Выбрать ${e}">${e}</button>`).join('')}</div>` + field('Цвет', 'color', r.color, 'type="color"') + field('Ранг (1–99)', 'rank', r.rank, 'type="number" min="1" max="99" required') +
         `<div class="wide checks">${Object.entries(cfg.perms).map(([k, v]) => check('perms', v, r.perms.includes(k), k)).join('')}</div>`,
-      read: f => ({ name: f.get('name'), emoji: f.get('emoji'), color: f.get('color'), color2: f.has('grad') ? f.get('color2') : '', anim: f.has('grad') && f.has('anim'), rank: f.get('rank'), perms: f.getAll('perms') }),
+      read: f => ({ name: f.get('name'), emoji: f.get('emoji'), color: f.get('color'), rank: f.get('rank'), perms: f.getAll('perms') }),
       canDelete: r => r.id !== 'owner' && r.id !== 'player', warn: 'Участники с этой ролью станут игроками.'
     },
     prefixes: {
       title: 'Префиксы', add: 'Новый префикс', list: cfg.prefixes,
       blank: { name: '', color: '#4a9eff', staffOnly: false },
-      head: p => prefixTag(p) + (p.staffOnly ? '<span class="small muted">только команда</span>' : ''),
+      head: p => colorTag(p) + (p.staffOnly ? '<span class="small muted">только команда</span>' : ''),
       form: p => field('Название', 'name', p.name, 'required minlength="2" maxlength="24"') + field('Цвет', 'color', p.color, 'type="color"') + `<div class="wide checks">${check('staffOnly', 'Ставит только команда проекта', p.staffOnly)}</div>`,
       read: f => ({ name: f.get('name'), color: f.get('color'), staffOnly: f.has('staffOnly') }),
       canDelete: () => true, warn: 'Префикс будет снят со всех тем.'
@@ -2435,623 +768,6 @@ async function viewConfig(kind, keepScroll) {
     const del = $('[data-del]', d);
     if (del) del.onclick = async () => { if (confirm('Удалить? ' + K.warn) && await act(del, () => api('DELETE', `/admin/${kind}/${enc(id)}`), 'Удалено')) reload(); };
   });
-}
-
-/* ---------- отправка материалов и проверка медиа-заявок ---------- */
-async function viewMedia(showArchived = false) {
-  setTitle('Медиа-раздел'); setActive('media');
-  if (!me) {
-    render(`<div class="panel media-intro"><span class="media-kicker">PODOLSK RP · MEDIA</span><h1>Медиа-раздел</h1><p class="muted">Войдите через Discord, чтобы отправить видео и следить за решением команды.</p><a class="btn discord" href="#/login">Войти через Discord</a></div>`);
-    return;
-  }
-  const response = await get('/media/submissions' + (showArchived ? '?archived=1' : ''));
-  const statusLabel = { pending: 'На рассмотрении', approved: 'Одобрено', rejected: 'Отклонено' };
-  const cards = response.items.map(item => `<article class="card media-request" data-media-id="${esc(item.id)}">
-    <div class="media-request-head"><div><span class="media-kicker">${esc(item.type)}${item.org ? ' · ' + esc(item.org) : ''}</span><h3>${esc(item.title)}</h3><span class="small muted">${esc(item.author)} · ${esc(item.username)} · ${ago(item.createdAt)}</span></div>
-      <div class="media-request-tools"><span class="tag media-status-pill ${item.status === 'approved' ? 'ok' : item.status === 'rejected' ? 'p-ban' : 'pin'}">${statusLabel[item.status] || 'На рассмотрении'}</span>
-      ${response.canReview && item.status !== 'pending' ? `<button type="button" class="media-archive-btn" data-archive="${item.staffArchived ? '0' : '1'}" aria-label="${item.staffArchived ? 'Вернуть заявку в очередь' : 'Скрыть заявку из очереди'}" title="${item.staffArchived ? 'Вернуть в очередь' : 'Скрыть из очереди'}">${item.staffArchived ? '↶' : '×'}</button>` : ''}</div></div>
-    ${item.url ? `<a class="media-video-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Открыть видео в новой вкладке</a>` : item.fileUrl ? `<video class="media-preview" src="${esc(item.fileUrl)}" controls preload="metadata"></video>` : '<div class="notice err">Ссылка на видео недоступна.</div>'}
-    ${item.description ? `<p class="media-request-desc">${esc(item.description)}</p>` : ''}
-    ${item.status === 'rejected' ? `<div class="notice err"><b>Причина:</b> ${esc(item.reason)}</div>` : ''}
-    ${item.status === 'approved' ? `<div class="small ${item.deliveryStatus === 'sent' ? 'muted' : 'media-delivery-warning'}">${item.deliveryStatus === 'sent' ? 'Ссылка на видео отправлена в Discord' : item.deliveryStatus === 'sending' ? 'Отправляем ссылку в Discord…' : item.deliveryStatus === 'pending' ? 'Ссылка ожидает отправки в Discord' : 'Ссылка не отправлена в Discord'}</div>` : ''}
-    ${response.canReview && item.status === 'pending' ? `<form class="media-review-form"><label>Причина отказа (нужна только при отклонении)<textarea name="reason" rows="2" maxlength="500" placeholder="Например: видео не соответствует правилам публикации"></textarea></label><div class="btnrow"><button type="button" class="primary sm" data-review="approved">Одобрить и отправить в Discord</button><button type="button" class="danger sm" data-review="rejected">Отклонить</button></div></form>` : ''}
-    ${response.canReview && item.status === 'approved' && item.deliveryStatus === 'failed' ? `<button type="button" class="sm" data-publish>Повторить отправку ссылки в Discord</button>` : ''}
-  </article>`).join('');
-  const archiveToggle = response.canReview && (response.archivedCount || showArchived)
-    ? `<button type="button" class="sm media-archive-toggle" data-toggle-archive>${showArchived ? '← Вернуться к очереди' : `Скрытые заявки · ${response.archivedCount}`}</button>` : '';
-  const queue = `<section class="panel media-queue" id="mediaQueue"><div class="toolbar"><div><h2>${response.canReview ? showArchived ? 'Скрытые медиа-заявки' : 'Очередь медиа-заявок' : 'Мои заявки'}</h2><div class="small muted">${response.canReview ? 'Рассмотренные заявки можно скрыть, не удаляя историю.' : 'Здесь появятся ответы команды по вашим видео.'}</div></div>${archiveToggle}</div>
-    ${cards || emptyBox(showArchived ? 'Скрытых заявок нет' : 'Заявок пока нет', response.canReview ? showArchived ? 'Все рассмотренные заявки уже возвращены в очередь.' : 'Новые ссылки появятся здесь после отправки.' : 'Отправьте ссылку на видео выше, чтобы передать её команде.')}</section>`;
-  const formPanel = `<div class="panel media-form-panel"><h2>Информация о видео</h2><form id="mediaSubmitForm" class="form-grid">
-    <div><label for="mediaTitle">Название видео *</label><input id="mediaTitle" name="title" required maxlength="100" placeholder="Например: Погоня за нарушителем"></div>
-    <div><label for="mediaAuthor">Ваш игровой ник *</label><input id="mediaAuthor" name="author" required maxlength="50" value="${esc(me.gameName || me.name || '')}" placeholder="Имя Фамилия"></div>
-    <div class="wide"><label for="mediaVideo">Ссылка на видео *</label><input id="mediaVideo" name="url" type="url" required maxlength="1800" inputmode="url" autocomplete="url" placeholder="https://youtu.be/…"><div class="hint">YouTube, VK Видео, RuTube, TikTok, Twitch, Дзен, OK или прямая ссылка на MP4, WebM, MOV, M3U8.</div></div>
-    <div><label for="mediaType">Тип публикации *</label><select id="mediaType" name="type" required><option value="Видео">Видео</option><option value="Клип / Shorts">Клип / Shorts</option><option value="Трансляция">Трансляция</option></select></div>
-    <div><label for="mediaOrg">Организация / фракция</label><input id="mediaOrg" name="org" maxlength="60" placeholder="Необязательно"></div>
-    <div class="wide"><label for="mediaDesc">Описание</label><textarea id="mediaDesc" name="description" rows="4" maxlength="1500" placeholder="Кратко расскажите, что происходит в видео, укажите участников и важные детали…"></textarea></div>
-    <div class="wide media-consent"><label><input type="checkbox" id="mediaConfirm" required> Подтверждаю, что материал можно публиковать на площадках проекта.</label></div>
-    <div class="wide"><button class="primary media-send" type="submit">Отправить ссылку на проверку</button><span class="hint">Команда проверит видео в разделе «Очередь медиа-заявок».</span></div>
-  </form></div>`;
-  render(`<div class="panel media-intro"><span class="media-kicker">PODOLSK RP · MEDIA</span><h1>Медиа-раздел</h1><p class="muted">Прикрепите ссылку на видео. Команда проверит её на форуме, а после одобрения ссылка автоматически появится в Discord.</p>
-    ${response.canReview && !showArchived ? `<button class="media-review-jump" type="button">Открыть очередь заявок · ${response.items.filter(item => item.status === 'pending').length}</button>` : ''}
-    <div class="media-steps"><div><b>01</b><span>Прикрепите ссылку на видео</span></div><div><b>02</b><span>Дождитесь решения команды</span></div><div><b>03</b><span>Одобренная ссылка появится в Discord</span></div></div></div>
-  ${response.canReview ? queue : ''}${formPanel}${response.canReview ? '' : queue}`);
-  const queueJump = $('.media-review-jump', content);
-  if (queueJump) queueJump.onclick = () => $('#mediaQueue').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  const archiveToggleButton = $('[data-toggle-archive]', content);
-  if (archiveToggleButton) archiveToggleButton.onclick = () => viewMedia(!showArchived);
-  $$('[data-archive]', content).forEach(button => button.onclick = async () => {
-    const id = button.closest('[data-media-id]').dataset.mediaId, archived = button.dataset.archive === '1';
-    const message = archived ? 'Заявка скрыта из очереди' : 'Заявка возвращена в очередь';
-    if (await act(button, () => api('POST', `/media/submissions/${enc(id)}/archive`, { archived }), message)) await viewMedia(showArchived);
-  });
-  const form = $('#mediaSubmitForm');
-  if (!form) return;
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const btn = $('button[type="submit"]', form), data = Object.fromEntries(new FormData(form));
-    btn.disabled = true; btn.textContent = 'Отправляем ссылку…';
-    try {
-      await api('POST', '/media/submissions', { title: data.title, author: data.author, type: data.type, org: data.org, description: data.description, url: data.url });
-      form.reset(); toast('Ссылка на видео отправлена на проверку', 'ok'); await viewMedia();
-    } catch (err) { toast(err.message, 'err'); }
-    finally { btn.disabled = false; btn.textContent = 'Отправить ссылку на проверку'; }
-  });
-  $$('.media-review-form', content).forEach(formEl => {
-    formEl.querySelectorAll('[data-review]').forEach(button => button.onclick = async () => {
-      const status = button.dataset.review, reason = $('textarea[name="reason"]', formEl).value.trim();
-      if (status === 'rejected' && reason.length < 3) return toast('Укажите причину отказа', 'err');
-      const id = formEl.closest('[data-media-id]').dataset.mediaId;
-      if (await act(button, () => api('POST', `/media/submissions/${enc(id)}/review`, { status, reason }), status === 'approved' ? 'Ссылка одобрена и отправлена в Discord' : 'Заявка отклонена')) await viewMedia();
-    });
-  });
-  $$('[data-publish]', content).forEach(button => button.onclick = async () => {
-    const id = button.closest('[data-media-id]').dataset.mediaId;
-    if (await act(button, () => api('POST', `/media/submissions/${enc(id)}/publish`, {}), 'Ссылка отправлена в Discord')) await viewMedia();
-  });
-}
-
-/* ---------- радио ---------- */
-function readRadioDuration(file) {
-  return new Promise((resolve, reject) => {
-    const probe = document.createElement('audio');
-    const objectUrl = URL.createObjectURL(file);
-    const timeout = setTimeout(() => finish(new Error('Не удалось определить длительность аудиофайла')), 15000);
-    function finish(error, duration) {
-      clearTimeout(timeout);
-      probe.removeAttribute('src'); probe.load(); URL.revokeObjectURL(objectUrl);
-      if (error) reject(error); else resolve(duration);
-    }
-    probe.preload = 'metadata';
-    probe.onloadedmetadata = () => {
-      const durationMs = Math.round(probe.duration * 1000);
-      if (!Number.isSafeInteger(durationMs) || durationMs < 1000 || durationMs > 12 * 60 * 60 * 1000) {
-        finish(new Error('Не удалось определить длительность трека'));
-      } else finish(null, durationMs);
-    };
-    probe.onerror = () => finish(new Error('Не удалось прочитать аудиофайл'));
-    probe.src = objectUrl;
-  });
-}
-function radioFilenameMetadata(file) {
-  const base = file.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ')
-    .replace(/^\s*\d{1,3}\s*[.)_-]\s*/, '').trim();
-  const parts = base.split(/\s+[-–—]\s+/);
-  return parts.length > 1
-    ? { artist: parts.shift().trim().slice(0, 80), title: parts.join(' - ').trim().slice(0, 100) }
-    : { artist: '', title: base.slice(0, 100) };
-}
-function decodeRadioTagText(bytes) {
-  if (!bytes.length) return '';
-  const encoding = bytes[0];
-  const decoder = encoding === 1 ? 'utf-16' : encoding === 2 ? 'utf-16be' : encoding === 3 ? 'utf-8' : 'iso-8859-1';
-  return new TextDecoder(decoder).decode(bytes.subarray(1)).replace(/\0.*$/s, '').trim();
-}
-function readSyncSafeInteger(view, offset) {
-  return (view.getUint8(offset) << 21) | (view.getUint8(offset + 1) << 14)
-    | (view.getUint8(offset + 2) << 7) | view.getUint8(offset + 3);
-}
-async function readRadioMetadata(file) {
-  const metadata = radioFilenameMetadata(file);
-  if (!/\.mp3$/i.test(file.name) || file.size < 10) return metadata;
-  const buffer = await file.slice(0, Math.min(file.size, 8 * 1048576)).arrayBuffer();
-  const bytes = new Uint8Array(buffer), view = new DataView(buffer);
-  if (String.fromCharCode(bytes[0], bytes[1], bytes[2]) !== 'ID3') return metadata;
-  const version = bytes[3], tagSize = readSyncSafeInteger(view, 6);
-  if (![3, 4].includes(version) || tagSize < 1) return metadata;
-  const end = Math.min(10 + tagSize, bytes.length);
-  let offset = 10;
-  while (offset + 10 <= end) {
-    const id = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
-    if (!/^[A-Z0-9]{4}$/.test(id)) break;
-    const frameSize = version === 4 ? readSyncSafeInteger(view, offset + 4) : view.getUint32(offset + 4);
-    const start = offset + 10, frameEnd = Math.min(start + frameSize, end);
-    if (!frameSize || frameEnd <= start) break;
-    if (['TIT2', 'TPE1'].includes(id)) {
-      const text = decodeRadioTagText(bytes.subarray(start, frameEnd)).split(/\0/).filter(Boolean)[0];
-      if (text) metadata[id === 'TIT2' ? 'title' : 'artist'] = text.trim().slice(0, id === 'TIT2' ? 100 : 80);
-    } else if (id === 'APIC' && !metadata.cover) {
-      const encoding = bytes[start], mimeStart = start + 1;
-      let mimeEnd = mimeStart;
-      while (mimeEnd < frameEnd && bytes[mimeEnd] !== 0) mimeEnd++;
-      const mime = new TextDecoder('ascii').decode(bytes.subarray(mimeStart, mimeEnd)).toLowerCase();
-      const descriptionStart = Math.min(mimeEnd + 2, frameEnd);
-      let imageStart = descriptionStart;
-      if (encoding === 1 || encoding === 2) {
-        while (imageStart + 1 < frameEnd && !(bytes[imageStart] === 0 && bytes[imageStart + 1] === 0)) imageStart += 2;
-        imageStart += 2;
-      } else {
-        while (imageStart < frameEnd && bytes[imageStart] !== 0) imageStart++;
-        imageStart++;
-      }
-      const image = bytes.subarray(imageStart, frameEnd);
-      const type = mime === 'image/jpg' ? 'image/jpeg' : mime;
-      if (image.length && image.length <= 5 * 1048576 && /^image\/(jpeg|png|gif|webp)$/.test(type)) {
-        metadata.cover = new Blob([image], { type });
-        metadata.coverName = 'Обложка из аудиофайла';
-      }
-    }
-    offset = frameEnd;
-  }
-  return metadata;
-}
-function uploadRadioAudio(file, title, artist, durationMs, onProgress) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/radio/upload?name=' + enc(title) + '&artist=' + enc(artist) + '&durationMs=' + durationMs);
-    xhr.withCredentials = true;
-    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-    xhr.upload.onprogress = event => {
-      if (event.lengthComputable) onProgress(Math.round(event.loaded / event.total * 100));
-    };
-    xhr.onerror = () => reject(new Error('Не удалось соединиться с сервером при загрузке'));
-    xhr.onabort = () => reject(new Error('Загрузка отменена'));
-    xhr.onload = () => {
-      let result = {};
-      try { result = JSON.parse(xhr.responseText || '{}'); } catch {}
-      if (xhr.status < 200 || xhr.status >= 300) return reject(new Error(result.error || `Не удалось загрузить трек (${xhr.status})`));
-      resolve(result);
-    };
-    xhr.send(file);
-  });
-}
-async function uploadRadioCover(trackId, file) {
-  if (!file) return;
-  if (file.size > 5 * 1048576) throw new Error('Обложка больше 5 МБ');
-  const response = await fetch('/api/radio/cover?trackId=' + enc(trackId), {
-    method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Не удалось загрузить обложку');
-  return result.track;
-}
-async function viewRadio() {
-  setTitle('Радио'); setActive('radio');
-  const canManageRadio = !!(me && me.canManageRadio);
-  const canRequestRadio = !!(me && !me.banned);
-  const [trackData, live, player, requestData] = await Promise.all([
-    api('GET', '/radio/tracks'),
-    DEMO ? Promise.resolve({ active: false, speaker: '', listenerCount: 0, isBroadcaster: false, broadcasterSessionId: '' }) : api('GET', '/radio/live'),
-    DEMO ? Promise.resolve({ active: false, track: null, nextTrack: null, history: [], mode: 'auto', startedAt: 0, serverTime: Date.now(), positionMs: 0 }) : api('GET', '/radio/player'),
-    canRequestRadio ? api('GET', '/radio/requests') : Promise.resolve({ items: [], ownItems: [], canReview: false })
-  ]);
-  const { items } = trackData;
-  const favorites = getRadioFavorites();
-  const mineByTrack = new Map();
-  (requestData.ownItems || requestData.items || []).slice().sort((a, b) => a.createdAt - b.createdAt).forEach(request => {
-    if (['pending', 'approved'].includes(request.status)) mineByTrack.set(request.trackId, request);
-  });
-  const trackRows = items.map(track => {
-    const request = mineByTrack.get(track.id);
-    const locked = !!request;
-    const button = canRequestRadio
-      ? `<button type="button" class="radio-request-button" data-radio-request="${esc(track.id)}" ${locked ? 'disabled' : ''} aria-label="${locked ? 'Заявка уже отправлена' : 'Заказать композицию'}">${radioIcon(locked ? 'check' : 'play')}</button>`
-      : `<a class="radio-request-button" href="#/login" aria-label="Войдите, чтобы заказать композицию">${radioIcon('play')}</a>`;
-    const status = request ? `<span class="radio-request-state">${request.status === 'approved' ? 'В очереди · прозвучит автоматически' : 'Заявка отправлена'}</span>` : '';
-    const favorite = favorites.has(track.id);
-    return `<article class="radio-order-row" data-radio-track-id="${esc(track.id)}" data-radio-search="${esc((track.title + ' ' + track.artist + ' ' + track.uploader).toLowerCase())}">
-      <div class="radio-order-art" aria-hidden="true">${track.coverUrl ? `<img src="${esc(track.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'}</div>
-      <div class="radio-order-info"><strong>${esc(track.title)}</strong><span>${esc(track.artist || 'Добавил ' + track.uploader)}</span>${status}</div>
-      <button type="button" class="radio-favorite-button ${favorite ? 'active' : ''}" data-radio-favorite-toggle="${esc(track.id)}" aria-pressed="${favorite}" aria-label="${favorite ? 'Убрать из избранного' : 'В избранное'}" title="${favorite ? 'Убрать из избранного' : 'В избранное'}">${radioIcon('heart')}</button>${button}
-    </article>`;
-  }).join('');
-  const libraryTracks = items.map(track => `<article class="card radio-track" data-radio-track="${esc(track.id)}">
-    <div class="radio-track-head"><div class="radio-track-art" aria-hidden="true">${track.coverUrl ? `<img src="${esc(track.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg>'}</div>
-      <div class="radio-track-info"><h3>${esc(track.title)}</h3><div class="small muted">${track.artist ? esc(track.artist) + ' · ' : ''}Добавил ${esc(track.uploader)} · ${ago(track.uploadedAt)} · ${fmtSize(track.size)}</div></div>
-      ${me && me.canManageRadio ? `<button type="button" class="sm radio-cover-select" data-radio-cover-select="${esc(track.id)}">${radioIcon('spark')}${track.coverUrl ? 'Сменить обложку' : 'Добавить обложку'}</button><input type="file" class="hidden" accept="image/jpeg,image/png,image/gif,image/webp" data-radio-cover-input="${esc(track.id)}">` : ''}
-      ${me && me.canManageRadio ? `<button type="button" class="primary radio-play-all" data-radio-play="${esc(track.id)}" title="Сначала прозвучит джингл, затем этот трек">${radioIcon('play')} Джингл → трек</button><button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : '<span class="radio-access">В плейлисте</span>'}</div>
-  </article>`).join('');
-  const historyRows = (player.history || []).map(item => `<article class="radio-history-row">
-    <div class="radio-history-art" aria-hidden="true">${item.coverUrl ? `<img src="${esc(item.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'}</div>
-    <div class="radio-history-info"><strong>${esc(item.title)}</strong><span>${esc(item.artist || 'Радио Подольска')}</span></div>
-    <time datetime="${new Date(item.playedAt).toISOString()}">${new Date(item.playedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
-  </article>`).join('');
-  const upload = canManageRadio ? `<section class="panel radio-upload-panel"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('upload')}<div><span class="radio-mini-label">УПРАВЛЕНИЕ ЭФИРОМ</span><h2>Добавить трек</h2><span class="small muted">Теги и встроенная обложка подставятся сами</span></div></div><span class="radio-access">Web Developer</span></div>
-    <form id="radioUploadForm" class="form-grid radio-upload-form">
-      <div class="wide radio-upload-drop" data-radio-audio-drop tabindex="0" role="group" aria-label="Выбрать или перетащить аудиофайл">
-        <span class="radio-upload-drop-icon">${radioIcon('upload')}</span>
-        <span class="radio-upload-drop-copy"><b>Перетащи аудиофайл сюда</b><small>MP3, OGG, WAV, FLAC или M4A · до 25 МБ</small><strong id="radioAudioFileName">Аудиофайл не выбран</strong></span>
-        <button type="button" class="radio-upload-pick" data-radio-audio-select>Выбрать файл</button>
-        <input id="radioFile" class="radio-upload-file-input" name="file" type="file" accept=".mp3,.ogg,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav,audio/flac,audio/mp4" aria-required="true" aria-label="Аудиофайл трека">
-      </div>
-      <div class="wide radio-upload-grid">
-        <div class="radio-upload-field"><label for="radioTitle">Название трека *</label><input id="radioTitle" name="title" maxlength="100" required placeholder="Название композиции"></div>
-        <div class="radio-upload-field"><label for="radioArtist">Исполнитель</label><input id="radioArtist" name="artist" maxlength="80" placeholder="Название группы или артиста"></div>
-      </div>
-      <div class="wide radio-upload-field">
-        <label for="radioCoverFile">Обложка трека <span class="muted">(необязательно)</span></label>
-        <div class="radio-upload-drop radio-cover-drop">
-          <span class="radio-upload-drop-icon">${radioIcon('spark')}</span>
-          <span class="radio-upload-drop-copy"><b>Обложка появится автоматически, если встроена в MP3</b><small>Можно заменить своей картинкой · JPG, PNG, GIF или WebP · до 5 МБ</small></span>
-          <button type="button" class="radio-upload-pick" data-radio-cover-select-button>Выбрать обложку</button>
-          <input id="radioCoverFile" class="radio-upload-file-input" name="cover" type="file" accept="image/jpeg,image/png,image/gif,image/webp" aria-label="Файл обложки">
-        </div>
-        <div id="radioCoverPreview" class="radio-cover-preview hidden"></div>
-      </div>
-      <div id="radioUploadProgress" class="wide radio-upload-progress hidden" role="status" aria-live="polite">
-        <div class="radio-upload-progress-copy"><span id="radioUploadStatus">Подготовка файла…</span><b id="radioUploadPercent">0%</b></div>
-        <div class="radio-upload-progress-track"><i></i></div>
-      </div>
-      <div class="wide radio-upload-submit"><span class="radio-upload-note">Название и исполнитель можно поправить до загрузки. Трек станет доступен в каталоге сразу.</span><button class="primary" type="submit">Добавить в библиотеку</button></div>
-    </form></section>` : '';
-  const liveButton = radioLiveButtonHtml(live);
-  const advertisementActive = player.mode === 'advertisement';
-  const liveMessage = radioVoice.mode === 'host'
-    ? radioVoice.voiceActive ? 'Вы говорите в эфире. Нажмите «Закончить говорить», чтобы выключить микрофон.' : 'Эфир идёт. Микрофон выключен, музыка играет на обычной громкости.'
-    : radioVoice.mode === 'listener' ? `Ведущий ${esc(live.speaker)} подключён автоматически.`
-      : live.active ? `Подключаем ведущего ${esc(live.speaker)} автоматически…`
-        : 'Голосовой эфир сейчас не идёт';
-  const livePanel = canManageRadio ? `<section class="panel radio-live-panel radio-host-console">
-      <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('signal')}<div><span class="radio-mini-label">RADIO CONTROL ROOM</span><h2>Панель ведущего</h2><span class="small muted">Управление голосовым эфиром и рекламой</span></div></div><span class="radio-access">Web Developer</span></div>
-      <div class="radio-host-grid">
-        <article class="radio-host-card radio-voice-card">
-          <div class="radio-host-card-top"><span class="radio-host-card-label">ГОЛОСОВОЙ ЭФИР</span><div class="radio-live-indicator ${live.active ? 'on' : ''}"><i></i><span>${live.active ? 'В ЭФИРЕ' : 'ЭФИР ОФЛАЙН'}</span></div></div>
-          <h3>Микрофон ведущего</h3><p id="radioLiveStatus" class="muted">${liveMessage}</p>
-          <div class="radio-host-card-meta"><span id="radioListenerCount">${live.listenerCount} ${live.listenerCount === 1 ? 'слушатель' : 'слушателей'} голосом</span><span>На сайте: <b id="radioHostMusicListeners">0 слушателей</b></span></div>
-          <div class="radio-live-controls">${liveButton}</div>
-        </article>
-        <article class="radio-host-card radio-ad-card">
-          <div class="radio-host-card-top"><span class="radio-host-card-label">АВТО · КАЖДЫЙ ЧАС</span><span class="radio-ad-clock">${radioIcon('history')} :00</span></div>
-          <h3>Рекламная пауза</h3><p>Два объявления с тихой музыкальной подложкой. После ролика музыка продолжится с того же места.</p>
-          <button type="button" class="primary radio-ad-play" data-radio-ad-play ${advertisementActive || DEMO ? 'disabled' : ''}>${radioIcon(advertisementActive ? 'signal' : 'megaphone')} ${advertisementActive ? 'Реклама звучит в эфире' : 'Включить сейчас'}</button>
-          <span class="radio-ad-schedule">${radioIcon('spark')} Автозапуск ровно в начале часа</span>
-        </article>
-      </div>
-      <p class="radio-mic-note">Включайте микрофон кнопкой «Говорить». Ведущий может одновременно управлять рекламной паузой; музыка автоматически возобновится после неё.</p>
-    </section>` : '';
-  const playlist = canManageRadio ? `<section class="panel radio-library"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('playlist')}<div><span class="radio-mini-label">БИБЛИОТЕКА</span><h2>Плейлист</h2><span class="small muted">${items.length ? `${items.length} ${items.length === 1 ? 'трек' : items.length < 5 ? 'трека' : 'треков'}` : 'Плейлист пока пуст'}</span></div></div><span class="radio-access">Авто-Диджей</span></div>
-      ${libraryTracks || emptyBox('Пока тихо', 'Загрузите первый трек — он появится здесь и станет доступен всем посетителям.')}</section>` : '';
-  radioPlayerUi.live = live;
-  radioPlayerUi.state = player;
-  radioPlayerUi.volume = Number.isFinite(Number(player.volume)) ? Math.max(0, Math.min(1, Number(player.volume))) : 0.7;
-  radioPlayerUi.localVolume = getRadioLocalVolume();
-  const favoriteCount = items.filter(track => favorites.has(track.id)).length;
-  const currentIsJingle = !!(player.track && String(player.track.id).startsWith('podolsk-radio-ident-'));
-  const currentIsAdvertisement = player.mode === 'advertisement';
-  const upNextTrack = player.upNextTrack;
-  const upNextBy = player.upNextSource === 'request'
-    ? `Заявка от ${player.upNextRequestedBy || 'игрока'}`
-    : player.upNextSource === 'manual' ? 'Выбран Web Developer'
-      : player.upNextSource === 'resume' ? 'Трек продолжится с места остановки' : 'Выбран авто-диджеем';
-  const volumeControl = `<section class="panel radio-volume-panel">
-    <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('volume')}<div><span class="radio-mini-label">АУДИО</span><h2>Настрой звук под себя</h2></div></div><span class="radio-access">Только у меня</span></div>
-    ${hasRadioPlaybackControls() ? `<div class="radio-local-playback-control"><span><b>Воспроизведение на этом устройстве</b><small>Не влияет на эфир и других слушателей</small></span><button type="button" class="radio-local-playback-toggle" id="radioLocalPlaybackToggle" aria-pressed="${radioPlaybackEnabled}">${radioPlaybackEnabled ? 'Выключить радио у меня' : 'Включить радио'}</button></div>` : ''}
-    <label class="radio-volume-control" for="radioLocalVolume"><span class="radio-volume-description"><b>Личная громкость</b><small>Изменения слышишь только ты</small></span><span class="radio-volume-input"><input id="radioLocalVolume" type="range" min="0" max="100" step="1" value="${Math.round(radioPlayerUi.localVolume * 100)}" aria-label="Моя громкость радио"><b id="radioLocalVolumeValue">${Math.round(radioPlayerUi.localVolume * 100)}%</b></span></label>
-    ${canManageRadio ? `<label class="radio-volume-control" for="radioGlobalVolume"><span class="radio-volume-description"><b>Общая громкость</b><small>Уровень для всех слушателей</small></span><span class="radio-volume-input"><input id="radioGlobalVolume" type="range" min="0" max="100" step="1" value="${Math.round(radioPlayerUi.volume * 100)}" aria-label="Общая громкость радио"><b id="radioVolumeValue">${Math.round(radioPlayerUi.volume * 100)}%</b></span></label>` : ''}
-  </section>`;
-  const requestPanel = `<section class="panel radio-order-panel">
-    <div class="radio-discovery-heading"><div class="radio-heading-lockup">${radioIcon('queue')}<div><span class="radio-mini-label">ТВОЯ МУЗЫКА В ЭФИРЕ</span><h2>Заказать трек</h2><span class="small muted">Попадёт в очередь автоматически</span></div></div>
-      <label class="radio-search"><span class="sr-only">Поиск по трекам</span><input id="radioTrackSearch" type="search" placeholder="Найти трек..." autocomplete="off"><button type="button" aria-label="Поиск">${radioIcon('search')}</button></label>
-    </div>
-    <div class="radio-order-toolbar"><div class="radio-order-filters" role="group" aria-label="Фильтр каталога">
-      <button type="button" class="active" data-radio-order-filter="all" aria-pressed="true">Все <span>${items.length}</span></button>
-      <button type="button" data-radio-order-filter="favorites" aria-pressed="false">Избранное <span data-radio-favorites-count>${favoriteCount}</span></button>
-    </div><span class="radio-order-hint">${radioIcon('heart')} — быстрый доступ</span></div>
-    <div class="radio-order-list" id="radioOrderList">${trackRows}</div>
-    <div id="radioOrderEmpty" class="empty ${items.length ? 'hidden' : ''}">${items.length ? 'В этой подборке пока нет треков.' : 'Плейлист пока пуст.'}</div>
-  </section>`;
-  const historyPanel = `<section class="panel radio-history-panel">
-    <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('history')}<div><span class="radio-mini-label">ПРОЗВУЧАЛО</span><h2>Недавно в эфире</h2><span class="small muted">Треки, которые уже играли</span></div></div><span class="radio-access">ПОСЛЕДНИЕ 20</span></div>
-    <div class="radio-history-list" id="radioHistoryList">${historyRows || emptyBox('Эфир только начинается', 'Здесь появятся уже прозвучавшие композиции.')}</div>
-  </section>`;
-  render(`<div class="radio-page">
-    <section class="panel radio-intro">
-      <div class="radio-intro-copy">
-        <span class="radio-eyebrow">${radioIcon('signal')} PODOLSK RP <i></i> RADIO</span>
-        <h1>Твоя волна.<br><em>Твой Подольск.</em></h1>
-        <p>Выбирай трек, добавляй в избранное и лови настроение города — музыка сама попадёт в эфир.</p>
-        <div class="radio-hero-meta"><span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span><span class="radio-listener-stat"><i></i><b id="radioListenerCountHome">${radioListenerLabel(player.listenerCount)}</b></span></div>
-      </div>
-      <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
-        <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
-        <div class="radio-vinyl-wrap"><div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div></div>
-        <span class="radio-stage-caption"><b>PODOLSK</b><small>RADIO · ON AIR</small></span>
-      </div>
-      <div class="radio-onair-grid">
-        <article class="radio-onair-item radio-current-card" id="radioCurrentCard"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioCurrentSymbol">${radioIcon(currentIsAdvertisement ? 'megaphone' : currentIsJingle ? 'spark' : 'signal')}</span><span class="radio-onair-label" id="radioCurrentLabel">${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? currentIsJingle ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><i class="radio-onair-dot ${player.track ? 'is-live' : ''}" id="radioCurrentDot"></i></div><strong class="radio-current-title" id="radioCurrentTitle">${esc(player.track ? player.track.title : 'Ожидаем трек')}</strong><span class="radio-onair-detail" id="radioCurrentDetail">${esc(currentIsAdvertisement ? 'Рекламный ролик · тихая музыкальная подложка' : currentIsJingle ? 'Заставка перед композицией' : player.track && player.track.artist || 'Авто-Диджей')}</span></article>
-        <article class="radio-onair-item radio-onair-next"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioNextSymbol">${radioIcon(currentIsAdvertisement ? 'history' : 'playlist')}</span><span class="radio-onair-label" id="radioNextLabel">${currentIsAdvertisement ? 'ПОСЛЕ РЕКЛАМЫ' : 'ПОСЛЕ ДЖИНГЛА'}</span></div><strong id="radioNextTitle">${esc(upNextTrack ? upNextTrack.title : currentIsAdvertisement ? 'Очередь продолжится после ролика' : 'Пока нет трека в очереди')}</strong><span class="radio-onair-detail" id="radioNextDetail">${esc(upNextTrack ? upNextBy : currentIsAdvertisement ? 'Эфир автоматически вернётся к музыке' : 'Следующая композиция появится здесь')}</span></article>
-      </div>
-    </section>
-    <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
-    ${volumeControl}${livePanel}${upload}${playlist}
-  </div>`);
-  setRadioMusicDucked(radioVoice.voiceActive);
-  showRadioRemoteAudio();
-  applyRadioPlayerState(player);
-  const search = $('#radioTrackSearch');
-  let orderFilter = 'all';
-  const applyTrackFilters = () => {
-    const query = search.value.trim().toLocaleLowerCase('ru-RU');
-    let visible = 0;
-    $$('.radio-order-row', $('#radioOrderList')).forEach(row => {
-      const matchesSearch = row.dataset.radioSearch.includes(query);
-      const matchesFilter = orderFilter !== 'favorites' || favorites.has(row.dataset.radioTrackId);
-      row.hidden = !(matchesSearch && matchesFilter);
-      if (!row.hidden) visible++;
-    });
-    const empty = $('#radioOrderEmpty');
-    if (empty) {
-      empty.classList.toggle('hidden', visible > 0);
-      const activeFavoriteCount = items.filter(track => favorites.has(track.id)).length;
-      empty.textContent = !items.length ? 'Плейлист пока пуст.'
-        : orderFilter === 'favorites' && !activeFavoriteCount ? 'Добавь треки в избранное кнопкой ♥.'
-          : query ? 'По этому запросу ничего не найдено.' : 'В этой подборке пока нет треков.';
-    }
-  };
-  if (search) search.oninput = applyTrackFilters;
-  $$('[data-radio-order-filter]', content).forEach(button => button.onclick = () => {
-    orderFilter = button.dataset.radioOrderFilter;
-    $$('[data-radio-order-filter]', content).forEach(item => {
-      const active = item === button;
-      item.classList.toggle('active', active);
-      item.setAttribute('aria-pressed', String(active));
-    });
-    applyTrackFilters();
-  });
-  $$('[data-radio-favorite-toggle]', content).forEach(button => button.onclick = () => {
-    const trackId = button.dataset.radioFavoriteToggle;
-    if (favorites.has(trackId)) favorites.delete(trackId);
-    else favorites.add(trackId);
-    store.set(radioPreferenceKey('favorites'), [...favorites].join(','));
-    const favorite = favorites.has(trackId);
-    button.classList.toggle('active', favorite);
-    button.innerHTML = radioIcon('heart');
-    button.setAttribute('aria-pressed', String(favorite));
-    button.setAttribute('aria-label', favorite ? 'Убрать из избранного' : 'В избранное');
-    button.title = favorite ? 'Убрать из избранного' : 'В избранное';
-    const count = $('[data-radio-favorites-count]', content);
-    if (count) count.textContent = String(items.filter(track => favorites.has(track.id)).length);
-    applyTrackFilters();
-  });
-  applyTrackFilters();
-  $$('[data-radio-request]', content).forEach(button => button.onclick = async () => {
-    button.disabled = true;
-    try {
-      await api('POST', '/radio/requests', { trackId: button.dataset.radioRequest });
-      toast('Трек добавлен в очередь и прозвучит автоматически', 'ok');
-      await viewRadio();
-    } catch (error) { toast(error.message, 'err'); button.disabled = false; }
-  });
-  const volumeSlider = $('#radioGlobalVolume');
-  if (volumeSlider) {
-    volumeSlider.oninput = () => {
-      radioPlayerUi.volumeEditing = true;
-      radioPlayerUi.volumeEditRevision++;
-      radioPlayerUi.volume = Number(volumeSlider.value) / 100;
-      $('#radioVolumeValue').textContent = volumeSlider.value + '%';
-      applyRadioMusicVolume();
-    };
-    volumeSlider.onchange = async () => {
-      const revision = radioPlayerUi.volumeEditRevision;
-      const volume = Number(volumeSlider.value) / 100;
-      radioPlayerUi.volumeSaving++;
-      const save = radioPlayerUi.volumeSave.catch(() => {}).then(() => api('POST', '/radio/player/volume', { volume }));
-      radioPlayerUi.volumeSave = save;
-      try {
-        await save;
-        if (revision === radioPlayerUi.volumeEditRevision) radioPlayerUi.volume = volume;
-      } catch (error) {
-        toast(error.message, 'err');
-        if (revision === radioPlayerUi.volumeEditRevision) await refreshRadioPlayer();
-      } finally {
-        radioPlayerUi.volumeSaving--;
-        if (revision === radioPlayerUi.volumeEditRevision) radioPlayerUi.volumeEditing = false;
-      }
-    };
-    volumeSlider.onblur = () => {
-      if (radioPlayerUi.volumeSaving) return;
-      radioPlayerUi.volumeEditing = false;
-      refreshRadioPlayer();
-    };
-  }
-  const localVolumeSlider = $('#radioLocalVolume');
-  if (localVolumeSlider) {
-    localVolumeSlider.oninput = () => {
-      radioPlayerUi.localVolume = Number(localVolumeSlider.value) / 100;
-      $('#radioLocalVolumeValue').textContent = localVolumeSlider.value + '%';
-      store.set(radioPreferenceKey('volume'), String(radioPlayerUi.localVolume));
-      applyRadioMusicVolume();
-    };
-    localVolumeSlider.onchange = () => {
-      radioPlayerUi.localVolume = Number(localVolumeSlider.value) / 100;
-      store.set(radioPreferenceKey('volume'), String(radioPlayerUi.localVolume));
-      applyRadioMusicVolume();
-    };
-  }
-  const playbackToggle = $('#radioLocalPlaybackToggle');
-  if (playbackToggle) playbackToggle.onclick = toggleRadioLocalPlayback;
-  bindRadioLiveControls(live);
-  $$('[data-radio-play]', content).forEach(button => button.onclick = () => {
-    const track = items.find(item => item.id === button.dataset.radioPlay);
-    if (track) playRadioTrackForAll(track, button);
-  });
-  const advertisementButton = $('[data-radio-ad-play]', content);
-  if (advertisementButton) advertisementButton.onclick = () => playRadioAdvertisement(advertisementButton);
-  $$('[data-radio-delete]', content).forEach(button => button.onclick = async () => {
-    const card = button.closest('[data-radio-track]'), id = card.dataset.radioTrack;
-    if (!confirm(`Удалить трек «${$('h3', card).textContent}»?`)) return;
-    button.disabled = true;
-    try { await api('DELETE', `/radio/tracks/${enc(id)}`); toast('Трек удалён', 'ok'); await viewRadio(); }
-    catch (err) { toast(err.message, 'err'); button.disabled = false; }
-  });
-  $$('[data-radio-cover-select]', content).forEach(button => button.onclick = () => {
-    const input = $(`[data-radio-cover-input="${button.dataset.radioCoverSelect}"]`, content);
-    if (input) input.click();
-  });
-  $$('[data-radio-cover-input]', content).forEach(input => input.onchange = async () => {
-    const file = input.files[0];
-    if (!file) return;
-    try {
-      await uploadRadioCover(input.dataset.radioCoverInput, file);
-      toast('Обложка трека обновлена', 'ok');
-      await viewRadio();
-    } catch (error) { toast(error.message, 'err'); input.value = ''; }
-  });
-  const form = $('#radioUploadForm');
-  let coverPreviewUrl = '', embeddedCoverFile = null, inspectedFile = null, inspectedDuration = 0;
-  let setUploadProgress = () => {};
-  if (form) {
-    const title = $('input[name="title"]', form), artist = $('input[name="artist"]', form);
-    const fileInput = $('input[name="file"]', form), coverInput = $('input[name="cover"]', form);
-    const coverPreview = $('#radioCoverPreview'), audioDrop = $('[data-radio-audio-drop]', form);
-    const audioFileName = $('#radioAudioFileName'), progressPanel = $('#radioUploadProgress');
-    setUploadProgress = (message, percent = null) => {
-      progressPanel.classList.remove('hidden');
-      progressPanel.classList.toggle('is-indeterminate', percent === null);
-      $('#radioUploadStatus').textContent = message;
-      $('#radioUploadPercent').textContent = percent === null ? '' : `${percent}%`;
-      $('.radio-upload-progress-track i', progressPanel).style.setProperty('--progress', `${percent || 0}%`);
-    };
-    const fillAutoValue = (input, value) => {
-      if (!value) return;
-      if (!input.value.trim() || input.value === input.dataset.radioAutoValue) input.value = value;
-      input.dataset.radioAutoValue = value;
-    };
-    const clearCoverPreview = () => {
-      if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
-      coverPreviewUrl = '';
-      coverPreview.classList.add('hidden');
-      coverPreview.replaceChildren();
-    };
-    const showCoverPreview = (file, label) => {
-      clearCoverPreview();
-      if (!file) return;
-      coverPreviewUrl = URL.createObjectURL(file);
-      coverPreview.innerHTML = `<img src="${coverPreviewUrl}" alt="Предпросмотр обложки"><span><b>${esc(label)}</b><small>Обложка будет добавлена вместе с треком</small></span>`;
-      coverPreview.classList.remove('hidden');
-    };
-    const inspectAudioFile = async () => {
-      const file = fileInput.files[0];
-      if (!file) {
-        audioFileName.textContent = 'Аудиофайл не выбран';
-        inspectedFile = null;
-        inspectedDuration = 0;
-        return;
-      }
-      if (file.size > 25 * 1048576) {
-        fileInput.value = '';
-        audioFileName.textContent = 'Аудиофайл не выбран';
-        toast('Аудиофайл больше 25 МБ', 'err');
-        return;
-      }
-      const suggestions = radioFilenameMetadata(file);
-      fillAutoValue(title, suggestions.title);
-      fillAutoValue(artist, suggestions.artist);
-      audioFileName.textContent = file.name;
-      coverInput.value = '';
-      embeddedCoverFile = null;
-      clearCoverPreview();
-      inspectedFile = null;
-      inspectedDuration = 0;
-      setUploadProgress('Читаем теги и ищем обложку…');
-      try {
-        const [metadata, durationMs] = await Promise.all([readRadioMetadata(file), readRadioDuration(file)]);
-        if (fileInput.files[0] !== file) return;
-        fillAutoValue(title, metadata.title);
-        fillAutoValue(artist, metadata.artist);
-        inspectedFile = file;
-        inspectedDuration = durationMs;
-        if (metadata.cover) {
-          embeddedCoverFile = metadata.cover;
-          showCoverPreview(metadata.cover, metadata.coverName || 'Обложка из аудиофайла');
-        }
-        progressPanel.classList.add('hidden');
-      } catch (error) {
-        if (fileInput.files[0] !== file) return;
-        setUploadProgress('Не удалось прочитать аудиофайл', null);
-        toast(error.message, 'err');
-      }
-    };
-    $('[data-radio-audio-select]', form).onclick = () => fileInput.click();
-    audioDrop.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fileInput.click(); }
-    });
-    audioDrop.addEventListener('dragover', event => { event.preventDefault(); audioDrop.classList.add('is-dragging'); });
-    audioDrop.addEventListener('dragleave', () => audioDrop.classList.remove('is-dragging'));
-    audioDrop.addEventListener('drop', event => {
-      event.preventDefault();
-      audioDrop.classList.remove('is-dragging');
-      const file = event.dataTransfer && event.dataTransfer.files[0];
-      if (!file) return;
-      try {
-        const transfer = new DataTransfer();
-        transfer.items.add(file);
-        fileInput.files = transfer.files;
-        inspectAudioFile();
-      } catch { toast('Не удалось открыть перетащенный файл. Выберите его кнопкой.', 'err'); }
-    });
-    fileInput.onchange = inspectAudioFile;
-    $('[data-radio-cover-select-button]', form).onclick = () => coverInput.click();
-    coverInput.onchange = () => {
-      const file = coverInput.files[0];
-      if (file) {
-        embeddedCoverFile = null;
-        showCoverPreview(file, file.name);
-      } else if (embeddedCoverFile) showCoverPreview(embeddedCoverFile, 'Обложка из аудиофайла');
-      else clearCoverPreview();
-    };
-  }
-  if (form) form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const button = $('button[type="submit"]', form), file = $('input[name="file"]', form).files[0];
-    const coverFile = $('input[name="cover"]', form).files[0] || embeddedCoverFile;
-    if (!file) return toast('Выберите аудиофайл', 'err');
-    if (file.size > 25 * 1048576) return toast('Аудиофайл больше 25 МБ', 'err');
-    if (coverFile && coverFile.size > 5 * 1048576) return toast('Обложка больше 5 МБ', 'err');
-    if (coverFile && coverFile.type && !['image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(coverFile.type)) return toast('Поддерживаются JPG, PNG, GIF и WebP', 'err');
-    button.disabled = true;
-    try {
-      const title = $('input[name="title"]', form).value.trim();
-      const artist = $('input[name="artist"]', form).value.trim();
-      if (!title) throw new Error('Укажите название трека');
-      const durationMs = inspectedFile === file && inspectedDuration ? inspectedDuration : await readRadioDuration(file);
-      setUploadProgress('Загружаем аудио на сервер…', 0);
-      const result = await uploadRadioAudio(file, title, artist, durationMs, percent => {
-        setUploadProgress('Загружаем аудио на сервер…', percent);
-      });
-      if (coverFile && result.track) {
-        try {
-          setUploadProgress('Добавляем обложку…');
-          await uploadRadioCover(result.track.id, coverFile);
-        }
-        catch (error) {
-          if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
-          coverPreviewUrl = '';
-          toast(`Трек добавлен, но обложка не загрузилась: ${error.message}`, 'err');
-          await viewRadio();
-          return;
-        }
-      }
-      setUploadProgress('Готово — трек добавлен в библиотеку', 100);
-      if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
-      coverPreviewUrl = '';
-      toast('Трек добавлен в радио', 'ok'); await viewRadio();
-    } catch (err) {
-      setUploadProgress(err.message, null);
-      toast(err.message, 'err');
-    }
-    finally { button.disabled = false; button.textContent = 'Добавить в библиотеку'; }
-  });
-  if (live.active && !live.isBroadcaster && radioVoice.mode === 'idle' && !radioVoice.joining && Date.now() >= radioVoice.joinRetryAt && !DEMO) joinRadioVoice(live.sessionId);
 }
 
 /* ---------- правила сервера ---------- */
@@ -3095,7 +811,7 @@ function viewRules() {
       '<button type="button" data-go="pun">Наказания</button>';
     if (!total) { body.innerHTML = `<div class="panel"><div class="empty"><b>Ничего не найдено</b>Попробуйте другое слово или аббревиатуру: DM, MG, /me…</div></div>`; return; }
     body.innerHTML =
-      (terms.length ? `<div class="panel rsec" id="r-terms"><h2>Термины</h2><div class="terms">${terms.map(t => `<details class="term term-detail"><summary><b>${hl(t.t, q)} <i>＋</i></b><span>Нажмите, чтобы раскрыть определение</span></summary><div class="term-expanded">${hl(t.d, q)}</div></details>`).join('')}</div></div>` : '') +
+      (terms.length ? `<div class="panel rsec" id="r-terms"><h2>Термины</h2><div class="terms">${terms.map(t => `<div class="term"><b>${hl(t.t, q)}</b><span>${hl(t.d, q)}</span></div>`).join('')}</div></div>` : '') +
       secs.map(({ sec, items }) => `
         <div class="panel rsec" id="r-${esc(sec.id)}">
           <h2><em>${sec.n}.</em> ${esc(sec.title)}</h2>
@@ -3168,21 +884,10 @@ function startSnow() {
 }
 
 /* ---------- обнаружение смены процесса после рестарта/deploy ---------- */
-let rbTimer = 0;
-function hideRestartBanner() {
-  const b = $('#restartBanner'); clearTimeout(rbTimer);
-  b.classList.remove('show'); rbTimer = setTimeout(() => b.classList.add('hidden'), 450);
-}
-function showRestartBanner() {
-  const b = $('#restartBanner'); clearTimeout(rbTimer);
-  b.classList.remove('hidden', 'show'); void b.offsetWidth;   // перезапуск анимации галочки и полоски
-  requestAnimationFrame(() => b.classList.add('show'));
-  rbTimer = setTimeout(hideRestartBanner, 7400);
-}
 async function watchServerBoot() {
   if (DEMO) return;
   const key = 'prpServerBootId';
-  $('#rbClose').onclick = hideRestartBanner;
+  const banner = $('#restartBanner');
   const check = async () => {
     try {
       const r = await fetch('/api/health', { cache:'no-store', credentials:'same-origin' }); if (!r.ok) return;
@@ -3191,7 +896,9 @@ async function watchServerBoot() {
       if (typeof data.maintenance === 'boolean' && meta.site && data.maintenance !== !!meta.site.maintenance) route(true);
       const previous = store.get(key);
       if (previous && previous !== data.bootId) {
-        showRestartBanner();
+        banner.textContent = '⚙️ Технический рестарт завершён · форум снова в сети';
+        banner.classList.remove('hidden'); requestAnimationFrame(() => banner.classList.add('show'));
+        setTimeout(() => { banner.classList.remove('show'); setTimeout(() => banner.classList.add('hidden'), 350); }, 6500);
       }
       store.set(key, data.bootId);
     } catch { /* временная недоступность во время деплоя */ }
@@ -3202,18 +909,10 @@ async function watchServerBoot() {
 (function boot() {
   $('#discordLogin').onclick = () => { session.set('prpBack', lastPage); location.href = '/auth/discord'; };
   const root = document.documentElement;
-  const backToTop = $('#backToTop');
-  const updateBackToTop = () => backToTop.classList.toggle('visible', window.scrollY > 420);
-  backToTop.onclick = () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  addEventListener('scroll', updateBackToTop, { passive: true });
-  updateBackToTop();
   $('#themeBtn').onclick = () => {
     const next = root.dataset.theme === 'light' ? 'dark' : 'light';
     root.dataset.theme = next; store.set('prpTheme', next);
   };
-  $('#bellBtn').onclick = e => { e.stopPropagation(); setBell(!notif.open); };
-  document.addEventListener('click', e => { if (notif.open && (!$('#bell').contains(e.target) || e.target.closest('a'))) setBell(false); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && notif.open) { setBell(false); $('#bellBtn').focus(); } });
   $('#topSearch').onsubmit = e => {
     e.preventDefault();
     const q = $('#topSearchQ').value.trim();
@@ -3234,9 +933,6 @@ async function watchServerBoot() {
   if (DEMO) setupDemo();
   else { api('GET', '/me').then(() => setStatus('on', 'Сервер доступен'), () => setStatus('off', 'Сервер недоступен')); watchServerBoot(); }
   addEventListener('hashchange', () => route());
-  addEventListener('pagehide', radioPageLeave);
-  startLive();
   startSnow();
-  startRadioBackgroundSync();
   route();
 })();

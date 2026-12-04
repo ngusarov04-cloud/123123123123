@@ -1620,7 +1620,7 @@ async function viewHome() {
   const galleryShots = [
     { src: 'podolsk-game-police.webp', title: 'Отдел полиции', alt: 'Здание отдела полиции в Подольске' },
     { src: 'podolsk-game-winter-houses.webp', title: 'Зимний район', alt: 'Заснеженные жилые многоэтажки Подольска' },
-    { src: 'podolsk-game-bus-stop.webp', title: 'Заснеженная остановка', alt: 'Остановка в заснеженном городском районе' },
+    { src: 'podolsk-game-bus-stop.webp', title: 'Доска объявлений', alt: 'Доска объявлений в зимнем районе Подольска' },
     { src: 'podolsk-game-sports-ground.webp', title: 'Спортплощадка зимой', alt: 'Спортивная площадка во дворе зимой' }
   ];
   render(`
@@ -2198,7 +2198,18 @@ async function viewTopic(id, keepScroll) {
     };
   }
   $('#newPostsBtn').onclick = () => { const last = $('#posts .post:last-child'); if (last) last.scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#newPostsBtn').classList.add('hidden'); };
-  const patch = async (btn, body) => { await act(btn, () => api('PATCH', url, body), 'Сохранено'); reload(); };
+  const patch = async (btn, body) => {
+    const lockChange = Object.prototype.hasOwnProperty.call(body, 'locked');
+    const saved = await act(btn, () => api('PATCH', url, body), lockChange ? (body.locked ? 'Тема закрыта' : 'Тема открыта') : 'Сохранено');
+    if (!saved) return;
+    if (lockChange && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      btn.disabled = true;
+      btn.classList.add('topic-lock-pulse');
+      setTimeout(() => { if (location.hash === '#/topic/' + enc(id)) reload(); }, 420);
+      return;
+    }
+    reload();
+  };
   // Делегирование: кнопки работают и у сообщений, пришедших позже по живой синхронизации.
   $('.panel', content).onclick = async ev => {
     const pk = ev.target.closest('.pfx-pick');
@@ -2264,7 +2275,11 @@ async function syncTopic(scrollToEnd) {
     const el = box.querySelector(`.post[data-id="${CSS.escape(p.id)}"]`);
     if (!el) {
       box.insertAdjacentHTML('beforeend', postHtml(p, i));
-      const fresh = box.lastElementChild; fresh.classList.add('fresh');
+      const fresh = box.lastElementChild;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        fresh.classList.add('fresh');
+        fresh.addEventListener('animationend', () => fresh.classList.remove('fresh'), { once: true });
+      }
       added++; if (!me || p.author.id !== me.id) fromOthers++;
     } else if (!el.classList.contains('editing') && String(p.editedAt || 0) !== el.dataset.ed) {
       el.outerHTML = postHtml(p, i);
