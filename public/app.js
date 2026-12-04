@@ -593,6 +593,20 @@ function setRadioTrackAtmosphere(track, state) {
   if (page.dataset.radioAtmosphereKey === key) return;
   page.dataset.radioAtmosphereKey = key;
   page.dataset.radioMode = state && state.mode || 'auto';
+  const backdrop = $('#radioCoverBackdrop'), backdropImage = $('#radioCoverBackdropImage');
+  if (backdrop && backdropImage) {
+    if (track && track.coverUrl) {
+      if (backdropImage.getAttribute('src') !== track.coverUrl) backdropImage.src = track.coverUrl;
+      backdrop.classList.add('is-visible');
+      backdropImage.onerror = () => {
+        if (page.dataset.radioAtmosphereKey === key) backdrop.classList.remove('is-visible');
+      };
+    } else {
+      backdropImage.removeAttribute('src');
+      backdrop.classList.remove('is-visible');
+      backdropImage.onerror = null;
+    }
+  }
   let hash = 0;
   for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   const fallback = `hsl(${hash % 360} 74% 66%)`;
@@ -2944,6 +2958,7 @@ async function viewRadio() {
   </section>`;
   render(`<div class="radio-page">
     <section class="panel radio-intro">
+      <div class="radio-cover-backdrop" id="radioCoverBackdrop" aria-hidden="true"><img id="radioCoverBackdropImage" alt=""></div>
       <div class="radio-intro-copy">
         <span class="radio-eyebrow">${radioIcon('signal')} PODOLSK RP <i></i> RADIO</span>
         <h1>Твоя волна.<br><em>Твой Подольск.</em></h1>
