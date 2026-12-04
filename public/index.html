@@ -1137,7 +1137,8 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-page .radio-order-hint { display:flex; align-items:center; gap:4px; }
 .radio-page .radio-order-hint .radio-icon-svg { width:14px; height:14px; color:var(--danger); }
 .radio-page .radio-order-list,.radio-page .radio-history-list { max-height:440px; padding-right:3px; }
-.radio-page .radio-order-row { position:relative; min-height:72px; gap:10px; margin:4px 0; padding:10px; overflow:hidden; border:1px solid transparent; border-radius:13px; background:color-mix(in srgb,var(--surface-2) 58%,transparent); animation:radioRowIn .42s both; transition:transform .2s,scale .2s,border-color .2s,background .2s,box-shadow .2s; }
+.radio-page .radio-order-row { position:relative; min-height:72px; flex-wrap:wrap; gap:10px; margin:4px 0; padding:10px; overflow:hidden; border:1px solid transparent; border-radius:13px; background:color-mix(in srgb,var(--surface-2) 58%,transparent); animation:radioRowIn .42s both; transition:transform .2s,scale .2s,border-color .2s,background .2s,box-shadow .2s; }
+.radio-page .radio-order-actions { display:flex; flex:0 0 auto; align-items:center; gap:7px; }
 .radio-page .radio-order-row:nth-child(2) { animation-delay:.035s; }
 .radio-page .radio-order-row:nth-child(3) { animation-delay:.07s; }
 .radio-page .radio-order-row:nth-child(4) { animation-delay:.105s; }

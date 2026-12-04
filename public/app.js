@@ -2819,8 +2819,9 @@ async function viewRadio() {
     return `<article class="radio-order-row" data-radio-track-id="${esc(track.id)}" data-radio-search="${esc((track.title + ' ' + track.artist + ' ' + track.uploader).toLowerCase())}">
       <div class="radio-order-art" aria-hidden="true">${track.coverUrl ? `<img src="${esc(track.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'}</div>
       <div class="radio-order-info"><strong>${esc(track.title)}</strong><span>${esc(track.artist || 'Добавил ' + track.uploader)}</span>${status}</div>
-      ${reportButton}
-      <button type="button" class="radio-favorite-button ${favorite ? 'active' : ''}" data-radio-favorite-toggle="${esc(track.id)}" aria-pressed="${favorite}" aria-label="${favorite ? 'Убрать из избранного' : 'В избранное'}" title="${favorite ? 'Убрать из избранного' : 'В избранное'}">${radioIcon('heart')}</button>${button}
+      <div class="radio-order-actions" role="group" aria-label="Действия с треком">${reportButton}
+        <button type="button" class="radio-favorite-button ${favorite ? 'active' : ''}" data-radio-favorite-toggle="${esc(track.id)}" aria-pressed="${favorite}" aria-label="${favorite ? 'Убрать из избранного' : 'В избранное'}" title="${favorite ? 'Убрать из избранного' : 'В избранное'}">${radioIcon('heart')}</button>${button}
+      </div>
     </article>`;
   }).join('');
   const libraryTracks = items.map(track => `<article class="card radio-track" data-radio-track="${esc(track.id)}">
