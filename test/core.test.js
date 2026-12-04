@@ -33,6 +33,8 @@ test('reply and role notifications are visible only to their recipient', () => {
   const profile = Core.handle(db, admin, 'GET', `/forum/members/${player.id}`).data.profile;
   assert.equal(profile.canManageRoles, true);
   assert.deepEqual(profile.roleIds, ['player']);
+  assert.equal(profile.lastSeenAt, player.lastSeenAt || player.lastLogin || null);
+  assert.equal(Core.handle(db, admin, 'GET', '/forum/members').data.members.find(u => u.id === player.id).lastSeenAt, profile.lastSeenAt);
   assert.equal(Core.handle(db, admin, 'POST', `/admin/users/${player.id}/roles`, { roleIds: ['helper'] }).status, 200);
   const changedRoles = Core.handle(db, player, 'GET', '/notifications').data.items;
   assert.ok(changedRoles.some(n => n.type === 'role_changed'));
@@ -66,6 +68,25 @@ test('system restart notices are visible to all users', () => {
     assert.equal(item.title, 'Технический рестарт');
     assert.equal(item.type, 'important');
   }
+});
+
+test('scheduled restart notices expose a validated restart time', () => {
+  const { db, player } = demo();
+  const admin = db.users['demo-webdev'];
+  const restartAt = Date.now() + 60_000;
+  const created = Core.handle(db, admin, 'POST', '/admin/notifications', {
+    type: 'important', title: 'Технический рестарт', text: 'Сохраните важные данные.', restartAt
+  });
+  assert.equal(created.status, 200);
+  assert.equal(created.data.notification.restartAt, restartAt);
+  assert.equal(Core.handle(db, player, 'GET', '/notifications').data.items.find(n => n.id === created.data.id).restartAt, restartAt);
+
+  assert.equal(Core.handle(db, admin, 'POST', '/admin/notifications', {
+    type: 'important', title: 'Технический рестарт', restartAt: Date.now() - 1
+  }).status, 400);
+  assert.equal(Core.handle(db, admin, 'POST', '/admin/notifications', {
+    type: 'important', title: 'Технический рестарт', restartAt: Date.now() + 8 * 86400000
+  }).status, 400);
 });
 
 test('media submissions accept video links, stay private, and require review permission and a rejection reason', () => {

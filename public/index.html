@@ -208,6 +208,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; flex: 1; }
 .post .acts { display: flex; gap: 6px; margin-top: 12px; justify-content: flex-end; }
 .post.first { border-color: var(--accent); }
+.post.post-target { outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent); outline-offset: 2px; }
 .field { margin: 14px 0; }
 .btnrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .btnrow.flush { margin: 0; }
@@ -673,6 +674,8 @@ body.auth-mode .site-footer { margin-top: 20px; }
 .technical-restart-banner .rb-live { background:#f0883e; box-shadow:0 0 0 0 rgba(240,136,62,.7); }
 .technical-restart-banner .rb-bar { background:linear-gradient(90deg,#f0883e,#ffd166); }
 .technical-restart-banner.show .rb-bar { animation:technicalRestartBannerBar 10s linear forwards; transform:scaleX(1); }
+.technical-restart-banner.has-countdown.show .rb-bar { animation:none; transform:scaleX(1); }
+.technical-restart-banner .restart-countdown { color:#ffd08a; font-weight:800; font-variant-numeric:tabular-nums; }
 @keyframes technicalRestartBannerBar { from { transform:scaleX(1); } to { transform:scaleX(0); } }
 @media(prefers-reduced-motion:reduce) { .radio-sound-banner::before,.radio-sound-banner .rb-live { animation:none!important; } }
 
@@ -1304,6 +1307,7 @@ a.np-item:hover { background: var(--surface-2); }
     <span class="rb-kicker"><i class="rb-live"></i>ВАЖНО</span>
     <b id="technicalRestartTitle">Технический рестарт</b>
     <span class="rb-sub" id="technicalRestartText"></span>
+    <span class="rb-sub restart-countdown" id="technicalRestartCountdown"></span>
   </div>
   <button type="button" class="rb-x" id="technicalRestartClose" aria-label="Закрыть">✕</button>
   <span class="rb-bar" aria-hidden="true"></span>

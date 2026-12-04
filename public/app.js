@@ -1295,7 +1295,7 @@ async function loadNotifs() {
     if (v) notif.seenAt = v; else { notif.seenAt = d.now; store.set('prpNotifSeen', String(d.now)); }
   }
   const fresh = d.items.filter(n => n.createdAt > prevTop && n.createdAt > notif.seenAt);
-  const restartNotice = fresh.find(n => isTechnicalRestartNotice(n) && n.createdAt > Date.now() - 60 * 60 * 1000);
+  const restartNotice = d.items.find(n => isTechnicalRestartNotice(n) && (n.restartAt ? n.restartAt > Date.now() - 10 * 60 * 1000 : n.createdAt > Date.now() - 60 * 60 * 1000));
   if (restartNotice) showTechnicalRestartBanner(restartNotice);
   if (notif.open && fresh.length) { fresh.forEach(n => notif.shown.add(n.id)); markNotifsRead(); }
   drawBell();
@@ -1595,7 +1595,7 @@ async function route(keepScroll) {
     else if (page === 'settings' && id === 'profile') await viewEditProfile();
     else if (page === 'admin' && id === 'panel') await viewPanel();
     else if (page === 'section' && id) await viewSection(id);
-    else if (page === 'topic' && id) await viewTopic(id, keepScroll);
+    else if (page === 'topic' && id) await viewTopic(id, keepScroll, query);
     else if (page === 'new' && id) await viewNew(id);
     else if (page === 'new') await viewPick();
     else if (page === 'player' && id) await viewPlayer(id);
@@ -1673,7 +1673,7 @@ async function viewHome() {
 }
 
 /* ---------- игроки ---------- */
-const memberCards = members => members.map(u => `<a href="#/player/${esc(u.id)}" class="card user-row member-link">${avatar(u.name, u.avatar, '', u.deco)}<div class="grow">${nick(u, 'b')} ${tagBadge(u)} ${u.online ? '<i class="dot" title="На форуме"></i>' : ''}${u.status ? `<span class="member-status">«${esc(u.status)}»</span>` : ''}<div class="small muted">Сообщений: ${u.posts}${u.since ? ' · с ' + day(u.since) : ''}${u.gameNick ? ' · в игре: ' + esc(u.gameNick) : ''}</div></div><span class="tags" style="margin:0;justify-content:flex-end">${roleTags(u)}</span></a>`).join('');
+const memberCards = members => members.map(u => `<a href="#/player/${esc(u.id)}" class="card user-row member-link">${avatar(u.name, u.avatar, '', u.deco)}<div class="grow">${nick(u, 'b')} ${tagBadge(u)} ${u.online ? '<i class="dot" title="На форуме"></i>' : ''}${u.status ? `<span class="member-status">«${esc(u.status)}»</span>` : ''}<div class="small muted">Сообщений: ${u.posts}${u.since ? ' · с ' + day(u.since) : ''}${u.online ? ' · сейчас в сети' : u.lastSeenAt ? ' · был(а) ' + ago(u.lastSeenAt) : ''}${u.gameNick ? ' · в игре: ' + esc(u.gameNick) : ''}</div></div><span class="tags" style="margin:0;justify-content:flex-end">${roleTags(u)}</span></a>`).join('');
 async function viewMembers(query = '') {
   const first = await get('/forum/members?q=' + enc(query));
   setTitle('Игроки'); setActive('members');
@@ -1776,6 +1776,7 @@ async function viewPlayer(id, keepScroll = false) {
           <div><b>${u.topics}</b><span>создано тем</span></div>
           <div><b>${u.since ? day(u.since) : '—'}</b><span>на форуме с</span></div>
           <div><b>${u.online ? 'В сети' : 'Не в сети'}</b><span>статус</span></div>
+          <div><b title="${u.lastSeenAt ? esc(fullDate(u.lastSeenAt)) : ''}">${u.lastSeenAt ? ago(u.lastSeenAt) : '—'}</b><span>последний визит</span></div>
         </div>
       </div>
       ${u.isMe && !me.banned ? `<div class="profile-actions btnrow flush" style="flex-direction:column;align-items:stretch"><a class="btn" href="#/settings/profile">✏️ Редактировать профиль</a>${DEMO ? '' : '<button type="button" class="sm" id="dSync">🔄 Обновить из Discord</button>'}</div>` : ''}
@@ -1892,6 +1893,8 @@ async function viewEditProfile() {
 async function viewPanel() {
   if (!hasPanel()) return render(`<div class="panel">${emptyBox('Нет доступа', 'Панель управления доступна только команде проекта.')}</div>`);
   const s = meta.site || {};
+  const restartDefault = new Date(Date.now() + 15 * 60 * 1000);
+  const restartDefaultValue = new Date(restartDefault.getTime() - restartDefault.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   setTitle('Панель управления'); setActive('none');
   if (can('notify')) await loadNotifs();
   const tiles = [
@@ -1935,6 +1938,7 @@ async function viewPanel() {
           ? 'Обычные посетители видят страницу «Технические работы. Пожалуйста, подождите». Персонал проекта продолжает пользоваться форумом.'
           : 'После включения все обычные посетители увидят страницу ожидания. У персонала останется полный доступ. Состояние сохраняется в базе и переживает перезапуск сервера.'}</p>
         <div class="field"><label for="mMsg">Сообщение для посетителей (необязательно)</label><textarea id="mMsg" maxlength="300" rows="3" placeholder="Например: Обновляем систему жалоб. Ориентировочно до 18:00 МСК.">${esc(s.maintenanceMsg)}</textarea></div>
+        <div class="field"><label for="restartAt">Время технического рестарта</label><input id="restartAt" type="datetime-local" value="${restartDefaultValue}" required><div class="hint">Время отображается в вашем часовом поясе. После отправки участники увидят обратный отсчёт.</div></div>
         <div class="btnrow">${s.maintenance
           ? '<button type="button" class="big maint-off" id="mToggle" data-on="">✅ Отключить технические работы</button><button type="button" class="sm" id="mSave">Обновить сообщение</button>'
           : '<button type="button" class="big maint-on" id="mToggle" data-on="1">🛠 Включить технические работы</button>'}
@@ -1967,8 +1971,10 @@ async function viewPanel() {
   if (ms) ms.onclick = async () => { if (await act(ms, () => api('POST', '/admin/maintenance', { enabled: true, message: $('#mMsg').value }), 'Сообщение обновлено')) reload(); };
   const rn = $('#restartNotice');
   if (rn) rn.onclick = async () => {
-    if (!confirm('Отправить всем игрокам уведомление о скором техническом рестарте?')) return;
-    const notice = { type: 'important', title: 'Технический рестарт', text: 'Скоро будет технический рестарт. Сохраните важные данные: форум и игровые сервисы могут ненадолго стать недоступны.' };
+    const restartAt = new Date($('#restartAt').value).getTime();
+    if (!Number.isSafeInteger(restartAt) || restartAt <= Date.now()) return toast('Укажите будущее время рестарта', 'err');
+    if (!confirm(`Предупредить всех о техническом рестарте ${fullDate(restartAt)}?`)) return;
+    const notice = { type: 'important', title: 'Технический рестарт', text: 'Запланирован технический рестарт. Сохраните важные данные: форум и игровые сервисы могут ненадолго стать недоступными.', restartAt };
     if (await act(rn, () => api('POST', '/admin/notifications', notice), 'Игроки предупреждены о техническом рестарте')) reload();
   };
   const sf = $('#siteForm');
@@ -2150,7 +2156,7 @@ async function viewNew(sectionId) {
 }
 
 /* ---------- тема ---------- */
-async function viewTopic(id, keepScroll) {
+async function viewTopic(id, keepScroll, query = {}) {
   const { topic: t, posts } = await get('/forum/topics/' + enc(id));
   setTitle(t.title); setActive('section/' + t.sectionId);
   const banned = !!me && me.banned, c = t.can, url = '/forum/topics/' + enc(id);
@@ -2193,6 +2199,15 @@ async function viewTopic(id, keepScroll) {
     </div>
     <button type="button" id="newPostsBtn" class="primary new-posts hidden">↓ Новые сообщения</button>`, keepScroll);
 
+  if (query.post) {
+    const target = document.getElementById('post-' + query.post);
+    if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.add('post-target');
+    setTimeout(() => target.classList.remove('post-target'), 2400);
+    }
+  }
+
   const rf = $('#replyForm');
   if (rf) {
     $('#rc').oninput = e => $('#rcc').textContent = e.target.value.length;
@@ -2227,6 +2242,23 @@ async function viewTopic(id, keepScroll) {
     if (pk) { if (pk.getAttribute('aria-pressed') !== 'true') patch(pk, { prefixId: pk.dataset.pfx }); return; }
     const b = ev.target.closest('button[data-act]'); if (!b) return;
     const a = b.dataset.act, post = b.closest('.post'), T = topicState.t;
+    if (a === 'quote') {
+      const p = topicState.posts.find(x => x.id === post.dataset.id);
+      if (!p) return;
+      const textNode = $('.text', post);
+      const selection = window.getSelection();
+      const selectedText = selection && textNode && textNode.contains(selection.anchorNode) ? selection.toString().trim() : '';
+      const quotedText = selectedText || p.content;
+      const source = `${location.origin}/#/topic/${enc(topicState.id)}?post=${enc(p.id)}`;
+      const quote = `Цитата — ${p.author.name}:\n${quotedText}\n\nИсточник: ${source}\n\n`;
+      const editor = $('#rc');
+      if (!editor) return toast('Ответ в этой теме недоступен', 'err');
+      editor.value = editor.value ? `${editor.value}\n\n${quote}` : quote;
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      editor.focus();
+      editor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     if (a === 'pin') return patch(b, { pinned: !T.pinned });
     if (a === 'lock') {
       if (!T.locked && !T.can.close && !confirm('Закрыть тему? Открыть её сможет только команда проекта.')) return;
@@ -2258,13 +2290,14 @@ let topicState = null;
 const topicHeadKey = t => JSON.stringify([t.title, t.locked, t.pinned, t.prefix && t.prefix.id, t.can]);
 function postHtml(p, i) {
   const banned = !!me && me.banned;
-  return `<article class="post ${i === 0 ? 'first' : ''}" data-id="${esc(p.id)}" data-ed="${p.editedAt || 0}">
+  const canReply = !!(topicState && topicState.t && topicState.t.can.reply);
+  return `<article class="post ${i === 0 ? 'first' : ''}" id="post-${esc(p.id)}" data-id="${esc(p.id)}" data-ed="${p.editedAt || 0}">
     <div class="author"><a class="profile-author" href="#/player/${esc(p.author.id)}">${avatar(p.author.name, p.author.avatar, 'lg', p.author.deco)}${nick(p.author, 'b')}</a>${tagBadge(p.author)}<span class="tags" style="justify-content:center;margin:0">${roleTags(p.author)}</span><span class="small muted">Сообщений: ${p.authorPosts}${p.authorSince ? `<br>С нами с ${day(p.authorSince)}` : ''}</span></div>
     <div class="body">
       <div class="meta"><span>${i === 0 ? 'Автор темы' : 'Ответ #' + i}</span><span title="${esc(fullDate(p.createdAt))}">${ago(p.createdAt)}${p.editedAt ? ' · изменено ' + ago(p.editedAt) : ''}</span></div>
       <div class="text">${formatMessage(p.content)}</div>
       ${mediaHtml(p.attachments)}
-      ${!banned && (p.canEdit || p.canDelete) ? `<div class="acts">${p.canEdit ? '<button class="ghost sm" data-act="edit">Изменить</button>' : ''}${p.canDelete ? '<button class="ghost sm danger" data-act="delpost">Удалить</button>' : ''}</div>` : ''}
+      ${!banned && (canReply || p.canEdit || p.canDelete) ? `<div class="acts">${canReply ? '<button class="ghost sm" data-act="quote">Цитировать</button>' : ''}${p.canEdit ? '<button class="ghost sm" data-act="edit">Изменить</button>' : ''}${p.canDelete ? '<button class="ghost sm danger" data-act="delpost">Удалить</button>' : ''}</div>` : ''}
     </div>
   </article>`;
 }
@@ -3206,11 +3239,13 @@ function showRestartBanner() {
   requestAnimationFrame(() => b.classList.add('show'));
   rbTimer = setTimeout(hideRestartBanner, 7400);
 }
-let technicalRestartBannerTimer = 0, technicalRestartBannerId = '';
+let technicalRestartBannerTimer = 0, technicalRestartBannerCountdown = 0, technicalRestartBannerId = '';
 function hideTechnicalRestartBanner() {
   const banner = $('#technicalRestartBanner');
   if (!banner) return;
   clearTimeout(technicalRestartBannerTimer);
+  clearInterval(technicalRestartBannerCountdown);
+  banner.classList.remove('has-countdown');
   banner.classList.remove('show');
   technicalRestartBannerTimer = setTimeout(() => banner.classList.add('hidden'), 450);
 }
@@ -3219,13 +3254,37 @@ function showTechnicalRestartBanner(notice) {
   if (!banner || notice.id === technicalRestartBannerId) return;
   technicalRestartBannerId = notice.id;
   clearTimeout(technicalRestartBannerTimer);
+  clearInterval(technicalRestartBannerCountdown);
   $('#technicalRestartTitle').textContent = notice.title;
   $('#technicalRestartText').textContent = notice.text || 'Скоро будет технический рестарт. Сохраните важные данные.';
+  const countdown = $('#technicalRestartCountdown');
+  const restartAt = Number(notice.restartAt);
+  if (Number.isSafeInteger(restartAt) && restartAt > 0) {
+    banner.classList.add('has-countdown');
+    const updateCountdown = () => {
+      const secondsLeft = Math.max(0, Math.ceil((restartAt - Date.now()) / 1000));
+      const days = Math.floor(secondsLeft / 86400);
+      const hours = Math.floor((secondsLeft % 86400) / 3600);
+      const minutes = Math.floor((secondsLeft % 3600) / 60);
+      const seconds = secondsLeft % 60;
+      const parts = [];
+      if (days) parts.push(days + ' д');
+      if (hours || days) parts.push(hours + ' ч');
+      if (minutes || hours || days) parts.push(minutes + ' мин');
+      parts.push(seconds + ' сек');
+      countdown.textContent = `${secondsLeft ? 'До рестарта' : 'Время рестарта наступило'} · ${fullDate(restartAt)}${secondsLeft ? ' · ' + parts.join(' ') : ''}`;
+    };
+    updateCountdown();
+    technicalRestartBannerCountdown = setInterval(updateCountdown, 1000);
+  } else {
+    banner.classList.remove('has-countdown');
+    countdown.textContent = '';
+  }
   $('#technicalRestartClose').onclick = hideTechnicalRestartBanner;
   banner.classList.remove('hidden', 'show');
   void banner.offsetWidth;
   requestAnimationFrame(() => banner.classList.add('show'));
-  technicalRestartBannerTimer = setTimeout(hideTechnicalRestartBanner, 10000);
+  if (!Number.isSafeInteger(restartAt) || restartAt <= 0) technicalRestartBannerTimer = setTimeout(hideTechnicalRestartBanner, 10000);
 }
 let radioSoundBannerTimer = 0;
 function hideRadioSoundBanner() {

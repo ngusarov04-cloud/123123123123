@@ -286,7 +286,7 @@
   }
 
   /* ---------- уведомления (колокольчик) ---------- */
-  const pubNote = (db, n) => { const a = db.users[n.authorId]; return { id: n.id, type: n.type, title: n.title, text: n.text || '', link: n.link || '', createdAt: n.createdAt, author: a ? nameOf(a) : 'Администрация' }; };
+  const pubNote = (db, n) => { const a = db.users[n.authorId]; return { id: n.id, type: n.type, title: n.title, text: n.text || '', link: n.link || '', createdAt: n.createdAt, restartAt: n.restartAt || null, author: a ? nameOf(a) : 'Администрация' }; };
   const isLink = s => /^#\//.test(s) || isUrl(s);
   function notifyUser(db, userId, type, title, text, link) {
     const recipient = db.users[userId];
@@ -433,8 +433,11 @@
       const title = text(body.title, 'Заголовок', 3, 80), msg = clamp(body.text, 500), link = clamp(body.link, 300);
       if (String(body.text || '').trim().length > 500) throw new HttpError(400, 'Текст: максимум 500 симв.');
       need(!link || isLink(link), 400, 'Ссылка должна начинаться с https:// или #/');
+      const createdAt = Date.now();
+      const restartAt = body.restartAt == null ? null : Number(body.restartAt);
+      need(restartAt === null || (Number.isSafeInteger(restartAt) && restartAt > createdAt && restartAt <= createdAt + 7 * 86400000), 400, 'Время рестарта должно быть в будущем, не более чем через 7 дней');
       db.notifications = db.notifications || [];
-      const n = { id: nextId(db, 'n'), type: body.type, title, text: msg, link, createdAt: Date.now(), authorId: me.id };
+      const n = { id: nextId(db, 'n'), type: body.type, title, text: msg, link, createdAt, restartAt, authorId: me.id };
       db.notifications.push(n);
       if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
       me.notifSeenAt = n.createdAt;   // свои уведомления отправителю непрочитанными не приходят
@@ -647,7 +650,7 @@
       const all = realUsers(db).filter(u => !u.banned);
       const found = all.filter(u => !s || (nameOf(u) + ' ' + (u.username || '') + ' ' + (u.displayName || '') + ' ' + (u.gameNick || '')).toLowerCase().includes(s));
       const members = found.sort(byRank(db)).slice(0, 200)
-        .map(u => Object.assign(brief(db, u.id), { posts: count[u.id] || 0, since: u.createdAt || null, online: isOnline(u), status: u.status || '', gameNick: u.gameNick || '' }));
+        .map(u => Object.assign(brief(db, u.id), { posts: count[u.id] || 0, since: u.createdAt || null, online: isOnline(u), lastSeenAt: u.lastSeenAt || u.lastLogin || null, status: u.status || '', gameNick: u.gameNick || '' }));
       return { members, total: all.length, query: s };
     }
 
@@ -716,7 +719,7 @@
         .sort((a, b) => b.lastPostAt - a.lastPostAt).slice(0, 6).map(t => topicRow(db, t));
       return { profile: {
         id: u.id, name: nameOf(u), username: u.username, avatar: u.avatar || null,
-        role: pubRole(role), roles: rolesOf(db, u).map(pubRole), since: u.createdAt || null, online: isOnline(u),
+        role: pubRole(role), roles: rolesOf(db, u).map(pubRole), since: u.createdAt || null, online: isOnline(u), lastSeenAt: u.lastSeenAt || u.lastLogin || null,
         posts: userPosts.length, topics: topicIds.size,
         staff: isStaffUser(db, u), recentTopics,
         status: u.status || '', about: u.about || '', gameNick: u.gameNick || '', accent: u.accent || '',
