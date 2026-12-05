@@ -1,0 +1,111 @@
+/* ==========================================================
+   PODOLSK RP · тема «Вечерний Подольск»
+   Подключается ПОСЛЕ основного <style> в index.html.
+   Чтобы откатить оформление — уберите одну строку <link>.
+   Идея: асфальт и бетон, дорожная разметка в шапке,
+   заголовки разделов как дорожные указатели города.
+========================================================== */
+@import url("https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=PT+Sans+Narrow:wght@400;700&display=swap");
+
+:root {
+  --bg: #121417; --header: #16181c; --surface: #1b1e23; --surface-2: #23272e; --surface-3: #2d323b;
+  --border: #333842; --text: #f1efe9; --text-muted: #a5a8ae; --text-dim: #777b83;
+  --accent: #6fa8ff; --accent-hover: #9cc3ff; --accent-ink: #0a1426; --accent-bg: rgba(111,168,255,.14);
+  --lamp: #ffb020;          /* натриевая лампа: главные действия и «в эфире» */
+  --lamp-ink: #1a1200;
+  --sign: #1d5bbf;          /* синий городской указатель */
+  --font: "Golos Text", "Segoe UI", Roboto, Arial, sans-serif;
+  --display: "PT Sans Narrow", "Arial Narrow", "Segoe UI", sans-serif;
+}
+:root[data-theme="light"] {
+  --bg: #e8e6e1; --header: #f6f5f1; --surface: #fbfaf7; --surface-2: #efede8; --surface-3: #e2dfd8;
+  --border: #cfcbc2; --text: #1b1d22; --text-muted: #56595f; --text-dim: #7a7d83;
+  --accent: #1a56b0; --accent-hover: #123f86; --accent-ink: #ffffff; --accent-bg: rgba(26,86,176,.10);
+  --lamp: #e39a00; --lamp-ink: #1a1200;
+}
+
+body { letter-spacing: .005em; }
+body::before { background: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 7%, transparent), transparent 280px); }
+:root[data-theme="light"] body::before { opacity: .6; }
+h1, h2, h3 { font-family: var(--display); letter-spacing: .01em; }
+.panel h1 { font-size: 26px; font-weight: 700; }
+.panel h2 { font-size: 18px; }
+
+/* ---------- шапка: разметка дороги ---------- */
+.top { box-shadow: 0 1px 0 var(--border); }
+.top::after { content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 2px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--lamp) 0 22px, transparent 22px 40px); opacity: .75; }
+.brand { font: 700 20px var(--display); letter-spacing: .02em; }
+.brand em { font-style: normal; margin-left: 3px; padding: 1px 7px 2px; border-radius: 5px; background: var(--sign); color: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.92); }
+.brand-logo img { border-radius: 9px; box-shadow: 0 0 0 2px var(--surface-3); }
+.brand-text small { letter-spacing: .06em; text-transform: none; font-size: 11px; }
+
+/* ---------- боковое меню ---------- */
+.sidebar { background: var(--surface); border-color: var(--border); border-radius: 12px; box-shadow: none; backdrop-filter: none; }
+.sidebar-label { letter-spacing: .04em; text-transform: none; font-size: 11px; }
+.sidebar-label::before { background: var(--lamp); box-shadow: 0 0 10px color-mix(in srgb, var(--lamp) 70%, transparent); }
+.sidebar a { border-radius: 8px; }
+.sidebar a:hover { transform: none; }
+.sidebar a:hover .nav-icon { color: var(--lamp); background: color-mix(in srgb, var(--lamp) 14%, transparent); transform: none; }
+.sidebar a.active { color: var(--text); background: var(--surface-3); border-color: var(--border); box-shadow: inset 3px 0 var(--lamp); }
+.sidebar a.active .nav-icon { color: var(--lamp); }
+
+/* ---------- кнопки и поля ---------- */
+button, .btn { border-radius: 8px; }
+button.primary { background: var(--lamp); border-color: var(--lamp); color: var(--lamp-ink); }
+button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--lamp) 86%, #fff); border-color: color-mix(in srgb, var(--lamp) 70%, #fff); }
+input, textarea, select { border-radius: 8px; }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.new-posts { background: var(--lamp); border-color: var(--lamp); color: var(--lamp-ink); box-shadow: 0 10px 26px rgba(0,0,0,.4); }
+
+/* ---------- карточки: меньше «SaaS-скруглений» ---------- */
+.panel, .board, .card, .post, .row, .rule, .term, .team-card, .cp-tile { border-radius: 8px; }
+img { border-radius: 8px; }
+.avatar { border-radius: 50%; }
+.avatar.xl { border-radius: 14px; }
+.ico { border-radius: 8px; background: var(--surface-3); }
+
+/* ---------- разделы: заголовок как дорожный указатель ---------- */
+.board { border-radius: 10px; }
+.board > h2 { padding: 13px 20px; background: var(--sign); color: #fff; font-size: 17px; font-weight: 700; letter-spacing: .02em;
+  box-shadow: inset 0 0 0 2px var(--sign), inset 0 0 0 3.5px rgba(255,255,255,.92); }
+.board > h2::before { display: none; }
+.forum:hover { background: var(--surface-2); }
+.forum::after { background: linear-gradient(100deg, transparent, rgba(255,176,32,.05), transparent); }
+.forum:hover h3 { color: var(--accent); }
+.row:hover { border-color: var(--lamp); }
+.row.pinned { border-color: color-mix(in srgb, var(--lamp) 55%, var(--border)); }
+.post.first { border-color: var(--lamp); }
+
+/* ---------- главный экран ---------- */
+.hero { border-radius: 10px; padding: 40px 34px; background: #14161a; box-shadow: none; border: 1px solid var(--border); }
+.hero:hover { box-shadow: none; }
+.hero::before { filter: grayscale(1) brightness(.9) contrast(1.05); background-position: center 60%; }
+.hero::after { background: linear-gradient(100deg, rgba(18,20,23,.96) 0%, rgba(18,20,23,.78) 55%, rgba(18,20,23,.35) 100%); }
+.hero h2 { font: 700 clamp(34px, 5vw, 56px)/1.02 var(--display); letter-spacing: 0; max-width: 640px; }
+.hero p { color: #d8d5cc; font-size: 16px; }
+.hero-stats b { font: 700 26px var(--display); }
+.hero-stats span { color: #b9b6ad; }
+.home-gallery { background: var(--surface); }
+
+/* ---------- радио ---------- */
+.radio-footer-kicker, .radio-onair-label { color: var(--lamp); letter-spacing: .06em; text-transform: none; }
+.radio-sound-cta { background: var(--lamp); border-color: var(--lamp); color: var(--lamp-ink); box-shadow: none; }
+.radio-sound-banner .rb-bar { background: var(--lamp); }
+.radio-intro { background: linear-gradient(115deg, var(--surface), color-mix(in srgb, var(--lamp) 6%, var(--surface))); }
+
+/* ---------- футер и прочее ---------- */
+.site-footer { background: var(--header); border-top-color: var(--border); box-shadow: none; }
+.foot-col { border-radius: 10px; background: var(--surface); }
+.foot-col h3 { letter-spacing: .03em; text-transform: none; font-size: 13px; }
+.foot-col h3::before { background: var(--lamp); box-shadow: none; }
+.primerp { font-family: var(--display); letter-spacing: .02em; }
+.auth-shell { border-radius: 12px; }
+
+@media (max-width: 560px) {
+  .panel h1 { font-size: 22px; }
+  .hero { padding: 26px 20px; }
+  .board > h2 { padding: 11px 16px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .top::after { opacity: .5; } }
