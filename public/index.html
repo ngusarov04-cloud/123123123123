@@ -668,13 +668,20 @@ body.auth-mode .site-footer { margin-top: 20px; }
   .rb-ring, .rb-check { animation: none !important; stroke-dashoffset: 0 !important; }
   .rb-spark { display: none; } .rb-bar { animation: none !important; }
 }
-.radio-sound-banner { left:auto; right:20px; width:min(420px,calc(100vw - 32px)); transform:translateX(24px) translateY(-8px) scale(.98); border-color:rgba(110,168,255,.55); box-shadow:0 20px 54px rgba(0,0,0,.5),0 0 0 1px rgba(110,168,255,.16),0 0 44px -8px rgba(110,168,255,.38); }
-.radio-sound-banner.show { transform:translateX(0) translateY(0) scale(1); }
-@media(max-width:860px) { .radio-sound-banner { top:auto; bottom:16px; right:12px; width:min(420px,calc(100vw - 24px)); } }
-.radio-sound-banner::before { background:radial-gradient(140px 90px at 34px 50%,rgba(110,168,255,.3),transparent 70%),linear-gradient(100deg,transparent 30%,rgba(167,139,250,.15) 50%,transparent 70%); }
-.radio-sound-banner .rb-icon { border:1px solid rgba(110,168,255,.4); border-radius:50%; background:rgba(110,168,255,.12); color:#8cc0ff; font-size:25px; }
-.radio-sound-banner .rb-kicker { color:#8cc0ff; }
-.radio-sound-banner .rb-live { background:#6ea8ff; box-shadow:0 0 0 0 rgba(110,168,255,.7); }
+.radio-sound-banner { left:auto; top:78px; right:20px; bottom:auto; display:grid; grid-template-columns:42px minmax(0,1fr) max-content; align-items:center; gap:11px; width:min(460px,calc(100vw - 32px)); padding:12px 44px 15px 12px; border-color:rgba(110,168,255,.46); border-radius:16px; background:linear-gradient(135deg,rgba(18,30,53,.98),rgba(12,17,34,.98)); box-shadow:0 18px 48px rgba(0,0,0,.48),0 0 0 1px rgba(110,168,255,.1),0 0 30px -12px rgba(110,168,255,.42); transform:translateX(20px) translateY(-6px) scale(.98); transition:opacity .22s ease,transform .28s cubic-bezier(.2,1.15,.4,1); }
+.radio-sound-banner.show { opacity:1; pointer-events:auto; transform:translateX(0) translateY(0) scale(1); }
+@media(max-width:860px) { .radio-sound-banner { top:auto; bottom:16px; right:12px; width:min(460px,calc(100vw - 24px)); } }
+.radio-sound-banner::before { background:radial-gradient(120px 80px at 28px 50%,rgba(110,168,255,.2),transparent 72%),linear-gradient(100deg,transparent 30%,rgba(167,139,250,.12) 50%,transparent 70%); }
+.radio-sound-mark { position:relative; display:grid; width:42px; height:42px; place-items:center; border:1px solid rgba(110,168,255,.32); border-radius:13px; background:linear-gradient(145deg,rgba(110,168,255,.2),rgba(167,139,250,.12)); color:#9bc8ff; }
+.radio-sound-mark svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.radio-sound-copy { position:relative; display:grid; min-width:0; gap:2px; }
+.radio-sound-copy .rb-kicker { color:#9bc8ff; }
+.radio-sound-copy .rb-live { background:#6ea8ff; box-shadow:0 0 0 0 rgba(110,168,255,.7); }
+.radio-sound-copy b { font:800 13px/1.3 var(--font); color:#fff; }
+.radio-sound-copy .rb-sub { font-size:11px; line-height:1.4; }
+.radio-sound-cta { position:relative; min-height:34px; padding:6px 10px; border:1px solid rgba(137,180,255,.55); border-radius:10px; background:linear-gradient(135deg,#367bf5,#735cf3); color:#fff; font:800 10px var(--font); white-space:nowrap; box-shadow:0 5px 16px rgba(73,115,239,.25); transition:transform .18s,filter .18s; }
+.radio-sound-cta:hover:not(:disabled) { transform:translateY(-1px); filter:brightness(1.08); }
+.radio-sound-banner .rb-x { z-index:1; top:6px; right:6px; width:24px; height:24px; font-size:11px; }
 .radio-sound-banner .rb-bar { background:linear-gradient(90deg,#6ea8ff,#a78bfa); }
 .radio-sound-banner.show .rb-bar { animation:radioSoundBannerBar 3s linear forwards; transform:scaleX(1); }
 @keyframes radioSoundBannerBar { from { transform:scaleX(1); } to { transform:scaleX(0); } }
@@ -688,7 +695,7 @@ body.auth-mode .site-footer { margin-top: 20px; }
 .technical-restart-banner.has-countdown.show .rb-bar { animation:none; transform:scaleX(1); }
 .technical-restart-banner .restart-countdown { color:#ffd08a; font-weight:800; font-variant-numeric:tabular-nums; }
 @keyframes technicalRestartBannerBar { from { transform:scaleX(1); } to { transform:scaleX(0); } }
-@media(prefers-reduced-motion:reduce) { .radio-sound-banner::before,.radio-sound-banner .rb-live { animation:none!important; } }
+@media(prefers-reduced-motion:reduce) { .radio-sound-banner::before,.radio-sound-banner .rb-live,.radio-sound-banner .rb-bar,.radio-page .radio-order-row,.radio-page .radio-queue-row { animation:none!important; } .radio-sound-banner,.radio-sound-cta { transition:none; } }
 
 /* ===== колокольчик и уведомления ===== */
 .bell { position: relative; }
@@ -993,6 +1000,9 @@ a.np-item:hover { background: var(--surface-2); }
 .radio-order-info strong,.radio-history-info strong { overflow:hidden; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
 .radio-order-info > span,.radio-history-info > span { overflow:hidden; color:var(--text-muted); font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
 .radio-order-info .radio-request-state { color:var(--accent); font-size:9px; }
+.radio-page .radio-order-row.is-queued { border-color:color-mix(in srgb,var(--success) 28%,var(--border)); background:color-mix(in srgb,var(--success) 5%,var(--surface-2)); }
+.radio-page .radio-order-row.is-just-queued { animation:radioRequestAdded .55s cubic-bezier(.2,1.3,.4,1); }
+@keyframes radioRequestAdded { 0% { transform:scale(.97); box-shadow:0 0 0 0 color-mix(in srgb,var(--success) 34%,transparent); } 55% { transform:scale(1.012); box-shadow:0 0 0 7px transparent; } 100% { transform:scale(1); } }
 .radio-request-button { display:grid; width:34px; height:34px; flex:0 0 34px; place-items:center; padding:0; border:1px solid color-mix(in srgb,var(--accent) 45%,var(--border)); border-radius:50%; background:var(--accent-bg); color:var(--accent); font:600 21px/1 var(--font); text-decoration:none; cursor:pointer; transition:transform .18s,background .18s,color .18s; }
 .radio-request-button:hover:not(:disabled) { transform:scale(1.08); background:var(--accent); color:var(--accent-ink); }
 .radio-request-button:disabled { border-color:var(--border); background:var(--surface-2); color:var(--success); cursor:default; }
@@ -1108,6 +1118,8 @@ body:has(.radio-page) #snow { display:none; }
 .radio-queue-info strong,.radio-report-info strong { overflow:hidden; color:var(--text); font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
 .radio-queue-info span,.radio-report-info span { overflow:hidden; color:var(--text-muted); font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
 .radio-queue-eta { color:var(--accent); font-size:10px; font-weight:800; white-space:nowrap; }
+.radio-queue-row.is-new { animation:radioQueueAdded .55s cubic-bezier(.2,1.3,.4,1); background:color-mix(in srgb,var(--success) 7%,transparent); }
+@keyframes radioQueueAdded { 0% { opacity:.45; transform:translateX(8px); } 100% { opacity:1; transform:translateX(0); } }
 .radio-skip-notice { margin:0 0 12px; padding:10px 12px; border:1px solid color-mix(in srgb,#ffba66 35%,var(--border)); border-radius:11px; background:color-mix(in srgb,#ffba66 9%,var(--surface-2)); color:var(--text-muted); font-size:11px; }
 .radio-skip-notice b { color:#ffca80; }
 .radio-report-button { display:grid; width:27px; height:27px; flex:0 0 27px; place-items:center; border:1px solid color-mix(in srgb,#ffba66 30%,var(--border)); border-radius:8px; background:color-mix(in srgb,#ffba66 8%,var(--surface-2)); color:#ffca80; font-size:13px; font-weight:900; }
@@ -1382,12 +1394,13 @@ body:has(.radio-page) #snow { display:none; }
 </div>
 
 <div id="radioSoundBanner" class="restart-banner radio-sound-banner hidden" role="status" aria-live="polite">
-  <div class="rb-icon" aria-hidden="true">🔊</div>
-  <div class="rb-text">
-    <span class="rb-kicker"><i class="rb-live"></i>РАДИО · ПОДСКАЗКА</span>
-    <b>Не работает звук?</b>
-    <span class="rb-sub">Спустись вниз и нажми кнопку «Включить звук».</span>
+  <div class="radio-sound-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg></div>
+  <div class="radio-sound-copy">
+    <span class="rb-kicker"><i class="rb-live"></i>ЗВУК РАДИО</span>
+    <b>Эфир готов к прослушиванию</b>
+    <span class="rb-sub">Включите звук — музыка запустится только по вашему нажатию.</span>
   </div>
+  <button type="button" class="radio-sound-cta" id="radioSoundBannerEnable">Включить эфир</button>
   <button type="button" class="rb-x" id="radioSoundBannerClose" aria-label="Закрыть">✕</button>
   <span class="rb-bar" aria-hidden="true"></span>
 </div>
