@@ -1,7 +1,9 @@
 'use strict';
 /* ============================================================
-   PODOLSK RP · СЕРВЕР ФОРУМА
-   Нужен Node.js 18+ и зависимости из package.json.   Запуск: node server.js
+   PODOLSK RP · СЕРВЕР ФОРУМА (ЗАЩИЩЁННАЯ ВЕРСИЯ)
+   Требуется Node.js 18.17+.
+   Запуск: node server.js
+   Переменные окружения — см. README в конце файла.
 ============================================================ */
 const http = require('http');
 const fs = require('fs');
@@ -11,6 +13,7 @@ const Core = require('./public/core.js');
 const parseByteRange = require('./byte-range.js');
 const { Client, GatewayIntentBits } = require('discord.js');
 
+/* ---------- .env ---------- */
 (function loadEnv() {
   try {
     fs.readFileSync(path.join(__dirname, '.env'), 'utf8').split(/\r?\n/).forEach(line => {
@@ -19,6 +22,7 @@ const { Client, GatewayIntentBits } = require('discord.js');
     });
   } catch { /* .env необязателен */ }
 })();
+
 const env = process.env;
 const PORT = +env.PORT || 3000;
 const BASE_URL = (env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
@@ -50,12 +54,27 @@ const DATA_FILE = path.resolve(__dirname, env.DATA_FILE || 'data/forum.json');
 const DATABASE_URL = env.DATABASE_URL || env.POSTGRES_URL || '';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SESSION_DAYS = 30;
-/** Вложения: лимиты (можно поменять в .env). */
 const UPLOAD = { imageMax: Math.round((+env.MAX_IMAGE_MB || 10) * 1048576), videoMax: Math.round((+env.MAX_VIDEO_MB || 40) * 1048576), perPost: Core.MAX_ATT };
 const UPLOAD_DIR = path.join(path.dirname(DATA_FILE), 'uploads');
-/** Уникальный ID запуска — клиент по нему понимает, что сервер перезапустили. */
 const BOOT_ID = crypto.randomBytes(8).toString('hex');
 let GUILD_ID = env.GUILD_ID || '';
+const ON_RAILWAY = !!(env.RAILWAY_ENVIRONMENT || env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_PROJECT_ID);
+const TRUST_PROXY = ON_RAILWAY || env.TRUST_PROXY === 'true';
+
+/* ---------- жёсткие лимиты ---------- */
+const LIMITS = {
+  apiReadPerMin: 60,        // обычные GET /api/*
+  apiMutatePerMin: 20,      // POST/DELETE /api/*
+  authPerMin: 5,            // OAuth start/callback
+  uploadPerMin: 10,         // любые загрузки
+  jsonBodyBytes: 64 * 1024, // JSON тело запроса
+  textMax: 2000,            // длина сообщения/темы
+  urlMax: 2048,
+  headerCount: 100,
+  headerSize: 16 * 1024,
+  ssePerIp: 8,
+  rateMapMaxEntries: 50_000
+};
 
 /* ---------- база ---------- */
 let db;
@@ -63,7 +82,7 @@ let pgPool = null;
 try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); console.log('Локальная копия базы загружена:', DATA_FILE); }
 catch { db = Core.seed(); console.log('Локальная база не найдена; подготовлены начальные данные'); }
 db.sessions = db.sessions || {};
-// Небольшая миграция текстов стандартных разделов для уже существующих баз.
+
 const sectionCopy = {
   news: 'Важные новости Podolsk RP, планы команды и события, которые нельзя пропустить',
   rules: 'Что изменилось в правилах, почему это важно и с какого момента действует',
@@ -71,13 +90,13 @@ const sectionCopy = {
   bio: 'Истории персонажей: прошлое, характер, цели и место в жизни города'
 };
 for (const section of (db.sections || [])) if (sectionCopy[section.id]) section.desc = sectionCopy[section.id];
+
 const welcome = (db.topics || []).find(t => t.authorId === '0' && t.sectionId === 'news' && t.title === 'Добро пожаловать на форум Podolsk RP');
 if (welcome) {
   welcome.title = 'Добро пожаловать в Podolsk RP — начни свою историю';
   const firstPost = (db.posts || []).find(post => post.topicId === welcome.id);
   if (firstPost && firstPost.authorId === '0') firstPost.content = 'Рады видеть тебя на форуме Podolsk RP! Здесь рождаются игровые истории, собираются команды, обсуждаются события и публикуются важные новости проекта.\n\nС чего начать: загляни в правила, представься в игровом разделе и найди тех, с кем захочется разделить свою историю.\n\nОфициальные объявления публикует команда проекта. По личным обращениям используй профильные разделы — их содержимое доступно автору и администрации.';
 }
-
 const oldRulesPost = (db.topics || []).find(t => t.authorId === '0' && t.sectionId === 'rules' && t.title === 'Правила обновлены 28.11.2026');
 if (oldRulesPost) {
   oldRulesPost.title = 'Важное обновление правил — ознакомьтесь с актуальной редакцией';
@@ -85,19 +104,10 @@ if (oldRulesPost) {
   if (firstPost && firstPost.authorId === '0') firstPost.content = 'Мы обновили формулировки и уточнили отдельные положения правил. Перед следующей игровой сессией загляните на страницу «Правила» и проверьте актуальную редакцию.\n\nЕсли заметили противоречие или хотите уточнить пункт — задайте вопрос в соответствующем разделе форума.';
 }
 
-
-/* ---------- сохранение ----------
-   Раньше: saveChain = saveChain.then(query). Если хоть один запрос к PostgreSQL падал
-   (обрыв соединения, символ \u0000 в тексте), цепочка оставалась «отклонённой» навсегда —
-   все следующие сохранения молча пропускались до перезапуска, а после перезапуска
-   загружалось старое состояние. Отсюда «слетающие» роли и правки.
-   Теперь: каждое сохранение изолировано, при ошибке — повтор через 5 секунд,
-   а версия строки (rev) не даёт устаревшему экземпляру сервера затереть новые данные. */
-const ON_RAILWAY = !!(env.RAILWAY_ENVIRONMENT || env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_PROJECT_ID);
+/* ---------- сохранение ---------- */
 const storage = { kind: 'file', rev: 0, dirty: false, saving: false, lastSaveAt: null, lastError: '', lastErrorAt: null, failures: 0, conflicts: 0, startedAt: Date.now() };
 let saveTimer = null, retryTimer = null, savePromise = null;
 
-/** PostgreSQL JSONB не принимает символ \u0000 — вырезаем его из всех строк при сериализации. */
 const noNul = (k, v) => (typeof v === 'string' && v.indexOf('\u0000') !== -1 ? v.replace(/\u0000/g, '') : v);
 const serialize = data => JSON.stringify(data, noNul);
 
@@ -115,20 +125,17 @@ async function writeOnce() {
     [snapshot, storage.rev]
   );
   if (r.rowCount) { storage.rev = Number(r.rows[0].rev); return; }
-  // Строку уже изменил другой экземпляр сервера (например, во время деплоя Railway).
-  // Не затираем чужие свежие данные: перечитываем актуальное состояние из базы.
   storage.conflicts++;
   const cur = await pgPool.query('SELECT data, rev FROM podolsk_forum_state WHERE id = 1');
-  if (!cur.rowCount) {   // строки нет — создаём заново
+  if (!cur.rowCount) {
     await pgPool.query('INSERT INTO podolsk_forum_state (id, data, rev, updated_at) VALUES (1, $1::jsonb, 1, NOW())', [snapshot]);
     storage.rev = 1; return;
   }
   db = Core.migrate(cur.rows[0].data); db.sessions = db.sessions || {};
   storage.rev = Number(cur.rows[0].rev);
-  console.error(`⚠ PostgreSQL: данные изменил другой экземпляр сервера (rev ${storage.rev}). Загружено актуальное состояние. Убедитесь, что в Railway запущена только 1 реплика.`);
+  console.error(`⚠ PostgreSQL: данные изменил другой экземпляр сервера (rev ${storage.rev}). Загружено актуальное состояние.`);
 }
 
-/** Сохраняет текущее состояние. Никогда не «застревает»: ошибка одной записи не блокирует следующие. */
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = null;
   if (savePromise) { storage.dirty = true; return savePromise.then(() => storage.dirty ? saveNow() : undefined); }
@@ -153,12 +160,12 @@ const scheduleSave = () => {
   storage.dirty = true;
   if (!saveTimer) saveTimer = setTimeout(() => { saveNow().catch(() => {}); }, 400);
 };
+
 async function initDatabase() {
   if (!DATABASE_URL) {
     if (ON_RAILWAY) {
       console.error('█████ ВНИМАНИЕ: DATABASE_URL НЕ ЗАДАН НА RAILWAY █████');
-      console.error('Форум пишет данные в файл внутри контейнера. Railway удаляет его при каждом деплое и перезапуске —');
-      console.error('роли, темы и правки будут пропадать. Добавьте в сервис форума переменную DATABASE_URL = ${{Postgres.DATABASE_URL}}.');
+      console.error('Добавьте DATABASE_URL = ${{Postgres.DATABASE_URL}} в переменные сервиса.');
     } else console.warn('DATABASE_URL не задан — используется локальный JSON-файл.');
     await saveNow();
     return;
@@ -168,9 +175,7 @@ async function initDatabase() {
   pgPool = new Pool({
     connectionString: DATABASE_URL,
     ssl: env.PGSSL === 'disable' ? false : { rejectUnauthorized: false },
-    max: 5,
-    idleTimeoutMillis: 30000,
-    connectionTimeoutMillis: 10000
+    max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000
   });
   await pgPool.query(`
     CREATE TABLE IF NOT EXISTS podolsk_forum_state (
@@ -179,7 +184,6 @@ async function initDatabase() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  // Фото и видео из сообщений лежат здесь же, в PostgreSQL, — тогда они переживают деплои Railway.
   await pgPool.query(`
     CREATE TABLE IF NOT EXISTS podolsk_forum_files (
       id TEXT PRIMARY KEY,
@@ -189,7 +193,6 @@ async function initDatabase() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-  // Номер версии строки — защита от перезаписи данных устаревшим экземпляром сервера.
   await pgPool.query('ALTER TABLE podolsk_forum_state ADD COLUMN IF NOT EXISTS rev BIGINT NOT NULL DEFAULT 0');
   pgPool.on('error', err => console.error('PostgreSQL: ошибка соединения в пуле:', err.message));
   const result = await pgPool.query('SELECT data, rev FROM podolsk_forum_state WHERE id = 1');
@@ -199,18 +202,14 @@ async function initDatabase() {
     storage.rev = Number(result.rows[0].rev);
     console.log(`PostgreSQL: состояние форума загружено (rev ${storage.rev}, участников: ${Object.keys(db.users || {}).length})`);
   } else {
-    await pgPool.query(
-      'INSERT INTO podolsk_forum_state (id, data, rev, updated_at) VALUES (1, $1::jsonb, 0, NOW())',
-      [serialize(db)]
-    );
+    await pgPool.query('INSERT INTO podolsk_forum_state (id, data, rev, updated_at) VALUES (1, $1::jsonb, 0, NOW())', [serialize(db)]);
     console.log('PostgreSQL: создана таблица состояния; начальные данные импортированы');
   }
-  // После переключения на PostgreSQL локальный файл больше не является источником истины.
 }
+
 async function shutdown(signal) {
   console.log(`Получен ${signal}, сохраняю данные…`);
   clearTimeout(retryTimer);
-  // Перед выходом пытаемся сохраниться до 3 раз — ошибка не должна стоить последних изменений.
   for (let i = 0; i < 3; i++) {
     try { await saveNow(); break; }
     catch (e) { console.error('Не удалось сохранить базу:', e.message); await new Promise(r => setTimeout(r, 1000)); }
@@ -221,7 +220,7 @@ async function shutdown(signal) {
 }
 ['SIGINT', 'SIGTERM'].forEach(sig => process.on(sig, () => { shutdown(sig); }));
 
-/* ---------- вложения: хранение файлов ---------- */
+/* ---------- вложения ---------- */
 const FILE_ID = /^[a-f0-9]{24}$/;
 async function putBlob(id, mime, buf) {
   if (pgPool) return void await pgPool.query('INSERT INTO podolsk_forum_files (id, mime, size, data) VALUES ($1, $2, $3, $4)', [id, mime, buf.length, buf]);
@@ -233,16 +232,21 @@ async function getBlob(id) {
   if (pgPool) { const r = await pgPool.query('SELECT data FROM podolsk_forum_files WHERE id = $1', [id]); return r.rowCount ? r.rows[0].data : null; }
   try { return fs.readFileSync(path.join(UPLOAD_DIR, id)); } catch { return null; }
 }
+async function delBlob(id) {
+  if (!FILE_ID.test(id)) return;
+  if (pgPool) await pgPool.query('DELETE FROM podolsk_forum_files WHERE id = $1', [id]);
+  else { try { fs.unlinkSync(path.join(UPLOAD_DIR, id)); } catch {} }
+}
 async function publishMediaSubmission(submission) {
   const file = submission.url ? null : db.files && db.files[submission.fileId];
   if (!submission.url && (!file || file.dead)) throw new Error('Файл заявки не найден');
   const data = file ? await getBlob(file.id) : null;
   if (file && !data) throw new Error('Файл заявки не найден в хранилище');
   const fields = [
-    { name: 'Игровой ник', value: submission.author || 'Не указан', inline: false },
-    { name: 'Формат', value: submission.type || 'Видео', inline: false }
+    { name: 'Игровой ник', value: String(submission.author || 'Не указан').slice(0, 1024), inline: false },
+    { name: 'Формат', value: String(submission.type || 'Видео').slice(0, 100), inline: false }
   ];
-  if (submission.org) fields.push({ name: 'Организация', value: submission.org, inline: false });
+  if (submission.org) fields.push({ name: 'Организация', value: String(submission.org).slice(0, 1024), inline: false });
   const applicant = String(db.users[submission.userId] && (db.users[submission.userId].displayName || db.users[submission.userId].username) || submission.userId).slice(0, 100);
   fields.push({ name: 'Автор заявки', value: applicant, inline: false });
   const payload = {
@@ -250,11 +254,10 @@ async function publishMediaSubmission(submission) {
     allowed_mentions: { parse: [] },
     content: submission.url ? '🎬 Новое видео от медиа-партнёра' : undefined,
     embeds: [{
-      title: `🎬 ${submission.title}`,
+      title: `🎬 ${String(submission.title).slice(0, 256)}`,
       url: submission.url || undefined,
-      description: (submission.description || 'Новый видеоматериал прошёл проверку и опубликован командой проекта.').slice(0, 4096),
-      color: 0x5865f2,
-      fields,
+      description: String(submission.description || 'Новый видеоматериал прошёл проверку и опубликован командой проекта.').slice(0, 4096),
+      color: 0x5865f2, fields,
       footer: { text: 'Podolsk RP · Медиа-партнёры' },
       timestamp: new Date().toISOString()
     }]
@@ -274,17 +277,10 @@ async function publishMediaSubmission(submission) {
   if (!response.ok) throw new Error('Discord вернул HTTP ' + response.status + (result.message ? ': ' + result.message : ''));
   return result;
 }
-async function delBlob(id) {
-  if (!FILE_ID.test(id)) return;
-  if (pgPool) await pgPool.query('DELETE FROM podolsk_forum_files WHERE id = $1', [id]);
-  else { try { fs.unlinkSync(path.join(UPLOAD_DIR, id)); } catch {} }
-}
-/** Убирает файлы, у которых удалили сообщение (или которые так и не были отправлены). */
 function collectFiles() {
   const ids = Core.gcFiles(db);
   if (ids.length) { scheduleSave(); ids.forEach(id => delBlob(id).catch(e => console.error('Не удалось удалить файл', id, e.message))); }
 }
-/** Файлы, о которых нет записи в базе (старше суток), — например после сбоя сохранения. */
 async function sweepBlobs() {
   try {
     const known = new Set(Object.keys(db.files || {}));
@@ -304,7 +300,6 @@ async function sweepBlobs() {
 setInterval(() => { collectFiles(); sweepBlobs(); }, 3600e3).unref();
 
 const HEIF_BRANDS = ['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'avif', 'avis'];
-/** Определяет тип по первым байтам: заголовку Content-Type доверять нельзя. SVG и прочее не принимаем. */
 function sniff(b) {
   if (b.length < 16) return null;
   const at = (o, n) => b.toString('latin1', o, o + n);
@@ -335,16 +330,387 @@ function readRaw(req, max) {
     const declared = +req.headers['content-length'] || 0;
     if (declared > max) return reject(Object.assign(new Error('too large'), { code: 413 }));
     let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > max) { reject(Object.assign(new Error('too large'), { code: 413 })); } else chunks.push(c); });
+    req.on('data', c => {
+      size += c.length;
+      if (size > max) { reject(Object.assign(new Error('too large'), { code: 413 })); req.destroy(); }
+      else chunks.push(c);
+    });
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
+
+/* ---------- rate limiting (по IP, с защитой от роста Map) ---------- */
+const rateBuckets = new Map(); // key -> { count, resetAt }
+function rateLimit(ip, bucket, max, windowMs = 60_000) {
+  const key = bucket + '|' + ip;
+  const now = Date.now();
+  let b = rateBuckets.get(key);
+  if (!b || b.resetAt <= now) { b = { count: 0, resetAt: now + windowMs }; rateBuckets.set(key, b); }
+  b.count++;
+  // защита от роста Map при уникальных IP
+  if (rateBuckets.size > LIMITS.rateMapMaxEntries) {
+    const cutoff = now;
+    for (const [k, v] of rateBuckets) if (v.resetAt < cutoff) rateBuckets.delete(k);
+  }
+  return b.count > max;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateBuckets) if (v.resetAt < now) rateBuckets.delete(k);
+}, 60_000).unref();
+
+/* ---------- заголовки безопасности ---------- */
+function securityHeaders(res, { html = false, api = false } = {}) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  if (SECURE) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (html) {
+    res.setHeader('Content-Security-Policy',
+      "default-src 'self'; " +
+      "script-src 'self' 'unsafe-inline'; " + // 'unsafe-inline' нужен из-за инлайн-инициализации темы; после выноса — убрать
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+      "font-src 'self' https://fonts.gstatic.com data:; " +
+      "img-src 'self' data: https://cdn.discordapp.com; " +
+      "media-src 'self' blob:; " +
+      "connect-src 'self'; " +
+      "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    );
+  } else if (api) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  }
+}
+
+/* ---------- ответы ---------- */
+function send(res, status, data, extraHeaders) {
+  const isString = typeof data === 'string';
+  const body = isString ? data : JSON.stringify(data);
+  securityHeaders(res, { api: !isString });
+  const headers = Object.assign({
+    'Content-Type': isString ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store'
+  }, extraHeaders);
+  res.writeHead(status, headers);
+  res.end(body);
+}
+const redirect = (res, to) => {
+  securityHeaders(res);
+  res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' });
+  res.end();
+};
+
+/* ---------- безопасное чтение тела с проверкой Content-Length ---------- */
+function readBody(req, max = LIMITS.jsonBodyBytes) {
+  return new Promise((resolve, reject) => {
+    const declared = +req.headers['content-length'] || 0;
+    if (declared > max) { req.destroy(); return reject(Object.assign(new Error('too large'), { code: 413 })); }
+    let size = 0; const chunks = [];
+    const timer = setTimeout(() => { req.destroy(); reject(Object.assign(new Error('timeout'), { code: 408 })); }, 15_000);
+    req.on('data', c => {
+      size += c.length;
+      if (size > max) { clearTimeout(timer); req.destroy(); reject(Object.assign(new Error('too large'), { code: 413 })); }
+      else chunks.push(c);
+    });
+    req.on('end', () => {
+      clearTimeout(timer);
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        const obj = raw ? JSON.parse(raw) : {};
+        if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) return reject(Object.assign(new Error('bad json'), { code: 400 }));
+        resolve(obj);
+      } catch { reject(Object.assign(new Error('bad json'), { code: 400 })); }
+    });
+    req.on('error', e => { clearTimeout(timer); reject(e); });
+  });
+}
+
+/* ---------- сессии ---------- */
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+function cookies(req) {
+  const out = {};
+  String(req.headers.cookie || '').split(';').forEach(p => {
+    const i = p.indexOf('='); if (i <= 0) return;
+    try { out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); } catch {}
+  });
+  return out;
+}
+function setCookie(res, name, value, maxAgeSec) {
+  const c = `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${SECURE ? '; Secure' : ''}`;
+  const prev = res.getHeader('Set-Cookie');
+  res.setHeader('Set-Cookie', prev ? [].concat(prev, c) : c);
+}
+function sessionUser(req) {
+  const sid = cookies(req).sid; if (!sid) return null;
+  const s = db.sessions[sha(sid)];
+  if (!s || s.exp < Date.now()) return null;
+  return db.users[s.userId] || null;
+}
+function createSession(res, userId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  db.sessions[sha(token)] = { userId, exp: Date.now() + SESSION_DAYS * 864e5 };
+  setCookie(res, 'sid', token, SESSION_DAYS * 86400);
+  scheduleSave();
+}
+setInterval(() => { const n = Date.now(); Object.keys(db.sessions).forEach(k => { if (db.sessions[k].exp < n) delete db.sessions[k]; }); scheduleSave(); }, 3600e3).unref();
+
+/* ---------- Discord ---------- */
+async function discord(pathname, opts) {
+  const r = await fetch(DISCORD_API + pathname, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error('Discord ' + r.status); e.data = data; throw e; }
+  return data;
+}
+async function resolveGuild() {
+  if (GUILD_ID) return GUILD_ID;
+  try {
+    const inv = await discord('/invites/' + encodeURIComponent(INVITE_CODE));
+    GUILD_ID = (inv.guild && inv.guild.id) || inv.guild_id || '';
+    if (GUILD_ID) console.log(`Discord-сервер найден: ${(inv.guild && inv.guild.name) || ''} (${GUILD_ID})`);
+  } catch (e) { console.error('Не удалось определить Discord-сервер. Укажите GUILD_ID в .env.', e.message); }
+  return GUILD_ID;
+}
+function avatarUrl(u) {
+  if (u.avatar) return `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.${u.avatar.startsWith('a_') ? 'gif' : 'png'}?size=128`;
+  try { return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`; } catch { return null; }
+}
+const CDN = 'https://cdn.discordapp.com';
+const FLAG_BADGES = [[1, 'staff'], [2, 'partner'], [4, 'hypesquad'], [8, 'bug_hunter'], [64, 'hs_bravery'], [128, 'hs_brilliance'],
+  [256, 'hs_balance'], [512, 'early_supporter'], [16384, 'bug_hunter_2'], [131072, 'verified_dev'], [262144, 'certified_mod'], [4194304, 'active_dev']];
+const okHash = h => typeof h === 'string' && /^(a_)?[0-9a-f]{6,64}$/i.test(h);
+function discordProfile(du) {
+  const out = { id: du.id, username: du.username, displayName: du.global_name || du.username, avatar: avatarUrl(du) };
+  const dec = du.avatar_decoration_data;
+  out.deco = dec && /^(a_)?[0-9a-f_]{6,80}$/i.test(String(dec.asset || '')) ? `${CDN}/avatar-decoration-presets/${dec.asset}.png?size=240&passthrough=true` : null;
+  out.banner = okHash(du.banner) ? `${CDN}/banners/${du.id}/${du.banner}.${du.banner.startsWith('a_') ? 'gif' : 'png'}?size=1024` : null;
+  out.accent = Number.isInteger(du.accent_color) ? '#' + du.accent_color.toString(16).padStart(6, '0') : '';
+  const flags = du.public_flags || 0;
+  out.badges = FLAG_BADGES.filter(([bit]) => flags & bit).map(([, k]) => k);
+  if ('premium_type' in du) out.nitro = du.premium_type > 0;
+  const pg = du.primary_guild || du.clan;
+  out.gtag = pg && pg.identity_enabled !== false && pg.tag
+    ? { tag: String(pg.tag).slice(0, 16), badge: okHash(pg.badge) && /^\d+$/.test(String(pg.identity_guild_id || '')) ? `${CDN}/guild-tag-badges/${pg.identity_guild_id}/${pg.badge}.png?size=32` : null }
+    : null;
+  return out;
+}
+
+/* ---------- Discord-бот ---------- */
+const BOT_TOKEN = env.DISCORD_BOT_TOKEN || '';
+const SYNC_MINUTES = Math.max(2, +env.DISCORD_SYNC_MINUTES || 5);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function mapDiscordRoles(roleIds) {
+  return [...new Set((Array.isArray(roleIds) ? roleIds : [])
+    .map(id => String(id) === GUILD_ID ? null : DISCORD_ROLE_MAP[String(id)])
+    .filter(id => id && id !== 'owner' && db.roles.some(role => role.id === id)))];
+}
+function applyDiscordMemberRoles(userId, roleIds) {
+  return Core.syncDiscordRoles(db, userId, mapDiscordRoles(roleIds));
+}
+async function botFetchGuildMember(id) {
+  const guildId = await resolveGuild();
+  if (!guildId) throw new Error('Не задан GUILD_ID');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { return await discord(`/guilds/${encodeURIComponent(guildId)}/members/${encodeURIComponent(id)}`, { headers: { Authorization: 'Bot ' + BOT_TOKEN } }); }
+    catch (e) {
+      if (e.message === 'Discord 404') return null;
+      if (e.message === 'Discord 429' && e.data && e.data.retry_after) { await sleep(Math.ceil(e.data.retry_after * 1000) + 250); continue; }
+      throw e;
+    }
+  }
+  throw new Error('Discord: превышен лимит запросов');
+}
+async function syncDiscordRolesFromApi(userId) {
+  if (!Object.keys(DISCORD_ROLE_MAP).length || !BOT_TOKEN) return false;
+  const member = await botFetchGuildMember(userId);
+  return applyDiscordMemberRoles(userId, member ? member.roles : []);
+}
+let discordRoleClient = null;
+function startDiscordRoleGateway() {
+  if (!BOT_TOKEN || !Object.keys(DISCORD_ROLE_MAP).length || !GUILD_ID) return;
+  for (const forumId of new Set(Object.values(DISCORD_ROLE_MAP))) {
+    if (!db.roles.some(role => role.id === forumId)) console.warn(`Discord role sync: роль форума "${forumId}" не найдена.`);
+  }
+  const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
+  const syncMember = member => {
+    if (member.guild.id !== GUILD_ID || !applyDiscordMemberRoles(member.id, [...member.roles.cache.keys()])) return;
+    scheduleSave(); broadcast('change'); broadcast('notify');
+  };
+  client.once('ready', () => console.log('Discord: включена мгновенная синхронизация ролей.'));
+  client.on('guildMemberAdd', syncMember);
+  client.on('guildMemberUpdate', (_b, m) => syncMember(m));
+  client.on('guildMemberRemove', member => {
+    if (member.guild.id === GUILD_ID && applyDiscordMemberRoles(member.id, [])) {
+      scheduleSave(); broadcast('change'); broadcast('notify');
+    }
+  });
+  client.on('shardDisconnect', event => { if (event.code === 4014) console.error('Discord role sync: включите Server Members Intent.'); });
+  client.on('error', error => console.error('Discord role gateway:', error.message));
+  discordRoleClient = client;
+  client.login(BOT_TOKEN).catch(error => console.error('Discord role gateway login:', error.message));
+}
+async function botFetchUser(id) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { return await discord('/users/' + encodeURIComponent(id), { headers: { Authorization: 'Bot ' + BOT_TOKEN } }); }
+    catch (e) {
+      if (e.message === 'Discord 429' && e.data && e.data.retry_after) { await sleep(Math.ceil(e.data.retry_after * 1000) + 250); continue; }
+      throw e;
+    }
+  }
+  throw new Error('Discord: превышен лимит запросов');
+}
+async function syncFromDiscord(u) {
+  const before = JSON.stringify([u.avatar, u.dDeco, u.dBanner, u.dAccent, u.dBadges, u.dTag, u.displayName]);
+  const du = await botFetchUser(u.id);
+  Core.applyDiscord(u, discordProfile(du));
+  const profileChanged = before !== JSON.stringify([u.avatar, u.dDeco, u.dBanner, u.dAccent, u.dBadges, u.dTag, u.displayName]);
+  const rolesChanged = await syncDiscordRolesFromApi(u.id);
+  return profileChanged || rolesChanged;
+}
+let botSyncRunning = false;
+async function botSyncRound() {
+  if (!BOT_TOKEN || botSyncRunning) return;
+  botSyncRunning = true;
+  try {
+    const now = Date.now();
+    const users = Object.values(db.users).filter(u => !u.system && /^\d{15,22}$/.test(u.id) && !u.banned);
+    const online = users.filter(u => u.lastSeenAt && now - u.lastSeenAt < 10 * 60e3);
+    const stale = users.filter(u => !online.includes(u) && (!u.dSyncedAt || now - u.dSyncedAt > 6 * 3600e3))
+      .sort((a, b) => (a.dSyncedAt || 0) - (b.dSyncedAt || 0)).slice(0, 40);
+    let changed = 0, failed = 0, firstError = '';
+    for (const u of online.concat(stale)) {
+      try { if (await syncFromDiscord(u)) changed++; }
+      catch (e) {
+        if (e.message === 'Discord 401' || e.message === 'Discord 403') { console.error('Discord-бот: проверьте токен и интенты.', e.message); break; }
+        failed++; if (!firstError) firstError = e.message;
+      }
+      await sleep(1100);
+    }
+    if (changed) { scheduleSave(); broadcast('change'); broadcast('notify'); console.log(`Discord-бот: обновлено профилей/ролей — ${changed}`); }
+    if (failed) console.warn(`Discord-бот: не удалось ${failed}. Первая ошибка: ${firstError}`);
+  } finally { botSyncRunning = false; }
+}
+const syncAsked = new Map();
+
+async function authStart(req, res) {
+  if (!CLIENT_ID || !CLIENT_SECRET) return redirect(res, '/?auth_error=config#/login');
+  const state = crypto.randomBytes(16).toString('hex');
+  setCookie(res, 'oauth_state', state, 600);
+  const url = new URL(DISCORD_AUTH_URL);
+  url.search = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: BASE_URL + '/auth/discord/callback', response_type: 'code', scope: 'identify guilds', state, prompt: 'none' }).toString();
+  redirect(res, url.toString());
+}
+
+async function authCallback(req, res, u) {
+  const fail = code => redirect(res, `/?auth_error=${code}#/login`);
+  const state = u.searchParams.get('state'), code = u.searchParams.get('code');
+  if (u.searchParams.get('error')) return fail('denied');
+  if (!code || !state || state !== cookies(req).oauth_state) return fail('failed');
+  setCookie(res, 'oauth_state', '', 0);
+  try {
+    const tok = await discord('/oauth2/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: 'authorization_code', code, redirect_uri: BASE_URL + '/auth/discord/callback' })
+    });
+    const auth = { headers: { Authorization: 'Bearer ' + tok.access_token } };
+    const me = await discord('/users/@me', auth);
+    if (REQUIRE_GUILD) {
+      const gid = await resolveGuild();
+      if (!gid) return fail('failed');
+      const guilds = await discord('/users/@me/guilds', auth);
+      if (!guilds.some(g => g.id === gid)) return fail('not_in_guild');
+    }
+    const user = Core.upsertDiscordUser(db, discordProfile(me), OWNER_ID);
+    if (user.banned) return fail('banned');
+    let rolesChanged = false;
+    if (BOT_TOKEN && Object.keys(DISCORD_ROLE_MAP).length) {
+      try { rolesChanged = await syncDiscordRolesFromApi(user.id); }
+      catch (e) { console.error('Не удалось синхронизировать роли Discord при входе:', e.message); }
+    }
+    createSession(res, user.id);
+    scheduleSave(); broadcast('change');
+    if (rolesChanged) broadcast('notify');
+    redirect(res, '/#/');
+  } catch (e) { console.error('Ошибка входа через Discord:', e.message, e.data || ''); fail('failed'); }
+}
+
+/* ---------- SSE ---------- */
+const eventClients = new Set();
+const perIpSse = new Map();
+function openEvents(req, res, ip) {
+  if ((perIpSse.get(ip) || 0) >= LIMITS.ssePerIp) return send(res, 429, 'Слишком много подключений');
+  perIpSse.set(ip, (perIpSse.get(ip) || 0) + 1);
+  securityHeaders(res);
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no'
+  });
+  res.write('retry: 3000\n\n');
+  eventClients.add(res);
+  res.on('close', () => {
+    eventClients.delete(res);
+    const n = (perIpSse.get(ip) || 1) - 1;
+    if (n > 0) perIpSse.set(ip, n); else perIpSse.delete(ip);
+  });
+}
+let broadcastTimer = null;
+const pendingTypes = new Set();
+function broadcast(type) {
+  pendingTypes.add(type);
+  if (broadcastTimer) return;
+  broadcastTimer = setTimeout(() => {
+    broadcastTimer = null;
+    const types = [...pendingTypes]; pendingTypes.clear();
+    for (const t of types) {
+      const msg = `data: ${JSON.stringify({ type: t, at: Date.now() })}\n\n`;
+      for (const c of eventClients) { try { c.write(msg); } catch { eventClients.delete(c); } }
+    }
+  }, 150);
+}
+setInterval(() => { for (const c of eventClients) { try { c.write(': ping\n\n'); } catch { eventClients.delete(c); } } }, 25e3).unref();
+
+/* ---------- статика ---------- */
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.m4a': 'audio/mp4' };
+function serveStatic(req, res, pathname) {
+  let rel = pathname;
+  try { rel = decodeURIComponent(pathname); } catch { return send(res, 400, 'Bad request'); }
+  if (rel === '/') rel = '/index.html';
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep) || path.basename(file).startsWith('.')) return send(res, 404, 'Not found');
+  fs.stat(file, (err, stats) => {
+    if (err || !stats.isFile()) return send(res, 404, 'Not found');
+    const range = parseByteRange(req.headers.range, stats.size);
+    if (!range) { res.writeHead(416, { 'Content-Range': `bytes */${stats.size}` }); return res.end(); }
+    const ext = path.extname(file).toLowerCase();
+    const isHtml = ext === '.html';
+    securityHeaders(res, { html: isHtml });
+    const headers = {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+      'Accept-Ranges': 'bytes',
+      'Content-Length': range.end - range.start + 1
+    };
+    if (range.status === 206) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${stats.size}`;
+    res.writeHead(range.status, headers);
+    if (req.method === 'HEAD' || stats.size === 0) return res.end();
+    const stream = fs.createReadStream(file, { start: range.start, end: range.end });
+    stream.on('error', error => {
+      console.error('Не удалось отдать статический файл:', error.message);
+      if (!res.headersSent) send(res, 500, 'Internal server error');
+      else res.destroy(error);
+    });
+    stream.pipe(res);
+  });
+}
+
+/* ---------- файлы ---------- */
 async function handleUpload(req, res, ip, u) {
   const me = sessionUser(req);
   try { Core.uploadGate(db, me); }
   catch (e) { if (e instanceof Core.HttpError) { res.setHeader('Connection', 'close'); return send(res, e.status, { error: e.message }); } throw e; }
-  if (limited(ip, 'u', 20)) return send(res, 429, { error: 'Слишком много загрузок. Подождите минуту' });
+  if (rateLimit(ip, 'upload', LIMITS.uploadPerMin)) return send(res, 429, { error: 'Слишком много загрузок. Подождите минуту' });
   let buf;
   try { buf = await readRaw(req, Math.max(UPLOAD.imageMax, UPLOAD.videoMax)); }
   catch (e) { res.setHeader('Connection', 'close'); return send(res, e.code === 413 ? 413 : 400, { error: e.code === 413 ? 'Файл слишком большой' : 'Не удалось получить файл' }); }
@@ -353,7 +719,9 @@ async function handleUpload(req, res, ip, u) {
   const max = t.kind === 'image' ? UPLOAD.imageMax : UPLOAD.videoMax;
   if (buf.length > max) return send(res, 413, { error: (t.kind === 'image' ? 'Фото' : 'Видео') + ' больше ' + Math.round(max / 1048576) + ' МБ' });
   const id = crypto.randomBytes(12).toString('hex');
-  let name = u.searchParams.get('name') || 'file'; try { name = decodeURIComponent(name); } catch {}
+  let name = u.searchParams.get('name') || 'file';
+  try { name = decodeURIComponent(name); } catch {}
+  name = name.replace(/[^\w.\- а-яА-Я]/g, '').slice(0, 120) || 'file';
   try { await putBlob(id, t.mime, buf); }
   catch (e) { console.error('Не удалось сохранить файл:', e.message); return send(res, 500, { error: 'Не удалось сохранить файл' }); }
   const file = Core.addFile(db, me, { id, kind: t.kind, mime: t.mime, size: buf.length, name });
@@ -365,7 +733,7 @@ const RADIO_COVER_MAX = 5 * 1048576;
 async function handleRadioUpload(req, res, ip) {
   const me = sessionUser(req);
   if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord, чтобы загрузить трек' });
-  if (limited(ip, 'radio-u', 3)) return send(res, 429, { error: 'Слишком много загрузок радио. Подождите минуту' });
+  if (rateLimit(ip, 'radio-upload', 3)) return send(res, 429, { error: 'Слишком много загрузок радио. Подождите минуту' });
   let buf;
   try { buf = await readRaw(req, RADIO_MAX); }
   catch (e) { res.setHeader('Connection', 'close'); return send(res, e.code === 413 ? 413 : 400, { error: e.code === 413 ? 'Аудиофайл больше 25 МБ' : 'Не удалось получить аудиофайл' }); }
@@ -373,8 +741,8 @@ async function handleRadioUpload(req, res, ip) {
   if (!mime) return send(res, 415, { error: 'Поддерживаются MP3, OGG, WAV, FLAC и M4A' });
   const id = crypto.randomBytes(12).toString('hex');
   const search = req.url ? new URL(req.url, 'http://localhost').searchParams : new URLSearchParams();
-  const title = search.get('name') || '';
-  const artist = search.get('artist') || '';
+  const title = String(search.get('name') || '').slice(0, 200);
+  const artist = String(search.get('artist') || '').slice(0, 200);
   const durationText = search.get('durationMs');
   const durationMs = durationText == null ? 0 : Number(durationText);
   if (!Number.isSafeInteger(durationMs) || durationMs < 0 || durationMs > 12 * 60 * 60 * 1000) {
@@ -393,7 +761,7 @@ async function handleRadioUpload(req, res, ip) {
 }
 async function handleRadioCoverUpload(req, res, ip, url) {
   const me = sessionUser(req);
-  if (limited(ip, 'radio-cover-u', 20)) return send(res, 429, { error: 'Слишком много загрузок обложек. Подождите минуту' });
+  if (rateLimit(ip, 'radio-cover-upload', 20)) return send(res, 429, { error: 'Слишком много загрузок обложек. Подождите минуту' });
   const trackId = url.searchParams.get('trackId') || '';
   const track = (db.radioTracks || []).find(item => item.id === trackId);
   if (!track) return send(res, 404, { error: 'Трек не найден' });
@@ -480,313 +848,7 @@ async function serveRadioCover(req, res, id) {
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
-/* ---------- сессии ---------- */
-const sha = s => crypto.createHash('sha256').update(s).digest('hex');
-function cookies(req) {
-  const out = {};
-  String(req.headers.cookie || '').split(';').forEach(p => { const i = p.indexOf('='); if (i > 0) out[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); });
-  return out;
-}
-function setCookie(res, name, value, maxAgeSec) {
-  const c = `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${SECURE ? '; Secure' : ''}`;
-  const prev = res.getHeader('Set-Cookie');
-  res.setHeader('Set-Cookie', prev ? [].concat(prev, c) : c);
-}
-function sessionUser(req) {
-  const sid = cookies(req).sid; if (!sid) return null;
-  const s = db.sessions[sha(sid)];
-  if (!s || s.exp < Date.now()) return null;
-  return db.users[s.userId] || null;
-}
-function createSession(res, userId) {
-  const token = crypto.randomBytes(32).toString('hex');
-  db.sessions[sha(token)] = { userId, exp: Date.now() + SESSION_DAYS * 864e5 };
-  setCookie(res, 'sid', token, SESSION_DAYS * 86400);
-  scheduleSave();
-}
-setInterval(() => { const n = Date.now(); Object.keys(db.sessions).forEach(k => { if (db.sessions[k].exp < n) delete db.sessions[k]; }); scheduleSave(); }, 3600e3).unref();
-
-/* ---------- ограничение частоты ---------- */
-const hits = new Map();
-function limited(ip, key, max) {
-  const k = key + ip, n = Date.now(), a = (hits.get(k) || []).filter(t => n - t < 60e3);
-  a.push(n); hits.set(k, a);
-  return a.length > max;
-}
-setInterval(() => hits.clear(), 600e3).unref();
-
-/* ---------- ответы ---------- */
-function send(res, status, data, headers) {
-  const body = typeof data === 'string' ? data : JSON.stringify(data);
-  res.writeHead(status, Object.assign({ 'Content-Type': typeof data === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, headers));
-  res.end(body);
-}
-const redirect = (res, to) => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > 100e3) { reject(new Error('too large')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new Error('bad json')); } });
-    req.on('error', reject);
-  });
-}
-
-/* ---------- Discord ---------- */
-async function discord(pathname, opts) {
-  const r = await fetch(DISCORD_API + pathname, opts);
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error('Discord ' + r.status); e.data = data; throw e; }
-  return data;
-}
-async function resolveGuild() {
-  if (GUILD_ID) return GUILD_ID;
-  try {
-    const inv = await discord('/invites/' + encodeURIComponent(INVITE_CODE));
-    GUILD_ID = (inv.guild && inv.guild.id) || inv.guild_id || '';
-    if (GUILD_ID) console.log(`Discord-сервер найден по приглашению: ${(inv.guild && inv.guild.name) || ''} (${GUILD_ID})`);
-  } catch (e) { console.error('Не удалось определить Discord-сервер по приглашению. Укажите GUILD_ID в .env.', e.message); }
-  return GUILD_ID;
-}
-function avatarUrl(u) {
-  if (u.avatar) return `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.${u.avatar.startsWith('a_') ? 'gif' : 'png'}?size=128`;
-  try { return `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`; } catch { return null; }
-}
-
-/* ---------- профиль из Discord: украшение аватара, баннер, тег сервера, значки ---------- */
-const CDN = 'https://cdn.discordapp.com';
-const FLAG_BADGES = [[1, 'staff'], [2, 'partner'], [4, 'hypesquad'], [8, 'bug_hunter'], [64, 'hs_bravery'], [128, 'hs_brilliance'],
-  [256, 'hs_balance'], [512, 'early_supporter'], [16384, 'bug_hunter_2'], [131072, 'verified_dev'], [262144, 'certified_mod'], [4194304, 'active_dev']];
-const okHash = h => typeof h === 'string' && /^(a_)?[0-9a-f]{6,64}$/i.test(h);
-/** Превращает объект пользователя Discord (OAuth или бот) в данные для форума. */
-function discordProfile(du) {
-  const out = { id: du.id, username: du.username, displayName: du.global_name || du.username, avatar: avatarUrl(du) };
-  const dec = du.avatar_decoration_data;
-  out.deco = dec && /^(a_)?[0-9a-f_]{6,80}$/i.test(String(dec.asset || '')) ? `${CDN}/avatar-decoration-presets/${dec.asset}.png?size=240&passthrough=true` : null;
-  out.banner = okHash(du.banner) ? `${CDN}/banners/${du.id}/${du.banner}.${du.banner.startsWith('a_') ? 'gif' : 'png'}?size=1024` : null;
-  out.accent = Number.isInteger(du.accent_color) ? '#' + du.accent_color.toString(16).padStart(6, '0') : '';
-  const flags = du.public_flags || 0;
-  out.badges = FLAG_BADGES.filter(([bit]) => flags & bit).map(([, k]) => k);
-  if ('premium_type' in du) out.nitro = du.premium_type > 0;   // приходит только при входе через OAuth
-  const pg = du.primary_guild || du.clan;
-  out.gtag = pg && pg.identity_enabled !== false && pg.tag
-    ? { tag: pg.tag, badge: okHash(pg.badge) && /^\d+$/.test(String(pg.identity_guild_id || '')) ? `${CDN}/guild-tag-badges/${pg.identity_guild_id}/${pg.badge}.png?size=32` : null }
-    : null;
-  return out;
-}
-
-/* ---------- Discord-бот: автоматическая синхронизация профилей ----------
-   Нужен DISCORD_BOT_TOKEN (Developer Portal → ваше приложение → Bot → Reset Token).
-   Каждые 5 минут бот обновляет тех, кто сейчас на форуме, и понемногу остальных. */
-const BOT_TOKEN = env.DISCORD_BOT_TOKEN || '';
-const SYNC_MINUTES = Math.max(2, +env.DISCORD_SYNC_MINUTES || 5);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-function mapDiscordRoles(roleIds) {
-  return [...new Set((Array.isArray(roleIds) ? roleIds : [])
-    .map(id => String(id) === GUILD_ID ? null : DISCORD_ROLE_MAP[String(id)])
-    .filter(id => id && id !== 'owner' && db.roles.some(role => role.id === id)))];
-}
-function applyDiscordMemberRoles(userId, roleIds) {
-  return Core.syncDiscordRoles(db, userId, mapDiscordRoles(roleIds));
-}
-async function botFetchGuildMember(id) {
-  const guildId = await resolveGuild();
-  if (!guildId) throw new Error('Не задан GUILD_ID для синхронизации ролей Discord');
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await discord(`/guilds/${encodeURIComponent(guildId)}/members/${encodeURIComponent(id)}`, { headers: { Authorization: 'Bot ' + BOT_TOKEN } });
-    } catch (e) {
-      if (e.message === 'Discord 404') return null;
-      if (e.message === 'Discord 429' && e.data && e.data.retry_after) { await sleep(Math.ceil(e.data.retry_after * 1000) + 250); continue; }
-      throw e;
-    }
-  }
-  throw new Error('Discord: превышен лимит запросов');
-}
-async function syncDiscordRolesFromApi(userId) {
-  if (!Object.keys(DISCORD_ROLE_MAP).length || !BOT_TOKEN) return false;
-  const member = await botFetchGuildMember(userId);
-  return applyDiscordMemberRoles(userId, member ? member.roles : []);
-}
-let discordRoleClient = null;
-function startDiscordRoleGateway() {
-  if (!BOT_TOKEN || !Object.keys(DISCORD_ROLE_MAP).length || !GUILD_ID) return;
-  for (const forumId of new Set(Object.values(DISCORD_ROLE_MAP))) {
-    if (!db.roles.some(role => role.id === forumId)) console.warn(`Discord role sync: роль форума "${forumId}" не найдена в базе.`);
-  }
-  const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
-  const syncMember = member => {
-    if (member.guild.id !== GUILD_ID || !applyDiscordMemberRoles(member.id, [...member.roles.cache.keys()])) return;
-    scheduleSave(); broadcast('change'); broadcast('notify');
-  };
-  client.once('ready', () => console.log('Discord: включена мгновенная синхронизация ролей.'));
-  client.on('guildMemberAdd', syncMember);
-  client.on('guildMemberUpdate', (_before, member) => syncMember(member));
-  client.on('guildMemberRemove', member => {
-    if (member.guild.id === GUILD_ID && applyDiscordMemberRoles(member.id, [])) {
-      scheduleSave(); broadcast('change'); broadcast('notify');
-    }
-  });
-  client.on('shardDisconnect', event => {
-    if (event.code === 4014) console.error('Discord role sync: включите Server Members Intent в Developer Portal → Bot → Privileged Gateway Intents.');
-  });
-  client.on('error', error => console.error('Discord role gateway:', error.message));
-  discordRoleClient = client;
-  client.login(BOT_TOKEN).catch(error => console.error('Discord role gateway login:', error.message));
-}
-async function botFetchUser(id) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try { return await discord('/users/' + encodeURIComponent(id), { headers: { Authorization: 'Bot ' + BOT_TOKEN } }); }
-    catch (e) {
-      if (e.message === 'Discord 429' && e.data && e.data.retry_after) { await sleep(Math.ceil(e.data.retry_after * 1000) + 250); continue; }
-      throw e;
-    }
-  }
-  throw new Error('Discord: превышен лимит запросов');
-}
-/** Обновляет одного участника из Discord. Возвращает true, если что-то изменилось. */
-async function syncFromDiscord(u) {
-  const before = JSON.stringify([u.avatar, u.dDeco, u.dBanner, u.dAccent, u.dBadges, u.dTag, u.displayName]);
-  const du = await botFetchUser(u.id);
-  Core.applyDiscord(u, discordProfile(du));
-  const profileChanged = before !== JSON.stringify([u.avatar, u.dDeco, u.dBanner, u.dAccent, u.dBadges, u.dTag, u.displayName]);
-  const rolesChanged = await syncDiscordRolesFromApi(u.id);
-  return profileChanged || rolesChanged;
-}
-let botSyncRunning = false;
-async function botSyncRound() {
-  if (!BOT_TOKEN || botSyncRunning) return;
-  botSyncRunning = true;
-  try {
-    const now = Date.now();
-    const users = Object.values(db.users).filter(u => !u.system && /^\d{15,22}$/.test(u.id) && !u.banned);
-    const online = users.filter(u => u.lastSeenAt && now - u.lastSeenAt < 10 * 60e3);
-    const stale = users.filter(u => !online.includes(u) && (!u.dSyncedAt || now - u.dSyncedAt > 6 * 3600e3))
-      .sort((a, b) => (a.dSyncedAt || 0) - (b.dSyncedAt || 0)).slice(0, 40);
-    let changed = 0, failed = 0, firstError = '';
-    for (const u of online.concat(stale)) {
-      try { if (await syncFromDiscord(u)) changed++; }
-      catch (e) {
-        if (e.message === 'Discord 401' || e.message === 'Discord 403') {
-          console.error('Discord-бот: проверьте токен, участие бота в сервере и доступ к участникам.', e.message);
-          break;
-        }
-        failed++;
-        if (!firstError) firstError = e.message;
-      }
-      await sleep(1100);   // бережём лимиты Discord
-    }
-    if (changed) { scheduleSave(); broadcast('change'); broadcast('notify'); console.log(`Discord-бот: обновлено профилей и ролей — ${changed}`); }
-    if (failed) console.warn(`Discord-бот: не удалось обновить ${failed} профилей/наборов ролей. Первая ошибка: ${firstError}`);
-  } finally { botSyncRunning = false; }
-}
-const syncAsked = new Map();
-
-async function authStart(req, res) {
-  if (!CLIENT_ID || !CLIENT_SECRET) return redirect(res, '/?auth_error=config#/login');
-  const state = crypto.randomBytes(16).toString('hex');
-  setCookie(res, 'oauth_state', state, 600);
-  const url = new URL(DISCORD_AUTH_URL);
-  url.search = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: BASE_URL + '/auth/discord/callback', response_type: 'code', scope: 'identify guilds', state, prompt: 'none' }).toString();
-  redirect(res, url.toString());
-}
-
-async function authCallback(req, res, u) {
-  const fail = code => redirect(res, `/?auth_error=${code}#/login`);
-  const state = u.searchParams.get('state'), code = u.searchParams.get('code');
-  if (u.searchParams.get('error')) return fail('denied');
-  if (!code || !state || state !== cookies(req).oauth_state) return fail('failed');
-  setCookie(res, 'oauth_state', '', 0);
-  try {
-    const tok = await discord('/oauth2/token', {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: 'authorization_code', code, redirect_uri: BASE_URL + '/auth/discord/callback' })
-    });
-    const auth = { headers: { Authorization: 'Bearer ' + tok.access_token } };
-    const me = await discord('/users/@me', auth);
-    if (REQUIRE_GUILD) {
-      const gid = await resolveGuild();
-      if (!gid) return fail('failed');
-      const guilds = await discord('/users/@me/guilds', auth);
-      if (!guilds.some(g => g.id === gid)) return fail('not_in_guild');
-    }
-    const user = Core.upsertDiscordUser(db, discordProfile(me), OWNER_ID);
-    if (user.banned) return fail('banned');
-    let rolesChanged = false;
-    if (BOT_TOKEN && Object.keys(DISCORD_ROLE_MAP).length) {
-      try { rolesChanged = await syncDiscordRolesFromApi(user.id); }
-      catch (e) { console.error('Не удалось синхронизировать роли Discord при входе:', e.message); }
-    }
-    createSession(res, user.id);
-    scheduleSave(); broadcast('change');
-    if (rolesChanged) broadcast('notify');
-    redirect(res, '/#/');
-  } catch (e) { console.error('Ошибка входа через Discord:', e.message, e.data || ''); fail('failed'); }
-}
-
-/* ---------- живые обновления (SSE) ---------- */
-const eventClients = new Set();
-const perIp = new Map();
-function openEvents(req, res, ip) {
-  if ((perIp.get(ip) || 0) >= 8) return send(res, 429, 'Слишком много подключений');   // защита от злоупотреблений
-  perIp.set(ip, (perIp.get(ip) || 0) + 1);
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream; charset=utf-8',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    'X-Accel-Buffering': 'no'   // прокси не должен копить события
-  });
-  res.write('retry: 3000\n\n');
-  eventClients.add(res);
-  res.on('close', () => { eventClients.delete(res); const n = (perIp.get(ip) || 1) - 1; if (n > 0) perIp.set(ip, n); else perIp.delete(ip); });
-}
-let broadcastTimer = null;
-const pendingTypes = new Set();
-/** Сообщает открытым вкладкам об изменениях данных, радио или уведомлений (с объединением событий). */
-function broadcast(type) {
-  pendingTypes.add(type);
-  if (broadcastTimer) return;
-  broadcastTimer = setTimeout(() => {
-    broadcastTimer = null;
-    const types = [...pendingTypes]; pendingTypes.clear();
-    for (const t of types) {
-      const msg = `data: ${JSON.stringify({ type: t, at: Date.now() })}\n\n`;
-      for (const c of eventClients) { try { c.write(msg); } catch { eventClients.delete(c); } }
-    }
-  }, 150);
-}
-// Пинг каждые 25 с: прокси Railway не закрывает «молчащие» соединения.
-setInterval(() => { for (const c of eventClients) { try { c.write(': ping\n\n'); } catch { eventClients.delete(c); } } }, 25e3).unref();
-
-/* ---------- статика ---------- */
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.m4a': 'audio/mp4' };
-function serveStatic(req, res, pathname) {
-  let rel = decodeURIComponent(pathname); if (rel === '/') rel = '/index.html';
-  const file = path.normalize(path.join(PUBLIC_DIR, rel));
-  if (!file.startsWith(PUBLIC_DIR + path.sep) || path.basename(file).startsWith('.')) return send(res, 404, 'Not found');
-  fs.stat(file, (err, stats) => {
-    if (err || !stats.isFile()) return send(res, 404, 'Not found');
-    const range = parseByteRange(req.headers.range, stats.size);
-    if (!range) { res.writeHead(416, { 'Content-Range': `bytes */${stats.size}` }); return res.end(); }
-    const headers = {
-      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
-      'Accept-Ranges': 'bytes', 'Content-Length': range.end - range.start + 1
-    };
-    if (range.status === 206) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${stats.size}`;
-    res.writeHead(range.status, headers);
-    if (req.method === 'HEAD' || stats.size === 0) return res.end();
-    const stream = fs.createReadStream(file, { start: range.start, end: range.end });
-    stream.on('error', error => {
-      console.error('Не удалось отдать статический файл:', error.message);
-      if (!res.headersSent) send(res, 500, 'Internal server error');
-      else res.destroy(error);
-    });
-    stream.pipe(res);
-  });
-}
-
-/* ---------- голосовой эфир радио: WebRTC P2P, сервер только передаёт сигналы ---------- */
+/* ---------- радио: плеер и эфир (без изменений логики, добавлена валидация длины строк) ---------- */
 const RADIO_PEER_ID = /^[a-f0-9]{24}$/;
 const radioSignalQueues = new Map();
 let radioBroadcast = null;
@@ -810,15 +872,13 @@ const RADIO_IDENT_TRACKS = [
 ];
 function nextRadioIdent() {
   const index = Number.isInteger(radioPlayerState.identIndex)
-    ? (radioPlayerState.identIndex + 1) % RADIO_IDENT_TRACKS.length
-    : 0;
+    ? (radioPlayerState.identIndex + 1) % RADIO_IDENT_TRACKS.length : 0;
   radioPlayerState.identIndex = index;
   return RADIO_IDENT_TRACKS[index];
 }
 function peekNextRadioIdent() {
   const index = Number.isInteger(radioPlayerState.identIndex)
-    ? (radioPlayerState.identIndex + 1) % RADIO_IDENT_TRACKS.length
-    : 0;
+    ? (radioPlayerState.identIndex + 1) % RADIO_IDENT_TRACKS.length : 0;
   return RADIO_IDENT_TRACKS[index];
 }
 function findRadioTrack(id) {
@@ -826,22 +886,15 @@ function findRadioTrack(id) {
     : RADIO_IDENT_TRACKS.find(track => track.id === id)
       || (db.radioTracks || []).find(track => track.id === id && (!track.status || track.status === 'approved')) || null;
 }
-function isRadioIdent(track) {
-  return !!track && RADIO_IDENT_TRACKS.some(item => item.id === track.id);
-}
-function isRadioAdvertisement(track) {
-  return !!track && track.id === RADIO_ADVERTISEMENT.id;
-}
+function isRadioIdent(track) { return !!track && RADIO_IDENT_TRACKS.some(item => item.id === track.id); }
+function isRadioAdvertisement(track) { return !!track && track.id === RADIO_ADVERTISEMENT.id; }
 function radioCrossfadeDuration(track, nextTrack) {
-  if (isRadioIdent(track) || isRadioAdvertisement(track)
-    || isRadioIdent(nextTrack) || isRadioAdvertisement(nextTrack)) return 0;
+  if (isRadioIdent(track) || isRadioAdvertisement(track) || isRadioIdent(nextTrack) || isRadioAdvertisement(nextTrack)) return 0;
   const durationMs = Number(track && track.durationMs) || 0;
-  const preferred = RADIO_TRACK_CROSSFADE_MS;
-  return durationMs > 0 ? Math.min(preferred, Math.floor(durationMs / 4)) : 0;
+  return durationMs > 0 ? Math.min(RADIO_TRACK_CROSSFADE_MS, Math.floor(durationMs / 4)) : 0;
 }
 function firstQueuedRadioRequest(excludeId) {
-  return (db.radioRequests || []).find(item => item.status === 'approved'
-    && item.trackId !== excludeId && findRadioTrack(item.trackId));
+  return (db.radioRequests || []).find(item => item.status === 'approved' && item.trackId !== excludeId && findRadioTrack(item.trackId));
 }
 function chooseNextRadioTrack(excludeId) {
   const request = firstQueuedRadioRequest(excludeId);
@@ -868,11 +921,7 @@ function chooseRadioTrack(excludeId) {
 }
 function syncRadioNextPreview(currentTrack) {
   const request = firstQueuedRadioRequest(currentTrack.id);
-  if (request) {
-    radioPlayerState.afterIdentTrackId = request.trackId;
-    radioPlayerState.afterIdentRequestId = request.id;
-    return;
-  }
+  if (request) { radioPlayerState.afterIdentTrackId = request.trackId; radioPlayerState.afterIdentRequestId = request.id; return; }
   const previewRequest = (db.radioRequests || []).find(item => item.id === radioPlayerState.afterIdentRequestId);
   const preview = findRadioTrack(radioPlayerState.afterIdentTrackId);
   if (previewRequest && previewRequest.status !== 'approved' || !preview || preview.id === currentTrack.id) {
@@ -903,18 +952,9 @@ function setRadioPlayerTrack(track, mode, now) {
   }
   radioPlayerState.nextTrackId = nextRadioIdent().id;
   const request = (db.radioRequests || []).find(item => item.status === 'approved' && item.trackId === track.id);
-  if (request) {
-    request.status = 'played';
-    request.playedAt = now;
-  }
+  if (request) { request.status = 'played'; request.playedAt = now; }
   db.radioHistory = db.radioHistory || [];
-  db.radioHistory.unshift({
-    id: crypto.randomBytes(8).toString('hex'),
-    trackId: track.id,
-    title: track.title,
-    artist: track.artist || '',
-    playedAt: now
-  });
+  db.radioHistory.unshift({ id: crypto.randomBytes(8).toString('hex'), trackId: track.id, title: track.title, artist: track.artist || '', playedAt: now });
   db.radioHistory = db.radioHistory.slice(0, 30);
   syncRadioNextPreview(track);
   scheduleSave();
@@ -942,13 +982,8 @@ function ensureRadioPlayer(now = Date.now()) {
     return null;
   }
   let current = findRadioTrack(radioPlayerState.trackId);
-  if (!current) {
-    current = chooseRadioTrack(radioPlayerState.lastTrackId || '');
-    setRadioPlayerTrack(current, 'auto', now);
-    return current;
-  }
-  if (isRadioIdent(current)) syncApprovedRadioRequest();
-  else syncRadioNextPreview(current);
+  if (!current) { current = chooseRadioTrack(radioPlayerState.lastTrackId || ''); setRadioPlayerTrack(current, 'auto', now); return current; }
+  if (isRadioIdent(current)) syncApprovedRadioRequest(); else syncRadioNextPreview(current);
   const durationMs = isRadioIdent(current) ? current.durationMs : Number(current.durationMs) || 0;
   const next = findRadioTrack(radioPlayerState.nextTrackId)
     || (isRadioIdent(current) ? chooseNextRadioTrack(radioPlayerState.lastTrackId).track : peekNextRadioIdent());
@@ -957,10 +992,7 @@ function ensureRadioPlayer(now = Date.now()) {
   if (durationMs > 0 && now >= transitionAt) {
     if (!isRadioIdent(current)) radioPlayerState.lastTrackId = current.id;
     const transitionTrack = next || (isRadioIdent(current) ? chooseNextRadioTrack(radioPlayerState.lastTrackId).track : nextRadioIdent());
-    if (transitionTrack) {
-      setRadioPlayerTrack(transitionTrack, isRadioIdent(transitionTrack) ? 'ident' : 'auto', transitionAt);
-      current = transitionTrack;
-    }
+    if (transitionTrack) { setRadioPlayerTrack(transitionTrack, isRadioIdent(transitionTrack) ? 'ident' : 'auto', transitionAt); current = transitionTrack; }
   }
   return current;
 }
@@ -970,8 +1002,7 @@ function startRadioAdvertisement(now = Date.now()) {
   const current = findRadioTrack(radioPlayerState.trackId);
   const resume = current ? { ...radioPlayerState, positionMs: Math.max(0, now - radioPlayerState.startedAt) } : null;
   radioPlayerState = { ...radioPlayerState, trackId: RADIO_ADVERTISEMENT.id, startedAt: now,
-    mode: 'advertisement', nextTrackId: '', nextRequestId: '', nextManualTrackId: '',
-    advertisementResume: resume };
+    mode: 'advertisement', nextTrackId: '', nextRequestId: '', nextManualTrackId: '', advertisementResume: resume };
   broadcast('radio');
   return true;
 }
@@ -989,6 +1020,32 @@ function scheduleNextRadioAdvertisement() {
   }, Math.max(0, scheduledAt - now));
   timer.unref();
 }
+function activeRadioListenerCount(now = Date.now()) {
+  for (const [id, lastSeenAt] of radioListeners) if (now - lastSeenAt > RADIO_LISTENER_TTL_MS) radioListeners.delete(id);
+  return radioListeners.size;
+}
+function radioListenerRoute(method, pathname, body) {
+  if (method !== 'POST' || pathname !== '/api/radio/listeners') return { status: 404, data: { error: 'Не найдено' } };
+  const listenerId = String(body && body.listenerId || '');
+  if (!body || typeof body !== 'object' || Array.isArray(body)
+    || !/^[a-f0-9]{24}$/.test(listenerId) || typeof body.listening !== 'boolean') {
+    return { status: 400, data: { error: 'Неверное состояние прослушивания' } };
+  }
+  if (body.listening) { radioListeners.set(listenerId, Date.now()); radioRecentListeners.set(listenerId, Date.now()); }
+  else radioListeners.delete(listenerId);
+  return { status: 200, data: { listenerCount: activeRadioListenerCount() } };
+}
+function radioQueue(peerId, message) {
+  const queue = radioSignalQueues.get(peerId) || [];
+  if (queue.length < 100) queue.push(message);
+  radioSignalQueues.set(peerId, queue);
+}
+function endRadioBroadcast() {
+  if (!radioBroadcast) return;
+  for (const peerId of radioBroadcast.listeners.keys()) radioSignalQueues.delete(peerId);
+  radioSignalQueues.delete('host');
+  radioBroadcast = null;
+}
 function radioPlayerRoute(method, pathname, me, body) {
   const fail = (status, error) => ({ status, data: { error } });
   const allowed = Core.handle(db, me, 'GET', '/radio/tracks');
@@ -999,8 +1056,7 @@ function radioPlayerRoute(method, pathname, me, body) {
       || allowed.data.items.find(item => item.id === current.id));
     const resume = isRadioAdvertisement(current) ? radioPlayerState.advertisementResume : null;
     const nextTrack = current && (resume ? findRadioTrack(resume.trackId) : findRadioTrack(radioPlayerState.nextTrackId));
-    const resumeTrack = isRadioAdvertisement(current) && radioPlayerState.advertisementResume
-      ? findRadioTrack(radioPlayerState.advertisementResume.trackId) : null;
+    const resumeTrack = isRadioAdvertisement(current) && radioPlayerState.advertisementResume ? findRadioTrack(radioPlayerState.advertisementResume.trackId) : null;
     const upNextTrack = isRadioAdvertisement(current)
       ? resumeTrack && (isRadioIdent(resumeTrack) ? findRadioTrack(radioPlayerState.advertisementResume.nextTrackId) : resumeTrack)
       : current && (isRadioIdent(current) ? nextTrack : findRadioTrack(radioPlayerState.afterIdentTrackId));
@@ -1016,7 +1072,7 @@ function radioPlayerRoute(method, pathname, me, body) {
     const nextTrackPositionMs = resume && nextTrack ? Math.max(0, Number(resume.positionMs) - crossfadeMs) : 0;
     const requestQueue = (db.radioRequests || []).filter(item => item.status === 'approved' && findRadioTrack(item.trackId))
       .sort((a, b) => a.createdAt - b.createdAt);
-    const averageIdentDurationMs = RADIO_IDENT_TRACKS.reduce((total, item) => total + item.durationMs, 0) / RADIO_IDENT_TRACKS.length;
+    const averageIdentDurationMs = RADIO_IDENT_TRACKS.reduce((t, i) => t + i.durationMs, 0) / RADIO_IDENT_TRACKS.length;
     let firstRequestEtaMs = 0;
     if (current && isRadioAdvertisement(current)) {
       const resumeState = radioPlayerState.advertisementResume;
@@ -1026,9 +1082,7 @@ function radioPlayerRoute(method, pathname, me, body) {
       const resumeCrossfade = resumeTrack ? radioCrossfadeDuration(resumeTrack, resumeNextTrack) : 0;
       const resumePositionMs = Math.max(0, Number(resumeState && resumeState.positionMs) || 0);
       firstRequestEtaMs = Math.max(0, RADIO_ADVERTISEMENT.durationMs - Math.max(0, now - radioPlayerState.startedAt));
-      if (resumeTrack) firstRequestEtaMs += resumeDuration
-        ? Math.max(0, resumeDuration - resumeCrossfade - resumePositionMs)
-        : 180000;
+      if (resumeTrack) firstRequestEtaMs += resumeDuration ? Math.max(0, resumeDuration - resumeCrossfade - resumePositionMs) : 180000;
       if (resumeTrack && !isRadioIdent(resumeTrack)) firstRequestEtaMs += averageIdentDurationMs;
     } else if (current) {
       firstRequestEtaMs = transitionAt ? Math.max(0, transitionAt - now) : 180000;
@@ -1041,8 +1095,8 @@ function radioPlayerRoute(method, pathname, me, body) {
     let etaMs = firstRequestEtaMs;
     const queue = requestQueue.map((request, index) => {
       const queuedTrack = findRadioTrack(request.trackId);
-      const item = { id: request.id, trackId: request.trackId, title: queuedTrack.title,
-        artist: queuedTrack.artist || '', coverUrl: queuedTrack.coverFileId ? '/radio-covers/' + queuedTrack.coverFileId : '',
+      const item = { id: request.id, trackId: request.trackId, title: queuedTrack.title, artist: queuedTrack.artist || '',
+        coverUrl: queuedTrack.coverFileId ? '/radio-covers/' + queuedTrack.coverFileId : '',
         position: index + 1, etaMs: Math.round(etaMs), durationMs: Number(queuedTrack.durationMs) || 0 };
       etaMs += (Number(queuedTrack.durationMs) || 180000) + averageIdentDurationMs;
       return item;
@@ -1050,8 +1104,7 @@ function radioPlayerRoute(method, pathname, me, body) {
     return { status: 200, data: { active: !!track, track: track || null,
       mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
       serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0,
-      nextTrack: nextTrack && (RADIO_IDENT_TRACKS.find(item => item.id === nextTrack.id)
-        || allowed.data.items.find(item => item.id === nextTrack.id)) || null,
+      nextTrack: nextTrack && (RADIO_IDENT_TRACKS.find(item => item.id === nextTrack.id) || allowed.data.items.find(item => item.id === nextTrack.id)) || null,
       upNextTrack: upNextTrack && allowed.data.items.find(item => item.id === upNextTrack.id) || null,
       upNextSource: isRadioAdvertisement(current) ? 'resume'
         : radioPlayerState.nextManualTrackId && isRadioIdent(current) ? 'manual' : upNextRequest ? 'request' : 'auto',
@@ -1099,14 +1152,12 @@ function radioPlayerRoute(method, pathname, me, body) {
       const ident = nextRadioIdent();
       setRadioPlayerTrack(ident, 'ident', now);
     }
-    scheduleSave();
-    broadcast('radio');
+    scheduleSave(); broadcast('radio');
     return { status: 200, data: { ok: true, skipped: current.title, reason } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/advertisement') {
     if (!Core.canHostRadio(db, me)) return fail(403, 'Запускать рекламу может только ведущий радио');
-    const now = Date.now();
-    ensureRadioPlayer(now);
+    const now = Date.now(); ensureRadioPlayer(now);
     if (radioPlayerState.trackId === RADIO_ADVERTISEMENT.id) return fail(409, 'Реклама уже звучит в эфире');
     startRadioAdvertisement(now);
     return { status: 200, data: { ok: true } };
@@ -1131,51 +1182,17 @@ function radioPlayerRoute(method, pathname, me, body) {
     const durationMs = Number(body.durationMs);
     if (!track) return fail(404, 'Трек не найден');
     if (!Number.isSafeInteger(durationMs) || durationMs < 1000 || durationMs > 12 * 60 * 60 * 1000) return fail(400, 'Недопустимая длительность трека');
-    track.durationMs = durationMs;
-    scheduleSave();
+    track.durationMs = durationMs; scheduleSave();
     return { status: 200, data: { ok: true } };
   }
   if (method === 'POST' && pathname === '/api/radio/player/volume') {
     if (!Core.canManageRadio(db, me)) return fail(403, 'Менять громкость радио может только Web Developer');
     const volume = Number(body.volume);
     if (!Number.isFinite(volume) || volume < 0 || volume > 1) return fail(400, 'Громкость должна быть от 0 до 100%');
-    db.radioSettings.volume = volume;
-    scheduleSave();
-    broadcast('radio');
+    db.radioSettings.volume = volume; scheduleSave(); broadcast('radio');
     return { status: 200, data: { ok: true, volume } };
   }
   return fail(404, 'Не найдено');
-}
-function activeRadioListenerCount(now = Date.now()) {
-  for (const [id, lastSeenAt] of radioListeners) {
-    if (now - lastSeenAt > RADIO_LISTENER_TTL_MS) radioListeners.delete(id);
-  }
-  return radioListeners.size;
-}
-function radioListenerRoute(method, pathname, body) {
-  if (method !== 'POST' || pathname !== '/api/radio/listeners') return { status: 404, data: { error: 'Не найдено' } };
-  const listenerId = String(body && body.listenerId || '');
-  if (!body || typeof body !== 'object' || Array.isArray(body)
-    || !/^[a-f0-9]{24}$/.test(listenerId) || typeof body.listening !== 'boolean') {
-    return { status: 400, data: { error: 'Неверное состояние прослушивания' } };
-  }
-  if (body.listening) {
-    radioListeners.set(listenerId, Date.now());
-    radioRecentListeners.set(listenerId, Date.now());
-  }
-  else radioListeners.delete(listenerId);
-  return { status: 200, data: { listenerCount: activeRadioListenerCount() } };
-}
-function radioQueue(peerId, message) {
-  const queue = radioSignalQueues.get(peerId) || [];
-  if (queue.length < 100) queue.push(message);
-  radioSignalQueues.set(peerId, queue);
-}
-function endRadioBroadcast() {
-  if (!radioBroadcast) return;
-  for (const peerId of radioBroadcast.listeners.keys()) radioSignalQueues.delete(peerId);
-  radioSignalQueues.delete('host');
-  radioBroadcast = null;
 }
 function radioLiveRoute(method, pathname, search, me, body) {
   body = body || {};
@@ -1196,7 +1213,7 @@ function radioLiveRoute(method, pathname, search, me, body) {
     if (!Core.canHostRadio(db, me)) return fail(403, 'Выходить в эфир может только ведущий радио');
     if (radioBroadcast) return fail(409, 'В эфире уже говорит ' + radioBroadcast.speaker);
     const sessionId = crypto.randomBytes(16).toString('hex');
-    radioBroadcast = { userId: me.id, speaker: me.forumName || me.displayName || me.username || 'Ведущий',
+    radioBroadcast = { userId: me.id, speaker: String(me.forumName || me.displayName || me.username || 'Ведущий').slice(0, 100),
       sessionId, startedAt: now, lastSeenAt: now, voiceActive: false, listeners: new Map() };
     radioSignalQueues.set('host', []);
     return { status: 200, data: { ok: true, sessionId } };
@@ -1237,19 +1254,14 @@ function radioLiveRoute(method, pathname, search, me, body) {
   if (method === 'POST' && pathname === '/api/radio/live/signal') {
     if (!radioBroadcast || body.sessionId !== radioBroadcast.sessionId) return fail(409, 'Эфир уже завершён');
     if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return fail(400, 'Неверный сигнал');
-    let data;
-    try { data = JSON.stringify(body.data); } catch { return fail(400, 'Неверный сигнал'); }
+    let data; try { data = JSON.stringify(body.data); } catch { return fail(400, 'Неверный сигнал'); }
     if (!data || data.length > 32000) return fail(400, 'Сигнал слишком большой');
     if (body.peerId === 'host' && me && me.id === radioBroadcast.userId && Core.canHostRadio(db, me)) {
       if (!radioBroadcast.listeners.has(body.to) || !['offer', 'candidate', 'end', 'voice'].includes(body.type)) return fail(400, 'Неверный адрес или тип сигнала');
       if (body.type === 'voice' && typeof body.data.active !== 'boolean') return fail(400, 'Неверное состояние голоса');
       radioBroadcast.lastSeenAt = now;
       if (body.type === 'voice') radioBroadcast.voiceActive = body.data.active;
-      if (body.type === 'end') {
-        radioBroadcast.listeners.delete(body.to);
-        radioSignalQueues.delete(body.to);
-        return { status: 200, data: { ok: true } };
-      }
+      if (body.type === 'end') { radioBroadcast.listeners.delete(body.to); radioSignalQueues.delete(body.to); return { status: 200, data: { ok: true } }; }
       radioQueue(body.to, { type: body.type, peerId: 'host', data: body.data });
     } else {
       const listener = RADIO_PEER_ID.test(String(body.peerId || '')) && radioBroadcast.listeners.get(body.peerId);
@@ -1287,37 +1299,66 @@ setInterval(() => {
   }
 }, 10000).unref();
 
-/* ---------- сервер ---------- */
+/* ---------- главный сервер ---------- */
 const server = http.createServer(async (req, res) => {
   try {
-    // За прокси Railway у всех запросов один адрес сокета — настоящий IP берём из заголовка прокси.
-    const fwd = (ON_RAILWAY || env.TRUST_PROXY === 'true') ? String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+    // Защита от гигантских заголовков
+    if ((req.rawHeaders || []).length / 2 > LIMITS.headerCount) return send(res, 431, { error: 'Слишком много заголовков' });
+    const headerSize = (req.rawHeaders || []).reduce((s, h) => s + h.length, 0);
+    if (headerSize > LIMITS.headerSize) return send(res, 431, { error: 'Заголовки слишком большие' });
+
+    const fwd = TRUST_PROXY ? String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
     const ip = fwd || req.socket.remoteAddress || '';
     const u = new URL(req.url, BASE_URL);
     const p = u.pathname;
 
-    if (p === '/auth/discord' && req.method === 'GET') { if (limited(ip, 'a', 20)) return send(res, 429, 'Слишком много попыток'); return authStart(req, res); }
-    if (p === '/auth/discord/callback' && req.method === 'GET') { if (limited(ip, 'a', 20)) return send(res, 429, 'Слишком много попыток'); return authCallback(req, res, u); }
+    /* ── аутентификация: жёсткий лимит ── */
+    if (p === '/auth/discord' && req.method === 'GET') {
+      if (rateLimit(ip, 'auth', LIMITS.authPerMin)) return send(res, 429, 'Слишком много попыток');
+      return authStart(req, res);
+    }
+    if (p === '/auth/discord/callback' && req.method === 'GET') {
+      if (rateLimit(ip, 'auth', LIMITS.authPerMin)) return send(res, 429, 'Слишком много попыток');
+      return authCallback(req, res, u);
+    }
     if (p === '/auth/logout' && req.method === 'POST') {
+      if (rateLimit(ip, 'auth', LIMITS.authPerMin)) return send(res, 429, 'Слишком много попыток');
       const sid = cookies(req).sid; const u0 = sessionUser(req); if (u0) u0.lastSeenAt = 0;
       if (sid) { delete db.sessions[sha(sid)]; scheduleSave(); }
-      setCookie(res, 'sid', '', 0); return send(res, 200, { ok: true });
+      setCookie(res, 'sid', '', 0);
+      return send(res, 200, { ok: true });
     }
 
+    /* ── API ── */
     if (p.startsWith('/api/')) {
-      /* ── health: сообщает клиенту уникальный ID запуска ── */
       if (p === '/api/health') return send(res, 200, { bootId: BOOT_ID, time: Date.now(), maintenance: !!(db.site && db.site.maintenance) });
-      /* ── живые обновления (Server-Sent Events): браузер держит соединение и получает «что-то изменилось» ── */
       if (p === '/api/events' && req.method === 'GET') return openEvents(req, res, ip);
 
-      if (limited(ip, 'r', 240)) return send(res, 429, { error: 'Слишком много запросов' });
-      if (req.method !== 'GET') {
-        const origin = req.headers.origin;
-        if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'Запрещено' });
+      // Раздельные лимиты: чтение vs мутации vs авторизация
+      const isMutate = req.method !== 'GET' && req.method !== 'HEAD';
+      if (isMutate) {
+        if (rateLimit(ip, 'mutate', LIMITS.apiMutatePerMin)) return send(res, 429, { error: 'Слишком много запросов' });
+      } else {
+        if (rateLimit(ip, 'read', LIMITS.apiReadPerMin)) return send(res, 429, { error: 'Слишком много запросов' });
       }
+
+      // CSRF: для мутаций требуем совпадения Origin/Host (если Origin есть)
+      if (isMutate) {
+        const origin = req.headers.origin;
+        if (origin) {
+          try {
+            if (new URL(origin).host !== req.headers.host) return send(res, 403, { error: 'Запрещено' });
+          } catch { return send(res, 403, { error: 'Запрещено' }); }
+        }
+        // Если Origin нет, но есть Sec-Fetch-Site — тоже проверяем
+        const sfs = req.headers['sec-fetch-site'];
+        if (sfs && sfs !== 'same-origin' && sfs !== 'none') return send(res, 403, { error: 'Запрещено' });
+      }
+
+      /* ── сигнал деплоя ── */
       if (p === '/api/deploy/restart-notice') {
         if (req.method !== 'POST') return send(res, 405, { error: 'Используйте POST' });
-        if (RESTART_NOTICE_TOKEN.length < 32) return send(res, 503, { error: 'Сигнал деплоя не настроен: задайте RESTART_NOTICE_TOKEN длиной не менее 32 символов.' });
+        if (RESTART_NOTICE_TOKEN.length < 32) return send(res, 503, { error: 'Сигнал деплоя не настроен' });
         const match = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
         const supplied = Buffer.from(match ? match[1] : '', 'utf8');
         const expected = Buffer.from(RESTART_NOTICE_TOKEN, 'utf8');
@@ -1330,13 +1371,22 @@ const server = http.createServer(async (req, res) => {
         scheduleSave(); broadcast('notify');
         return send(res, 200, { ok: true, notificationId: notice.id });
       }
+
+      /* ── загрузки ── */
       if (p === '/api/upload' && req.method === 'POST') return handleUpload(req, res, ip, u);
       if (p === '/api/radio/upload' && req.method === 'POST') return handleRadioUpload(req, res, ip);
       if (p === '/api/radio/cover' && req.method === 'POST') return handleRadioCoverUpload(req, res, ip, u);
       if (p === '/api/radio/tracks' && req.method === 'POST') return send(res, 405, { error: 'Используйте загрузку аудиофайла' });
+
+      /* ── тело запроса ── */
       let body = {};
-      if (req.method !== 'GET' && req.method !== 'DELETE') { try { body = await readBody(req); } catch { return send(res, 400, { error: 'Неверный запрос' }); } }
+      if (isMutate && p !== '/api/deploy/restart-notice') {
+        try { body = await readBody(req, LIMITS.jsonBodyBytes); }
+        catch (e) { return send(res, e.code || 400, { error: e.code === 413 ? 'Тело запроса слишком большое' : 'Неверный запрос' }); }
+      }
       const me = sessionUser(req);
+
+      /* ── радио ── */
       if (p === '/api/radio/listeners') {
         const result = radioListenerRoute(req.method, p, body);
         return send(res, result.status, result.data);
@@ -1353,12 +1403,8 @@ const server = http.createServer(async (req, res) => {
       if (radioDelete && req.method === 'DELETE') {
         const result = Core.handle(db, me, 'DELETE', '/radio/tracks/' + radioDelete[1], {});
         if (result.status >= 400) return send(res, result.status, result.data);
-        try { await delBlob(result.data.fileId); }
-        catch (e) { console.error('Не удалось удалить аудиофайл радио:', e.message); }
-        if (result.data.coverFileId) {
-          try { await delBlob(result.data.coverFileId); }
-          catch (e) { console.error('Не удалось удалить обложку радио:', e.message); }
-        }
+        try { await delBlob(result.data.fileId); } catch (e) { console.error('Не удалось удалить аудиофайл радио:', e.message); }
+        if (result.data.coverFileId) { try { await delBlob(result.data.coverFileId); } catch (e) { console.error('Не удалось удалить обложку радио:', e.message); } }
         scheduleSave(); broadcast('change');
         return send(res, 200, { ok: true });
       }
@@ -1367,14 +1413,13 @@ const server = http.createServer(async (req, res) => {
         const result = Core.handle(db, me, 'POST', '/radio/submissions/' + radioSubmissionReview[1] + '/review', body);
         if (result.status >= 400) return send(res, result.status, result.data);
         for (const id of [result.data.fileId, result.data.coverFileId].filter(Boolean)) {
-          try { await delBlob(id); }
-          catch (e) { console.error('Не удалось удалить отклонённый трек радио:', e.message); }
+          try { await delBlob(id); } catch (e) { console.error('Не удалось удалить отклонённый трек радио:', e.message); }
         }
-        ensureRadioPlayer();
-        scheduleSave(); broadcast('change'); broadcast('radio'); broadcast('notify');
+        ensureRadioPlayer(); scheduleSave(); broadcast('change'); broadcast('radio'); broadcast('notify');
         return send(res, 200, { ok: true, submission: result.data.submission });
       }
-      /* ── Решение по заявке в форуме и публикация видео через Discord webhook ── */
+
+      /* ── медиа ── */
       const mediaReview = p.match(/^\/api\/media\/submissions\/([\w-]+)\/review$/);
       if (mediaReview && req.method === 'POST') {
         const access = Core.handle(db, me, 'GET', '/media/submissions');
@@ -1389,13 +1434,11 @@ const server = http.createServer(async (req, res) => {
         if (body.status === 'approved') {
           try {
             const posted = await publishMediaSubmission(submission);
-            submission.deliveryStatus = 'sent';
-            submission.discordMessageId = posted.id || '';
+            submission.deliveryStatus = 'sent'; submission.discordMessageId = posted.id || '';
             scheduleSave();
             return send(res, 200, { ok: true, submission: r.data.submission, delivered: true });
           } catch (e) {
-            submission.deliveryStatus = 'failed';
-            scheduleSave(); broadcast('change');
+            submission.deliveryStatus = 'failed'; scheduleSave(); broadcast('change');
             console.error('Media webhook:', e.message);
             return send(res, 502, { error: 'Заявка одобрена, но Discord не принял ссылку. Используйте повторную отправку.', deliveryFailed: true });
           }
@@ -1410,22 +1453,20 @@ const server = http.createServer(async (req, res) => {
         if (!who.canReview) return send(res, 403, { error: 'Нет права повторно отправлять видео' });
         if (submission.deliveryStatus !== 'failed') return send(res, 409, { error: submission.deliveryStatus === 'sent' ? 'Видео уже отправлено в Discord' : 'Отправка уже выполняется или ещё не началась' });
         if (!MEDIA_WEBHOOK_URL) return send(res, 503, { error: 'Медиа-канал не подключён: задайте MEDIA_WEBHOOK_URL.' });
-        submission.deliveryStatus = 'sending';
-        scheduleSave(); broadcast('change');
+        submission.deliveryStatus = 'sending'; scheduleSave(); broadcast('change');
         try {
           const posted = await publishMediaSubmission(submission);
-          submission.deliveryStatus = 'sent';
-          submission.discordMessageId = posted.id || '';
+          submission.deliveryStatus = 'sent'; submission.discordMessageId = posted.id || '';
           scheduleSave(); broadcast('change');
           return send(res, 200, { ok: true });
         } catch (e) {
-          submission.deliveryStatus = 'failed';
-          scheduleSave(); broadcast('change');
+          submission.deliveryStatus = 'failed'; scheduleSave(); broadcast('change');
           console.error('Media webhook retry:', e.message);
           return send(res, 502, { error: 'Discord не принял ссылку. Попробуйте повторить отправку.' });
         }
       }
-      /* ── состояние хранилища (только Владелец и Web Developer) ── */
+
+      /* ── админ-хранилище ── */
       if (p === '/api/admin/storage' && req.method === 'GET') {
         const who = Core.handle(db, me, 'GET', '/me').data.user;
         if (!who || !who.canMaintenance) return send(res, 403, { error: 'Нет доступа' });
@@ -1436,28 +1477,30 @@ const server = http.createServer(async (req, res) => {
           users: Object.keys(db.users || {}).length, topics: (db.topics || []).length, posts: (db.posts || []).length
         }});
       }
-      /* ── «Обновить из Discord» в своём профиле ── */
-      if (p === '/api/forum/profile/sync' && req.method === 'POST') {
-        if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord' });
-        if (!BOT_TOKEN) return send(res, 400, { error: 'Бот Discord не подключён. Чтобы обновить аватар, украшение и баннер — выйдите и войдите через Discord заново.' });
-        const last = syncAsked.get(me.id) || 0;
-        if (Date.now() - last < 30e3) return send(res, 429, { error: 'Подождите полминуты перед следующим обновлением' });
-        syncAsked.set(me.id, Date.now());
-        try { await syncFromDiscord(me); scheduleSave(); broadcast('change'); broadcast('notify'); return send(res, 200, { ok: true }); }
-        catch (e) { return send(res, 502, { error: 'Discord не ответил: ' + e.message }); }
-      }
       if (p === '/api/admin/storage/save' && req.method === 'POST') {
         const who = Core.handle(db, me, 'GET', '/me').data.user;
         if (!who || !who.canMaintenance) return send(res, 403, { error: 'Нет доступа' });
         try { await saveNow(); return send(res, 200, { ok: true, lastSaveAt: storage.lastSaveAt }); }
         catch (e) { return send(res, 500, { error: 'Не удалось сохранить: ' + e.message }); }
       }
+
+      /* ── синхронизация профиля ── */
+      if (p === '/api/forum/profile/sync' && req.method === 'POST') {
+        if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord' });
+        if (!BOT_TOKEN) return send(res, 400, { error: 'Бот Discord не подключён.' });
+        const last = syncAsked.get(me.id) || 0;
+        if (Date.now() - last < 30e3) return send(res, 429, { error: 'Подождите полминуты перед следующим обновлением' });
+        syncAsked.set(me.id, Date.now());
+        try { await syncFromDiscord(me); scheduleSave(); broadcast('change'); broadcast('notify'); return send(res, 200, { ok: true }); }
+        catch (e) { return send(res, 502, { error: 'Discord не ответил: ' + e.message }); }
+      }
+
+      /* ── основная бизнес-логика (валидация внутри Core.handle) ── */
       const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
       if (req.method === 'GET' && p === '/api/meta' && r.status === 200) r.data.upload = UPLOAD;
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
       if (req.method !== 'GET' && r.status < 400) {
         collectFiles();
-        // Прочитанность уведомлений — личное дело участника: остальным обновляться незачем.
         if (p.startsWith('/api/admin/notifications')) broadcast('notify');
         else if (p.startsWith('/api/radio/requests') || p.startsWith('/api/radio/reports')) broadcast('radio');
         else if (p !== '/api/notifications/read') { broadcast('change'); broadcast('notify'); }
@@ -1465,32 +1508,37 @@ const server = http.createServer(async (req, res) => {
       return send(res, r.status, r.data);
     }
 
+    /* ── файлы ── */
     const fm = p.match(/^\/files\/([a-f0-9]{24})$/);
     if (fm && (req.method === 'GET' || req.method === 'HEAD')) return serveFile(req, res, ip, fm[1]);
     const rfm = p.match(/^\/radio-files\/([a-f0-9]{24})$/);
     if (rfm && (req.method === 'GET' || req.method === 'HEAD')) return serveRadioFile(req, res, rfm[1]);
     const rcm = p.match(/^\/radio-covers\/([a-f0-9]{24})$/);
     if (rcm && (req.method === 'GET' || req.method === 'HEAD')) return serveRadioCover(req, res, rcm[1]);
-    if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, p);
+
+    /* ── статика ── */
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      if (rateLimit(ip, 'static', 240)) return send(res, 429, 'Слишком много запросов');
+      return serveStatic(req, res, p);
+    }
     send(res, 405, 'Method not allowed');
-  } catch (e) { console.error(e); try { send(res, 500, { error: 'Внутренняя ошибка сервера' }); } catch {} }
+  } catch (e) {
+    console.error(e);
+    try { send(res, 500, { error: 'Внутренняя ошибка сервера' }); } catch {}
+  }
 });
 
 (async () => {
   try {
     await initDatabase();
-    // Новые поля и роли персонала для уже существующих баз.
     Core.migrate(db);
     let interruptedMediaSends = false;
     for (const submission of db.mediaSubmissions || []) {
-      if (submission.deliveryStatus === 'sending') {
-        submission.deliveryStatus = 'failed';
-        interruptedMediaSends = true;
-      }
+      if (submission.deliveryStatus === 'sending') { submission.deliveryStatus = 'failed'; interruptedMediaSends = true; }
     }
-    if (interruptedMediaSends) console.warn('Некоторые медиа-файлы не подтвердили отправку в Discord; их можно повторить из очереди.');
+    if (interruptedMediaSends) console.warn('Некоторые медиа-файлы не подтвердили отправку в Discord; их можно повторить.');
     if (env.TELEGRAM_URL && !db.site.telegramUrl) db.site.telegramUrl = env.TELEGRAM_URL;
-    if (db.site.maintenance) console.log('⚙ Включён режим технических работ — посетители видят страницу ожидания');
+    if (db.site.maintenance) console.log('⚙ Включён режим технических работ');
     collectFiles();
     await saveNow();
     setTimeout(sweepBlobs, 30e3).unref();
@@ -1499,20 +1547,19 @@ const server = http.createServer(async (req, res) => {
       scheduleNextRadioAdvertisement();
       console.log('Рекламная пауза радио запланирована на начало каждого часа.');
       if (pgPool) console.log('Хранилище: Railway PostgreSQL');
-      if (!CLIENT_ID || !CLIENT_SECRET) console.warn('⚠ DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET не заданы — вход через Discord не заработает (см. README).');
+      if (!CLIENT_ID || !CLIENT_SECRET) console.warn('⚠ DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET не заданы — вход через Discord не заработает.');
       if (!OWNER_ID) console.warn('⚠ OWNER_DISCORD_ID не задан — никто не станет владельцем при первом входе.');
       if (REQUIRE_GUILD || Object.keys(DISCORD_ROLE_MAP).length) await resolveGuild();
       if (BOT_TOKEN) {
         if (Object.keys(DISCORD_ROLE_MAP).length) {
           if (GUILD_ID) startDiscordRoleGateway();
-          else console.error('Discord role sync: задайте GUILD_ID, чтобы включить синхронизацию ролей.');
+          else console.error('Discord role sync: задайте GUILD_ID.');
         }
         console.log(`Discord-бот: синхронизация профилей каждые ${SYNC_MINUTES} мин`);
         setTimeout(() => botSyncRound().catch(e => console.error('Discord-бот:', e.message)), 15e3);
         setInterval(() => botSyncRound().catch(e => console.error('Discord-бот:', e.message)), SYNC_MINUTES * 60e3).unref();
       } else {
-        console.log('Discord-бот не подключён (DISCORD_BOT_TOKEN) — профили обновляются при входе через Discord');
-        if (Object.keys(DISCORD_ROLE_MAP).length) console.error('Discord role sync: задайте DISCORD_BOT_TOKEN.');
+        console.log('Discord-бот не подключён (DISCORD_BOT_TOKEN)');
       }
     });
   } catch (err) {

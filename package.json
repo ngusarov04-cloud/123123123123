@@ -2,16 +2,17 @@
   "name": "podolsk-rp-forum",
   "version": "2.0.0",
   "private": true,
+  "description": "Форум Podolsk RP с защитой от XSS, флуда и несанкционированного доступа",
   "main": "server.js",
-  "scripts": {
-    "setup": "node setup.js",
-    "start": "node server.js"
-  },
   "engines": {
-    "node": ">=18"
+    "node": ">=18.17.0"
+  },
+  "scripts": {
+    "start": "node migrate.js && node server.js"
+    "audit": "npm audit --omit=dev"
   },
   "dependencies": {
-    "discord.js": "^14.28.1",
-    "pg": "^8.16.3"
+    "discord.js": "^14.16.3",
+    "pg": "^8.13.1"
   }
 }
