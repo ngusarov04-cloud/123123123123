@@ -1337,9 +1337,9 @@ const server = http.createServer(async (req, res) => {
       // Раздельные лимиты: чтение vs мутации vs авторизация
       const isMutate = req.method !== 'GET' && req.method !== 'HEAD';
       if (isMutate) {
-        if (rateLimit(ip, 'mutate', LIMITS.apiMutatePerMin)) return send(res, 429, { error: 'Слишком много запросов' });
+        if (rateLimit(ip, 'mutate', LIMITS.apiMutatePerMin)) return send(res, 429, { error: 'Синхронизация с сервером... Обновите страницу...' });
       } else {
-        if (rateLimit(ip, 'read', LIMITS.apiReadPerMin)) return send(res, 429, { error: 'Слишком много запросов' });
+        if (rateLimit(ip, 'read', LIMITS.apiReadPerMin)) return send(res, 429, { error: 'Синхронизация с сервером... Обновите страницу...' });
       }
 
       // CSRF: для мутаций требуем совпадения Origin/Host (если Origin есть)
