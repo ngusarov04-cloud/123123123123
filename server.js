@@ -63,10 +63,10 @@ const TRUST_PROXY = ON_RAILWAY || env.TRUST_PROXY === 'true';
 
 /* ---------- жёсткие лимиты ---------- */
 const LIMITS = {
-  apiReadPerMin: 60,        // обычные GET /api/*
-  apiMutatePerMin: 20,      // POST/DELETE /api/*
-  authPerMin: 5,            // OAuth start/callback
-  uploadPerMin: 10,         // любые загрузки
+  apiReadPerMin: 600,        // обычные GET /api/*
+  apiMutatePerMin: 200,      // POST/DELETE /api/*
+  authPerMin: 50,            // OAuth start/callback
+  uploadPerMin: 50,         // любые загрузки
   jsonBodyBytes: 64 * 1024, // JSON тело запроса
   textMax: 2000,            // длина сообщения/темы
   urlMax: 2048,
