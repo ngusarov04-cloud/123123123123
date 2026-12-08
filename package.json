@@ -8,7 +8,7 @@
     "node": ">=18.17.0"
   },
   "scripts": {
-    "start": "node migrate.js && node server.js"
+    "start": "node server.js",
     "audit": "npm audit --omit=dev"
   },
   "dependencies": {
