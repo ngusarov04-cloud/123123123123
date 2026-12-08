@@ -10,7 +10,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="46f08d1fa35f49c2===
+  <style data-stitch-css-vh="b0535dce1e9a1314===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -1993,6 +1993,59 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
   color: #f2cc60; font-size: 11.5px; font-weight: 600; line-height: 1.2;
 }
 .radio-explicit-note .material-symbols-outlined { font-size: 15px; color: #f59e0b; }
+
+/* ===== 6. Страница «Команда проекта» (#/team) ===== */
+.team-group {
+  border-radius: 18px;
+  border-color: color-mix(in srgb, var(--accent) 14%, var(--border));
+}
+.team-group-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding-bottom: 12px; margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.team-group-head h2 { margin: 0; font-size: 16px; font-weight: 800; }
+.team-group-head &gt; span.small.muted {
+  margin-left: auto; padding: 3px 10px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  font-weight: 700; font-size: 12px;
+}
+.team-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px;
+}
+.team-card {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 13px;
+  padding: 14px 16px; border-radius: 15px; text-decoration: none;
+  background: radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--role-color, var(--accent)) 14%, transparent), transparent 55%), var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--role-color, var(--accent)) 28%, var(--border));
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.team-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--role-color, var(--accent));
+  box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--role-color, var(--accent)) 45%, transparent);
+}
+.team-card .av-wrap { position: relative; flex-shrink: 0; }
+.team-card .av-wrap .dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px var(--surface-2), 0 0 12px rgba(34,197,94,.85);
+}
+.team-card .grow { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.team-card .member-status {
+  font-size: 12px; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.team-online-pill {
+  display: inline-flex; align-items: center; gap: 5px; width: fit-content;
+  margin-top: 2px; padding: 2px 8px; border-radius: 999px;
+  background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.35);
+  color: #4ade80; font-size: 11px; font-weight: 700;
+}
+.team-online-pill i {
+  width: 6px; height: 6px; border-radius: 50%; background: #22c55e;
+  box-shadow: 0 0 8px rgba(34,197,94,.8);
+}
 
 @media (prefers-reduced-motion: reduce) {
   .tw-sidebar, .tw-nav a[data-nav], #content &gt; *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before, .notif-pop { animation: none !important; }
@@ -3984,6 +4037,59 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 }
 .radio-explicit-note .material-symbols-outlined { font-size: 15px; color: #f59e0b; }
 
+/* ===== 6. Страница «Команда проекта» (#/team) ===== */
+.team-group {
+  border-radius: 18px;
+  border-color: color-mix(in srgb, var(--accent) 14%, var(--border));
+}
+.team-group-head {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding-bottom: 12px; margin-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.team-group-head h2 { margin: 0; font-size: 16px; font-weight: 800; }
+.team-group-head > span.small.muted {
+  margin-left: auto; padding: 3px 10px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  font-weight: 700; font-size: 12px;
+}
+.team-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px;
+}
+.team-card {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 13px;
+  padding: 14px 16px; border-radius: 15px; text-decoration: none;
+  background: radial-gradient(ellipse at 95% 0%, color-mix(in srgb, var(--role-color, var(--accent)) 14%, transparent), transparent 55%), var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--role-color, var(--accent)) 28%, var(--border));
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.team-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--role-color, var(--accent));
+  box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--role-color, var(--accent)) 45%, transparent);
+}
+.team-card .av-wrap { position: relative; flex-shrink: 0; }
+.team-card .av-wrap .dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px var(--surface-2), 0 0 12px rgba(34,197,94,.85);
+}
+.team-card .grow { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.team-card .member-status {
+  font-size: 12px; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.team-online-pill {
+  display: inline-flex; align-items: center; gap: 5px; width: fit-content;
+  margin-top: 2px; padding: 2px 8px; border-radius: 999px;
+  background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.35);
+  color: #4ade80; font-size: 11px; font-weight: 700;
+}
+.team-online-pill i {
+  width: 6px; height: 6px; border-radius: 50%; background: #22c55e;
+  box-shadow: 0 0 8px rgba(34,197,94,.8);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tw-sidebar, .tw-nav a[data-nav], #content > *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before, .notif-pop { animation: none !important; }
   .tw-nav a[data-nav], .tw-nav a[data-nav]::after, .tw-nav a[data-nav] .material-symbols-outlined,
@@ -4453,6 +4559,27 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     note.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">explicit</span><span>В треках может использоваться нецензурная лексика</span>';
     meta.appendChild(note);
   }
+  function syncTeamPage() {
+    if ((location.hash || '').indexOf('#/team') !== 0) return;
+    var h1 = document.querySelector('#content .panel h1');
+    if (h1 && !h1.dataset.teamIcoFixed && (h1.textContent || '').indexOf('🛡') !== -1) {
+      h1.dataset.teamIcoFixed = '1';
+      h1.innerHTML = '<span class="material-symbols-outlined" style="vertical-align:-4px;margin-right:8px;color:var(--accent)" aria-hidden="true">shield_person</span>' + stripLeadingEmoji(h1.textContent);
+    }
+    var cards = document.querySelectorAll('#content .team-card');
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      if (card.dataset.teamCardFixed) continue;
+      card.dataset.teamCardFixed = '1';
+      if (card.querySelector('.av-wrap .dot')) {
+        var meta = card.querySelector('.grow > span.small.muted:last-child');
+        if (meta && (meta.textContent || '').trim() === 'Сейчас на форуме') {
+          meta.className = 'team-online-pill';
+          meta.innerHTML = '<i></i><span>Сейчас в сети</span>';
+        }
+      }
+    }
+  }
   function syncAll() {
     syncHostTabs();
     syncUserMenuIcons();
@@ -4464,6 +4591,7 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     syncNotifPop();
     syncMobTabbar();
     syncRadioNote();
+    syncTeamPage();
   }
   var content = document.getElementById('content');
   var userbar = document.getElementById('userbar');
