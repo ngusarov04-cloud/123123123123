@@ -1542,7 +1542,7 @@ const server = http.createServer(async (req, res) => {
     collectFiles();
     await saveNow();
     setTimeout(sweepBlobs, 30e3).unref();
-    server.listen(PORT, async () => {
+    server.listen(PORT, '0.0.0.0', async () => {
       console.log(`Форум Podolsk RP: ${BASE_URL}  (порт ${PORT})`);
       scheduleNextRadioAdvertisement();
       console.log('Рекламная пауза радио запланирована на начало каждого часа.');
