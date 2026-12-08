@@ -10,7 +10,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="6fae0724b8b0f8db===
+  <style data-stitch-css-vh="46f08d1fa35f49c2===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -1697,6 +1697,12 @@ button.primary:hover:not(:disabled) {
   border-radius: 18px;
   border-color: color-mix(in srgb, var(--accent) 14%, var(--border));
 }
+#r-terms {
+  background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 0 !important;
+}
+#r-terms &gt; h2 { border-bottom: none; padding-bottom: 0; margin-bottom: 14px; }
+.rsec-title-wrap { display: flex; flex-direction: column; gap: 2px; }
+.rsec-sub { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
 .rsec &gt; h2 {
   display: flex; align-items: center; gap: 12px;
   font-size: 18px; margin: 0 0 12px; padding-bottom: 12px;
@@ -1732,6 +1738,10 @@ button.primary:hover:not(:disabled) {
   font-size: 12px; font-weight: 800; text-align: center;
 }
 .rule .rt { font-size: 13.5px; line-height: 1.6; }
+.rule .tag {
+  padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: #2e2310; color: #f2cc60; border: 1px solid rgba(210,153,34,.35);
+}
 #r-terms .terms {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
 }
@@ -1870,14 +1880,125 @@ button.primary:hover:not(:disabled) {
   .cookie-bar { left: 10px; right: 10px; bottom: 10px; padding: 10px 12px; font-size: 12px; }
 }
 
-body.auth-mode .tw-shell, body.maint-mode .tw-shell { display: none !important; }
+body.auth-mode .tw-shell, body.maint-mode .tw-shell,
+body.auth-mode .mob-tabbar, body.maint-mode .mob-tabbar { display: none !important; }
 body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bezier(.16,1,.3,1) both; }
 
+/* ===== 1. Визуальный акцент на ответах администрации в темах ===== */
+.post.post-staff {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 55%), var(--surface);
+  box-shadow: 0 10px 28px -12px color-mix(in srgb, var(--accent) 35%, transparent), inset 3px 0 0 var(--accent);
+}
+.staff-reply-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 9px; border-radius: 999px;
+  background: var(--accent-bg); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .02em;
+}
+.staff-reply-badge .material-symbols-outlined { font-size: 14px; }
+
+/* ===== 2. Поповер уведомлений в стиле меню профиля ===== */
+.notif-pop {
+  width: min(360px, calc(100vw - 24px));
+  padding: 10px; border-radius: 16px;
+  background: linear-gradient(165deg, color-mix(in srgb, var(--surface) 97%, var(--accent)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  box-shadow: 0 22px 54px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  animation: popIn .18s cubic-bezier(.16,1,.3,1) both;
+}
+.np-head {
+  padding: 6px 8px 10px; margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.np-head h3 {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0; font-size: 13.5px; font-weight: 800;
+}
+.np-head h3 .material-symbols-outlined { font-size: 18px; color: var(--accent); }
+.np-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.np-item {
+  border-radius: 11px; padding: 10px 11px;
+  border: 1px solid transparent;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.np-item:hover {
+  background: var(--surface-2); border-color: var(--border); transform: translateX(3px);
+}
+.np-empty { padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.np-empty .material-symbols-outlined { display: block; font-size: 30px; color: var(--accent); margin: 0 auto 8px; opacity: .75; }
+.np-foot {
+  margin-top: 8px; padding: 8px 6px 2px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+
+/* ===== 3. Индикатор команды онлайн ===== */
+.player-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-2);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.player-chip::before {
+  content: &#34;&#34;; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  background: #22c55e; box-shadow: 0 0 8px rgba(34,197,94,.75);
+}
+.player-chip:hover { transform: translateY(-2px); border-color: var(--accent); }
+.player-chip.staff {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, transparent), var(--surface-2));
+  box-shadow: 0 6px 16px -8px var(--accent);
+}
+.player-chip.staff .staff-chip-ico {
+  font-size: 15px; color: var(--accent); margin-left: -2px;
+}
+.team-mini .dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 10px rgba(34,197,94,.7);
+}
+
+/* ===== 4. Нижний таб-бар для телефонов ===== */
+.mob-tabbar { display: none; }
+@media (max-width: 880px) {
+  body { padding-bottom: 84px; }
+  .cookie-bar { bottom: 84px !important; }
+  .mob-tabbar {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px;
+    position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 60;
+    padding: 6px; border-radius: 18px;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+    box-shadow: 0 16px 40px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .mob-tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 7px 4px; border-radius: 12px; text-decoration: none;
+    color: var(--text-muted); font-size: 10.5px; font-weight: 700; line-height: 1;
+    transition: background .16s ease, color .16s ease, transform .16s ease;
+  }
+  .mob-tab .material-symbols-outlined { font-size: 20px; }
+  .mob-tab.active {
+    color: var(--accent); background: var(--accent-bg);
+  }
+  .mob-tab:active { transform: scale(.94); }
+}
+
+/* ===== 5. Аккуратная плашка предупреждения на радио ===== */
+.radio-explicit-note {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; border-radius: 999px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: #f2cc60; font-size: 11.5px; font-weight: 600; line-height: 1.2;
+}
+.radio-explicit-note .material-symbols-outlined { font-size: 15px; color: #f59e0b; }
+
 @media (prefers-reduced-motion: reduce) {
-  .tw-sidebar, .tw-nav a[data-nav], #content &gt; *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before { animation: none !important; }
+  .tw-sidebar, .tw-nav a[data-nav], #content &gt; *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before, .notif-pop { animation: none !important; }
   .tw-nav a[data-nav], .tw-nav a[data-nav]::after, .tw-nav a[data-nav] .material-symbols-outlined,
   .panel, .board, .forum, .forum .ico, .row, .card, .home-gallery-shot, .home-gallery-shot img,
-  button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab { transition: none !important; }
+  button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab, .np-item, .player-chip, .mob-tab { transition: none !important; }
 }
 ">
 :root {
@@ -3566,6 +3687,12 @@ button.primary:hover:not(:disabled) {
   border-radius: 18px;
   border-color: color-mix(in srgb, var(--accent) 14%, var(--border));
 }
+#r-terms {
+  background: transparent !important; border: none !important; box-shadow: none !important; padding: 8px 0 !important;
+}
+#r-terms > h2 { border-bottom: none; padding-bottom: 0; margin-bottom: 14px; }
+.rsec-title-wrap { display: flex; flex-direction: column; gap: 2px; }
+.rsec-sub { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
 .rsec > h2 {
   display: flex; align-items: center; gap: 12px;
   font-size: 18px; margin: 0 0 12px; padding-bottom: 12px;
@@ -3601,6 +3728,10 @@ button.primary:hover:not(:disabled) {
   font-size: 12px; font-weight: 800; text-align: center;
 }
 .rule .rt { font-size: 13.5px; line-height: 1.6; }
+.rule .tag {
+  padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  background: #2e2310; color: #f2cc60; border: 1px solid rgba(210,153,34,.35);
+}
 #r-terms .terms {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
 }
@@ -3739,14 +3870,125 @@ button.primary:hover:not(:disabled) {
   .cookie-bar { left: 10px; right: 10px; bottom: 10px; padding: 10px 12px; font-size: 12px; }
 }
 
-body.auth-mode .tw-shell, body.maint-mode .tw-shell { display: none !important; }
+body.auth-mode .tw-shell, body.maint-mode .tw-shell,
+body.auth-mode .mob-tabbar, body.maint-mode .mob-tabbar { display: none !important; }
 body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bezier(.16,1,.3,1) both; }
 
+/* ===== 1. Визуальный акцент на ответах администрации в темах ===== */
+.post.post-staff {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 55%), var(--surface);
+  box-shadow: 0 10px 28px -12px color-mix(in srgb, var(--accent) 35%, transparent), inset 3px 0 0 var(--accent);
+}
+.staff-reply-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 9px; border-radius: 999px;
+  background: var(--accent-bg); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .02em;
+}
+.staff-reply-badge .material-symbols-outlined { font-size: 14px; }
+
+/* ===== 2. Поповер уведомлений в стиле меню профиля ===== */
+.notif-pop {
+  width: min(360px, calc(100vw - 24px));
+  padding: 10px; border-radius: 16px;
+  background: linear-gradient(165deg, color-mix(in srgb, var(--surface) 97%, var(--accent)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+  box-shadow: 0 22px 54px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+  animation: popIn .18s cubic-bezier(.16,1,.3,1) both;
+}
+.np-head {
+  padding: 6px 8px 10px; margin-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+.np-head h3 {
+  display: flex; align-items: center; gap: 8px;
+  margin: 0; font-size: 13.5px; font-weight: 800;
+}
+.np-head h3 .material-symbols-outlined { font-size: 18px; color: var(--accent); }
+.np-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.np-item {
+  border-radius: 11px; padding: 10px 11px;
+  border: 1px solid transparent;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.np-item:hover {
+  background: var(--surface-2); border-color: var(--border); transform: translateX(3px);
+}
+.np-empty { padding: 24px 12px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.np-empty .material-symbols-outlined { display: block; font-size: 30px; color: var(--accent); margin: 0 auto 8px; opacity: .75; }
+.np-foot {
+  margin-top: 8px; padding: 8px 6px 2px; border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+
+/* ===== 3. Индикатор команды онлайн ===== */
+.player-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-2);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.player-chip::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+  background: #22c55e; box-shadow: 0 0 8px rgba(34,197,94,.75);
+}
+.player-chip:hover { transform: translateY(-2px); border-color: var(--accent); }
+.player-chip.staff {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 18%, transparent), var(--surface-2));
+  box-shadow: 0 6px 16px -8px var(--accent);
+}
+.player-chip.staff .staff-chip-ico {
+  font-size: 15px; color: var(--accent); margin-left: -2px;
+}
+.team-mini .dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 10px rgba(34,197,94,.7);
+}
+
+/* ===== 4. Нижний таб-бар для телефонов ===== */
+.mob-tabbar { display: none; }
+@media (max-width: 880px) {
+  body { padding-bottom: 84px; }
+  .cookie-bar { bottom: 84px !important; }
+  .mob-tabbar {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px;
+    position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 60;
+    padding: 6px; border-radius: 18px;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+    box-shadow: 0 16px 40px rgba(0,0,0,.48), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .mob-tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 7px 4px; border-radius: 12px; text-decoration: none;
+    color: var(--text-muted); font-size: 10.5px; font-weight: 700; line-height: 1;
+    transition: background .16s ease, color .16s ease, transform .16s ease;
+  }
+  .mob-tab .material-symbols-outlined { font-size: 20px; }
+  .mob-tab.active {
+    color: var(--accent); background: var(--accent-bg);
+  }
+  .mob-tab:active { transform: scale(.94); }
+}
+
+/* ===== 5. Аккуратная плашка предупреждения на радио ===== */
+.radio-explicit-note {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; border-radius: 999px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: #f2cc60; font-size: 11.5px; font-weight: 600; line-height: 1.2;
+}
+.radio-explicit-note .material-symbols-outlined { font-size: 15px; color: #f59e0b; }
+
 @media (prefers-reduced-motion: reduce) {
-  .tw-sidebar, .tw-nav a[data-nav], #content > *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before { animation: none !important; }
+  .tw-sidebar, .tw-nav a[data-nav], #content > *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before, .notif-pop { animation: none !important; }
   .tw-nav a[data-nav], .tw-nav a[data-nav]::after, .tw-nav a[data-nav] .material-symbols-outlined,
   .panel, .board, .forum, .forum .ico, .row, .card, .home-gallery-shot, .home-gallery-shot img,
-  button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab { transition: none !important; }
+  button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab, .np-item, .player-chip, .mob-tab { transition: none !important; }
 }
 </style>
 </head>
@@ -3926,6 +4168,14 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 <canvas id="snow" aria-hidden="true"></canvas>
 <div id="toast" role="status" aria-live="polite"></div>
 
+<nav class="mob-tabbar" id="mobTabbar" aria-label="Быстрая навигация">
+  <a class="mob-tab" href="#/" data-tab="home"><span class="material-symbols-outlined" aria-hidden="true">forum</span><span>Форум</span></a>
+  <a class="mob-tab" href="#/hot" data-tab="hot"><span class="material-symbols-outlined" aria-hidden="true">local_fire_department</span><span>Темы</span></a>
+  <a class="mob-tab" href="#/rules" data-tab="rules"><span class="material-symbols-outlined" aria-hidden="true">gavel</span><span>Правила</span></a>
+  <a class="mob-tab" href="#/radio" data-tab="radio"><span class="material-symbols-outlined" aria-hidden="true">radio</span><span>Радио</span></a>
+  <a class="mob-tab" href="#/members" data-tab="members"><span class="material-symbols-outlined" aria-hidden="true">group</span><span>Игроки</span></a>
+</nav>
+
 <script src="legal.js"></script>
 <script src="rules.js"></script>
 <script src="core.js"></script>
@@ -4065,12 +4315,21 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     var termsH2 = document.querySelector('#r-terms > h2');
     if (termsH2 && !termsH2.dataset.icoFixed) {
       termsH2.dataset.icoFixed = '1';
-      termsH2.innerHTML = '<span class="rsec-ico"><span class="material-symbols-outlined" aria-hidden="true">menu_book</span></span><span>Термины RP</span>';
+      var tCount = document.querySelectorAll('#r-terms .term-detail').length;
+      termsH2.innerHTML = '<span class="rsec-ico"><span class="material-symbols-outlined" aria-hidden="true">menu_book</span></span><span class="rsec-title-wrap"><span>Термины RP</span><span class="rsec-sub">Базовые понятия ролевой игры (' + tCount + ')</span></span>';
     }
     var punH2 = document.querySelector('#r-pun > h2');
     if (punH2 && !punH2.dataset.icoFixed) {
       punH2.dataset.icoFixed = '1';
-      punH2.innerHTML = '<span class="rsec-ico warn"><span class="material-symbols-outlined" aria-hidden="true">balance</span></span><span>Виды наказаний</span>';
+      punH2.innerHTML = '<span class="rsec-ico warn"><span class="material-symbols-outlined" aria-hidden="true">balance</span></span><span class="rsec-title-wrap"><span>Виды наказаний</span><span class="rsec-sub">Расшифровка основных мер воздействия</span></span>';
+    }
+    var numBadges = document.querySelectorAll('.rsec > h2 em');
+    for (var k = 0; k < numBadges.length; k++) {
+      var nb = numBadges[k];
+      if (!nb.dataset.dotFixed) {
+        nb.dataset.dotFixed = '1';
+        nb.textContent = (nb.textContent || '').replace(/\.$/, '').trim();
+      }
     }
   }
   function syncReviewedPrefix() {
@@ -4118,19 +4377,103 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     if (noneBtn) picks.insertBefore(btn, noneBtn);
     else picks.appendChild(btn);
   }
+  function syncStaffPosts() {
+    var posts = document.querySelectorAll('#content .post');
+    for (var i = 0; i < posts.length; i++) {
+      var post = posts[i];
+      if (post.dataset.staffChecked) continue;
+      post.dataset.staffChecked = '1';
+      var tags = post.querySelectorAll('.author .tags .tag');
+      var isStaff = false;
+      for (var j = 0; j < tags.length; j++) {
+        var txt = (tags[j].textContent || '').replace(/[^\p{L}\p{N}\s]/gu, '').trim().toLowerCase();
+        if (txt && txt !== 'игрок') { isStaff = true; break; }
+      }
+      if (isStaff) {
+        post.classList.add('post-staff');
+        var meta = post.querySelector('.body .meta');
+        if (meta && !meta.querySelector('.staff-reply-badge')) {
+          var badge = document.createElement('span');
+          badge.className = 'staff-reply-badge';
+          badge.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">shield_person</span><span>Команда проекта</span>';
+          meta.insertBefore(badge, meta.firstChild);
+        }
+      }
+    }
+  }
+  function syncOnlineTeam() {
+    var chips = document.querySelectorAll('#content .player-chip.staff');
+    for (var i = 0; i < chips.length; i++) {
+      var chip = chips[i];
+      if (chip.dataset.staffChipFixed) continue;
+      chip.dataset.staffChipFixed = '1';
+      var ico = document.createElement('span');
+      ico.className = 'material-symbols-outlined staff-chip-ico';
+      ico.setAttribute('aria-hidden', 'true');
+      ico.textContent = 'shield_person';
+      chip.insertBefore(ico, chip.firstChild);
+    }
+  }
+  function syncNotifPop() {
+    var pop = document.getElementById('notifPop');
+    if (!pop) return;
+    var h3 = pop.querySelector('.np-head h3');
+    if (h3 && !h3.dataset.icoFixed) {
+      h3.dataset.icoFixed = '1';
+      h3.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">notifications</span>' + h3.innerHTML.replace(/^🔔\s*/, '');
+    }
+    var emptySpan = pop.querySelector('.np-empty > span:first-child');
+    if (emptySpan && !emptySpan.dataset.icoFixed) {
+      emptySpan.dataset.icoFixed = '1';
+      emptySpan.className = 'material-symbols-outlined';
+      emptySpan.setAttribute('aria-hidden', 'true');
+      emptySpan.textContent = 'notifications_off';
+    }
+    var footBtn = pop.querySelector('.np-foot a.btn');
+    if (footBtn && !footBtn.dataset.icoFixed) {
+      footBtn.dataset.icoFixed = '1';
+      footBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:15px;vertical-align:-2px;margin-right:4px" aria-hidden="true">add</span>Создать';
+    }
+  }
+  function syncMobTabbar() {
+    var h = location.hash || '#/';
+    var tabs = document.querySelectorAll('#mobTabbar .mob-tab');
+    for (var i = 0; i < tabs.length; i++) {
+      var tab = tabs[i];
+      var href = tab.getAttribute('href');
+      var active = href === '#/' ? (h === '' || h === '#' || h === '#/' || h.indexOf('#/section') === 0 || h.indexOf('#/topic') === 0) : h.indexOf(href) === 0;
+      tab.classList.toggle('active', active);
+    }
+  }
+  function syncRadioNote() {
+    var meta = document.querySelector('#content .radio-hero-meta');
+    if (!meta || meta.querySelector('.radio-explicit-note')) return;
+    var note = document.createElement('span');
+    note.className = 'radio-explicit-note';
+    note.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">explicit</span><span>В треках может использоваться нецензурная лексика</span>';
+    meta.appendChild(note);
+  }
   function syncAll() {
     syncHostTabs();
     syncUserMenuIcons();
     syncAdminPanel();
     syncRulesOpen();
     syncReviewedPrefix();
+    syncStaffPosts();
+    syncOnlineTeam();
+    syncNotifPop();
+    syncMobTabbar();
+    syncRadioNote();
   }
   var content = document.getElementById('content');
   var userbar = document.getElementById('userbar');
+  var notifPop = document.getElementById('notifPop');
   if (window.MutationObserver) {
     if (content) new MutationObserver(syncAll).observe(content, { childList: true, subtree: true });
     if (userbar) new MutationObserver(syncUserMenuIcons).observe(userbar, { childList: true, subtree: true });
+    if (notifPop) new MutationObserver(syncNotifPop).observe(notifPop, { childList: true, subtree: true });
   }
+  window.addEventListener('hashchange', syncMobTabbar);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncAll);
   else syncAll();
 })();
