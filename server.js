@@ -25,7 +25,7 @@ const { Client, GatewayIntentBits } = require('discord.js');
 
 const env = process.env;
 const PORT = +env.PORT || 3000;
-const BASE_URL = (env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const BASE_URL = (env.BASE_URL || ((env.RAILWAY_ENVIRONMENT || env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_PROJECT_ID) ? 'https://podolskrp.online' : `http://localhost:${PORT}`)).replace(/\/$/, '');
 const SECURE = BASE_URL.startsWith('https://');
 const CLIENT_ID = env.DISCORD_CLIENT_ID || '';
 const CLIENT_SECRET = env.DISCORD_CLIENT_SECRET || '';
@@ -319,6 +319,7 @@ async function sendPunishmentWebhook(item, action) {
     content: cmdLine,
     embeds: [{
       title: isRevoke ? `✅ Наказание #${item.id} снято` : `🛡️ Выдано наказание #${item.id}`,
+      url: `${BASE_URL}/#/support`,
       color: isRevoke ? 0x22c55e : (item.type === 'ban' || item.type === 'kick' ? 0xef4444 : 0xf59e0b),
       fields,
       footer: { text: `Podolsk RP · Источник: ${item.source === 'game' ? 'Игра' : item.source === 'discord' ? 'Discord' : 'Форум'}` },
@@ -1639,6 +1640,27 @@ const server = http.createServer(async (req, res) => {
         syncAsked.set(me.id, Date.now());
         try { await syncFromDiscord(me); scheduleSave(); broadcast('change'); broadcast('notify'); return send(res, 200, { ok: true }); }
         catch (e) { return send(res, 502, { error: 'Discord не ответил: ' + e.message }); }
+      }
+
+      /* ── тест вебхука наказаний ── */
+      if (p === '/api/punishments/test-webhook' && req.method === 'POST') {
+        if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord' });
+        const chk = Core.handle(db, me, 'GET', '/punishments');
+        if (chk.status >= 400) return send(res, chk.status, chk.data);
+        if (!chk.data.canManage) return send(res, 403, { error: 'Только администрация может проверять вебхук' });
+        if (!PUNISHMENTS_WEBHOOK_URL) return send(res, 400, { error: 'На сервере не задана переменная PUNISHMENTS_WEBHOOK_URL' });
+        const wh = await sendPunishmentWebhook({
+          id: 'TEST',
+          robloxNick: me.username || 'Test_Player',
+          type: 'warn',
+          reason: 'Проверка связи форума с Discord',
+          durationMin: 0,
+          issuedBy: me.displayName || me.username || 'Админ',
+          source: 'forum',
+          ticketId: ''
+        }, 'issued');
+        if (!wh || !wh.ok) return send(res, 502, { error: (wh && wh.reason) || 'Discord не принял вебхук' });
+        return send(res, 200, { ok: true });
       }
 
       /* ── основная бизнес-логика (валидация внутри Core.handle) ── */
