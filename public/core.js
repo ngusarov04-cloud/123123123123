@@ -1002,9 +1002,9 @@
       ticket.assignedTo = actor;
       ticket.updatedAt = now;
       ticket.messages = ticket.messages || [];
-      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} взял(а) тикет в работу` });
+      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `Ваше обращение принято администратором ${actor}` });
       if (ticket.userId !== me.id) {
-        notifyUser(db, ticket.userId, 'support_claimed', 'Тикет #' + ticket.id + ' взят в работу', `${actor} начал(а) рассмотрение вашего обращения.`, '#/support');
+        notifyUser(db, ticket.userId, 'support_claimed', 'Обращение #' + ticket.id + ' принято', `Ваше обращение принято администратором ${actor}.`, '#/support');
       }
       return { ok: true, ticket: pubTicket(ticket) };
     }
@@ -1025,7 +1025,7 @@
         ticket.status = 'in_progress';
         ticket.assignedToId = me.id;
         ticket.assignedTo = actor;
-        ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} взял(а) тикет в работу` });
+        ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `Ваше обращение принято администратором ${actor}` });
       }
       ticket.messages.push({
         author: asStaff ? actor : ('@' + ticket.robloxNick),
@@ -1038,7 +1038,7 @@
       ticket.updatedAt = now;
       wrote(me);
       if (asStaff && ticket.userId !== me.id) {
-        notifyUser(db, ticket.userId, 'support_reply', 'Ответ в тикете #' + ticket.id, `${actor}: ${msgText.slice(0, 90)}`, '#/support');
+        notifyUser(db, ticket.userId, 'support_reply', 'Ответ в тикете #' + ticket.id, `Администратор ${actor}: ${msgText.slice(0, 90)}`, '#/support');
       } else if (!asStaff && ticket.assignedToId && ticket.assignedToId !== me.id) {
         notifyUser(db, ticket.assignedToId, 'support_reply', 'Новый ответ в тикете #' + ticket.id, `@${ticket.robloxNick}: ${msgText.slice(0, 90)}`, '#/support');
       }
@@ -1062,11 +1062,11 @@
         isSystem: true,
         time: timeStr,
         ts: now,
-        text: verdict === 'approved' ? `${actor} одобрил(а) и закрыл(а) тикет` : `${actor} отклонил(а) и закрыл(а) тикет`
+        text: verdict === 'approved' ? `Обращение одобрено и закрыто администратором ${actor}` : `Обращение отклонено и закрыто администратором ${actor}`
       });
       if (ticket.userId !== me.id) {
         notifyUser(db, ticket.userId, 'support_closed', 'Тикет #' + ticket.id + ' закрыт',
-          verdict === 'approved' ? `${actor} одобрил(а) ваше обращение.` : `${actor} отклонил(а) ваше обращение.`, '#/support');
+          verdict === 'approved' ? `Обращение одобрено администратором ${actor}.` : `Обращение отклонено администратором ${actor}.`, '#/support');
       }
       return { ok: true, ticket: pubTicket(ticket) };
     }
@@ -1081,7 +1081,7 @@
       ticket.verdict = '';
       ticket.updatedAt = now;
       ticket.messages = ticket.messages || [];
-      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} переоткрыл(а) тикет` });
+      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `Обращение переоткрыто администратором ${actor}` });
       return { ok: true, ticket: pubTicket(ticket) };
     }
 
@@ -1645,12 +1645,60 @@
     return u;
   }
 
+  function registerLocalUser(db, opts) {
+    const username = cleanText(opts && opts.username, 32);
+    const email = String(opts && opts.email || '').trim().toLowerCase();
+    const passwordHash = String(opts && opts.passwordHash || '');
+    if (!username || username.length < 3) throw new HttpError(400, 'Логин должен быть не короче 3 символов');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) throw new HttpError(400, 'Укажите корректный email');
+    if (!passwordHash) throw new HttpError(400, 'Пароль обязателен');
+    const unameLow = username.toLowerCase();
+    const dup = Object.values(db.users || {}).find(x =>
+      (x.email && String(x.email).toLowerCase() === email) ||
+      (x.username && String(x.username).toLowerCase() === unameLow)
+    );
+    if (dup) {
+      if (dup.email && String(dup.email).toLowerCase() === email) throw new HttpError(409, 'Этот email уже зарегистрирован');
+      throw new HttpError(409, 'Этот логин уже занят');
+    }
+    const now = Date.now();
+    const id = 'loc_' + nextId(db, 'u');
+    const u = {
+      id,
+      username,
+      displayName: username,
+      email,
+      passwordHash,
+      avatar: null,
+      roleId: DEFAULT_ROLE,
+      pending: false,
+      createdAt: now,
+      lastLogin: now,
+      notifSeenAt: now
+    };
+    db.users[id] = u;
+    return u;
+  }
+
+  function findLocalUser(db, identifier) {
+    const q = String(identifier || '').trim().toLowerCase();
+    if (!q) return null;
+    return Object.values(db.users || {}).find(u =>
+      !u.system && u.passwordHash && (
+        (u.email && String(u.email).toLowerCase() === q) ||
+        (u.username && String(u.username).toLowerCase() === q)
+      )
+    ) || null;
+  }
+
   return {
     PERMS,
     seed,
     migrate,
     handle,
     upsertDiscordUser,
+    registerLocalUser,
+    findLocalUser,
     applyDiscord,
     syncDiscordRoles,
     HttpError,
