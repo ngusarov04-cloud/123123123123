@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="a88a827d6965a95c===
+  <style data-stitch-css-vh="13ae9b1223901781===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -331,7 +331,7 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 /* padding: 0 — иначе от .wrap остаётся отступ 16px по бокам, и картинка «съезжает» от краёв рамки */
 .auth-shell { position: relative; display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); align-items: stretch; max-width: 960px; margin: 26px auto; padding: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border)); border-radius: 22px; background: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 48%), var(--surface); box-shadow: 0 28px 70px -24px rgba(0,0,0,.62), 0 0 0 1px rgba(255,255,255,.04) inset; animation: authShellIn .35s cubic-bezier(.22,1,.36,1) both; }
 @keyframes authShellIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
-.auth-hero { position: relative; aspect-ratio: 1 / 1; background: #081538; overflow: hidden; }
+.auth-hero { position: relative; width: 100%; min-width: 0; min-height: 460px; background: #081538; overflow: hidden; }
 .auth-hero::after { content: &#34;&#34;; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,28,.08) 0%, rgba(6,12,28,.76) 100%); pointer-events: none; }
 .auth-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; border-radius: 0; display: block; transition: transform .6s ease; }
 .auth-shell:hover .auth-hero img { transform: scale(1.03); }
@@ -340,7 +340,7 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 .auth-hero-pill i { width: 7px; height: 7px; border-radius: 50%; background: #3fb950; box-shadow: 0 0 8px #3fb950; }
 .auth-hero-overlay strong { font-size: 18px; font-weight: 800; line-height: 1.2; text-shadow: 0 2px 12px rgba(0,0,0,.55); }
 .auth-hero-overlay span { font-size: 12.5px; color: rgba(255,255,255,.82); }
-.auth-card { padding: 32px 32px 28px; display: flex; flex-direction: column; justify-content: center; }
+.auth-card { position: relative; z-index: 2; min-width: 0; background: var(--surface); padding: 32px 32px 28px; display: flex; flex-direction: column; justify-content: center; }
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 18px; }
 .auth-tab { height: 38px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text-muted); font-size: 13.5px; font-weight: 700; cursor: pointer; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
 .auth-tab:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
@@ -382,7 +382,7 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 
 @media (max-width: 860px) {
   .columns, .auth-shell { grid-template-columns: 1fr; }
-  .auth-hero { aspect-ratio: 4 / 3; }
+  .auth-hero { min-height: 0; aspect-ratio: 4 / 3; }
   .auth-hero img { object-position: center 36%; }
   .auth-shell { margin: 14px 12px; }
   .top-in { flex-wrap: wrap; }
@@ -3379,7 +3379,7 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 /* padding: 0 — иначе от .wrap остаётся отступ 16px по бокам, и картинка «съезжает» от краёв рамки */
 .auth-shell { position: relative; display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr); align-items: stretch; max-width: 960px; margin: 26px auto; padding: 0; overflow: hidden; border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border)); border-radius: 22px; background: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 48%), var(--surface); box-shadow: 0 28px 70px -24px rgba(0,0,0,.62), 0 0 0 1px rgba(255,255,255,.04) inset; animation: authShellIn .35s cubic-bezier(.22,1,.36,1) both; }
 @keyframes authShellIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
-.auth-hero { position: relative; aspect-ratio: 1 / 1; background: #081538; overflow: hidden; }
+.auth-hero { position: relative; width: 100%; min-width: 0; min-height: 460px; background: #081538; overflow: hidden; }
 .auth-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,12,28,.08) 0%, rgba(6,12,28,.76) 100%); pointer-events: none; }
 .auth-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; border-radius: 0; display: block; transition: transform .6s ease; }
 .auth-shell:hover .auth-hero img { transform: scale(1.03); }
@@ -3388,7 +3388,7 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 .auth-hero-pill i { width: 7px; height: 7px; border-radius: 50%; background: #3fb950; box-shadow: 0 0 8px #3fb950; }
 .auth-hero-overlay strong { font-size: 18px; font-weight: 800; line-height: 1.2; text-shadow: 0 2px 12px rgba(0,0,0,.55); }
 .auth-hero-overlay span { font-size: 12.5px; color: rgba(255,255,255,.82); }
-.auth-card { padding: 32px 32px 28px; display: flex; flex-direction: column; justify-content: center; }
+.auth-card { position: relative; z-index: 2; min-width: 0; background: var(--surface); padding: 32px 32px 28px; display: flex; flex-direction: column; justify-content: center; }
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 18px; }
 .auth-tab { height: 38px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--text-muted); font-size: 13.5px; font-weight: 700; cursor: pointer; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
 .auth-tab:hover:not(:disabled) { background: transparent; border-color: transparent; color: var(--text); }
@@ -3430,7 +3430,7 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 
 @media (max-width: 860px) {
   .columns, .auth-shell { grid-template-columns: 1fr; }
-  .auth-hero { aspect-ratio: 4 / 3; }
+  .auth-hero { min-height: 0; aspect-ratio: 4 / 3; }
   .auth-hero img { object-position: center 36%; }
   .auth-shell { margin: 14px 12px; }
   .top-in { flex-wrap: wrap; }
