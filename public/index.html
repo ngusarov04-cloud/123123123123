@@ -10,7 +10,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="ceda13c9d186fbb9===
+  <style data-stitch-css-vh="3ff021519469a5bb===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -1805,6 +1805,647 @@ button.primary:hover:not(:disabled) {
 .toc button:hover {
   background: var(--accent-bg); color: var(--accent); border-color: var(--accent);
   transform: translateY(-2px);
+}
+.rules-float-toc {
+  position: sticky; top: 72px; z-index: 25;
+  display: flex; align-items: center; gap: 6px;
+  margin: 0 0 14px; padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 28px rgba(0,0,0,.32);
+  overflow-x: auto; scrollbar-width: none;
+}
+.rules-float-toc::-webkit-scrollbar { display: none; }
+.rules-float-toc.is-hidden { display: none; }
+.rules-float-toc-lbl {
+  flex: 0 0 auto; font-size: 11px; font-weight: 800; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--accent); margin-right: 4px;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.rules-float-toc button {
+  flex: 0 0 auto; height: 30px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text-muted);
+  font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+.rules-float-toc button:hover { color: var(--text); border-color: var(--border-hi); }
+.rules-float-toc button.is-active {
+  background: var(--accent-bg); color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+/* ===== Система поддержки и тикетов (#/support) ===== */
+.sup-shell {
+  display: grid;
+  grid-template-columns: minmax(300px, 370px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.sup-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sup-head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+.sup-head-sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.sup-create-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 32%, transparent);
+  transition: transform .15s ease, filter .15s ease;
+}
+.sup-create-btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+.sup-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.sup-tabs.has-staff { grid-template-columns: repeat(3, 1fr); }
+.sup-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.sup-tab:hover { color: var(--text); }
+.sup-tab.is-active {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(0,0,0,.22);
+}
+.sup-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+.sup-tab.is-active .sup-cnt {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.sup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sup-empty-list {
+  padding: 22px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sup-item {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  transition: border-color .15s ease, background .15s ease, transform .12s ease;
+}
+.sup-item:hover {
+  border-color: var(--border-hi);
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
+}
+.sup-item.is-active {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--accent-bg) 55%, var(--surface));
+}
+.sup-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sup-id {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sup-item-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.sup-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.sup-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.sup-status.open { background: rgba(59,130,246,.15); color: #60a5fa; }
+.sup-status.in_progress { background: rgba(245,158,11,.16); color: #fbbf24; }
+.sup-status.closed { background: rgba(34,197,94,.15); color: #4ade80; }
+.sup-status.rejected { background: rgba(239,68,68,.15); color: #f87171; }
+.sup-right {
+  min-height: 520px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+.sup-empty-detail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  text-align: center;
+  gap: 10px;
+}
+.sup-empty-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+}
+.sup-empty-detail h2 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+.sup-empty-detail p {
+  margin: 0;
+  max-width: 340px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.sup-detail-head {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sup-detail-head h2 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+.sup-admin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sup-admin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sup-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sup-btn:hover { border-color: var(--border-hi); }
+.sup-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sup-btn.ok { background: rgba(34,197,94,.16); border-color: rgba(34,197,94,.4); color: #4ade80; }
+.sup-btn.danger { background: rgba(239,68,68,.16); border-color: rgba(239,68,68,.4); color: #f87171; }
+.sup-meta-grid {
+  padding: 14px 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 45%, var(--surface));
+}
+.sup-meta-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sup-meta-cell span {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.sup-meta-cell strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sup-thread {
+  flex: 1;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sup-msg {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.sup-msg.is-staff {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent-bg) 35%, var(--bg));
+}
+.sup-msg.is-system {
+  padding: 8px 12px;
+  border-style: dashed;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sup-msg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.sup-msg-author { font-weight: 800; color: var(--text); }
+.sup-msg-role {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.sup-msg-time { font-size: 11px; color: var(--text-muted); }
+.sup-msg-body {
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sup-reply-box {
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sup-reply-box textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+}
+.sup-reply-box textarea:focus { outline: none; border-color: var(--accent); }
+.sup-reply-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Модальные окна поддержки */
+.sup-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  background: rgba(5, 7, 13, .78);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.sup-modal {
+  width: min(680px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 70px rgba(0,0,0,.55);
+  display: flex;
+  flex-direction: column;
+}
+.sup-modal-head {
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sup-modal-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+.sup-modal-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.sup-modal-x {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 18px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.sup-modal-x:hover { background: var(--surface-2); color: var(--text); }
+.sup-modal-body {
+  padding: 18px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sup-cat-group-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.sup-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sup-cat-item {
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+.sup-cat-item:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: color-mix(in srgb, var(--accent-bg) 35%, var(--bg));
+}
+.sup-cat-ico {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+}
+.sup-cat-item:hover .sup-cat-ico { color: var(--accent); background: var(--accent-bg); }
+.sup-cat-title { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+.sup-cat-desc { font-size: 12.5px; color: var(--text-muted); line-height: 1.4; }
+
+.sup-picked-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sup-picked-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sup-picked-ico {
+  width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px;
+  background: var(--accent-bg); color: var(--accent);
+  display: grid; place-items: center;
+}
+.sup-change-btn {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.sup-rules-row {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sup-rules-trigger {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.sup-rules-trigger-l { display: flex; align-items: center; gap: 10px; }
+.sup-rules-tip {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.sup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sup-field label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.sup-field input, .sup-field textarea {
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+.sup-field input:focus, .sup-field textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.sup-field-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.sup-form-box {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sup-form-box-head h3 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.sup-form-box-head p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.sup-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sup-char-cnt {
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sup-submit-btn {
+  width: 100%;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: filter .15s ease;
+}
+.sup-submit-btn:hover { filter: brightness(1.08); }
+
+@media (max-width: 860px) {
+  .sup-shell { grid-template-columns: 1fr; }
+  .sup-right { min-height: 360px; }
+  .sup-row-2 { grid-template-columns: 1fr; }
 }
 .rsec {
   padding: clamp(18px, 2.5vw, 24px);
@@ -4062,6 +4703,647 @@ button.primary:hover:not(:disabled) {
   background: var(--accent-bg); color: var(--accent); border-color: var(--accent);
   transform: translateY(-2px);
 }
+.rules-float-toc {
+  position: sticky; top: 72px; z-index: 25;
+  display: flex; align-items: center; gap: 6px;
+  margin: 0 0 14px; padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 28px rgba(0,0,0,.32);
+  overflow-x: auto; scrollbar-width: none;
+}
+.rules-float-toc::-webkit-scrollbar { display: none; }
+.rules-float-toc.is-hidden { display: none; }
+.rules-float-toc-lbl {
+  flex: 0 0 auto; font-size: 11px; font-weight: 800; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--accent); margin-right: 4px;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.rules-float-toc button {
+  flex: 0 0 auto; height: 30px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text-muted);
+  font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+.rules-float-toc button:hover { color: var(--text); border-color: var(--border-hi); }
+.rules-float-toc button.is-active {
+  background: var(--accent-bg); color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+/* ===== Система поддержки и тикетов (#/support) ===== */
+.sup-shell {
+  display: grid;
+  grid-template-columns: minmax(300px, 370px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.sup-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sup-head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+.sup-head-sub {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.sup-create-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 32%, transparent);
+  transition: transform .15s ease, filter .15s ease;
+}
+.sup-create-btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+.sup-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.sup-tabs.has-staff { grid-template-columns: repeat(3, 1fr); }
+.sup-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.sup-tab:hover { color: var(--text); }
+.sup-tab.is-active {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 1px 4px rgba(0,0,0,.22);
+}
+.sup-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface-2) 85%, transparent);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+.sup-tab.is-active .sup-cnt {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.sup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sup-empty-list {
+  padding: 22px 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sup-item {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  transition: border-color .15s ease, background .15s ease, transform .12s ease;
+}
+.sup-item:hover {
+  border-color: var(--border-hi);
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
+}
+.sup-item.is-active {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--accent-bg) 55%, var(--surface));
+}
+.sup-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sup-id {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sup-item-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.sup-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.sup-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.sup-status.open { background: rgba(59,130,246,.15); color: #60a5fa; }
+.sup-status.in_progress { background: rgba(245,158,11,.16); color: #fbbf24; }
+.sup-status.closed { background: rgba(34,197,94,.15); color: #4ade80; }
+.sup-status.rejected { background: rgba(239,68,68,.15); color: #f87171; }
+.sup-right {
+  min-height: 520px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+.sup-empty-detail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  text-align: center;
+  gap: 10px;
+}
+.sup-empty-ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+}
+.sup-empty-detail h2 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+.sup-empty-detail p {
+  margin: 0;
+  max-width: 340px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.sup-detail-head {
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sup-detail-head h2 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+.sup-admin-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sup-admin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sup-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sup-btn:hover { border-color: var(--border-hi); }
+.sup-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sup-btn.ok { background: rgba(34,197,94,.16); border-color: rgba(34,197,94,.4); color: #4ade80; }
+.sup-btn.danger { background: rgba(239,68,68,.16); border-color: rgba(239,68,68,.4); color: #f87171; }
+.sup-meta-grid {
+  padding: 14px 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg) 45%, var(--surface));
+}
+.sup-meta-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sup-meta-cell span {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.sup-meta-cell strong {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.sup-thread {
+  flex: 1;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sup-msg {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.sup-msg.is-staff {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent-bg) 35%, var(--bg));
+}
+.sup-msg.is-system {
+  padding: 8px 12px;
+  border-style: dashed;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sup-msg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.sup-msg-author { font-weight: 800; color: var(--text); }
+.sup-msg-role {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.sup-msg-time { font-size: 11px; color: var(--text-muted); }
+.sup-msg-body {
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sup-reply-box {
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sup-reply-box textarea {
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+}
+.sup-reply-box textarea:focus { outline: none; border-color: var(--accent); }
+.sup-reply-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Модальные окна поддержки */
+.sup-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  background: rgba(5, 7, 13, .78);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.sup-modal {
+  width: min(680px, 100%);
+  max-height: 921px;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 70px rgba(0,0,0,.55);
+  display: flex;
+  flex-direction: column;
+}
+.sup-modal-head {
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sup-modal-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+.sup-modal-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.sup-modal-x {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 18px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.sup-modal-x:hover { background: var(--surface-2); color: var(--text); }
+.sup-modal-body {
+  padding: 18px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sup-cat-group-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.sup-cat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sup-cat-item {
+  width: 100%;
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease;
+}
+.sup-cat-item:hover {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: color-mix(in srgb, var(--accent-bg) 35%, var(--bg));
+}
+.sup-cat-ico {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  display: grid;
+  place-items: center;
+}
+.sup-cat-item:hover .sup-cat-ico { color: var(--accent); background: var(--accent-bg); }
+.sup-cat-title { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+.sup-cat-desc { font-size: 12.5px; color: var(--text-muted); line-height: 1.4; }
+
+.sup-picked-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sup-picked-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sup-picked-ico {
+  width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px;
+  background: var(--accent-bg); color: var(--accent);
+  display: grid; place-items: center;
+}
+.sup-change-btn {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.sup-rules-row {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sup-rules-trigger {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.sup-rules-trigger-l { display: flex; align-items: center; gap: 10px; }
+.sup-rules-tip {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.sup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sup-field label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.sup-field input, .sup-field textarea {
+  width: 100%;
+  padding: 11px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+}
+.sup-field input:focus, .sup-field textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.sup-field-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.sup-form-box {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sup-form-box-head h3 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.sup-form-box-head p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.sup-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.sup-char-cnt {
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.sup-submit-btn {
+  width: 100%;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: filter .15s ease;
+}
+.sup-submit-btn:hover { filter: brightness(1.08); }
+
+@media (max-width: 860px) {
+  .sup-shell { grid-template-columns: 1fr; }
+  .sup-right { min-height: 360px; }
+  .sup-row-2 { grid-template-columns: 1fr; }
+}
 .rsec {
   padding: clamp(18px, 2.5vw, 24px);
   border-radius: 18px;
@@ -4562,6 +5844,7 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
       <a href="#/" data-nav="home"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">forum</span><span>Форум</span></a>
       <a href="#/hot" data-nav="hot"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">local_fire_department</span><span>Обсуждаемое</span></a>
       <a href="#/rules" data-nav="rules"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">gavel</span><span>Правила</span></a>
+      <a href="#/support" data-nav="support"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">support_agent</span><span>Поддержка</span></a>
       <a href="#/media" data-nav="media"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">movie</span><span>Медиа</span></a>
       <a href="#/radio" data-nav="radio"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">radio</span><span>Радио</span></a>
       <a href="#/members" data-nav="members"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">group</span><span>Игроки</span></a>
@@ -4674,7 +5957,7 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     </div>
     <nav class="foot-col" aria-label="Форум">
       <h3>Форум</h3>
-      <a href="#/">Главная</a><a href="#/hot">Обсуждаемое</a><a href="#/media">Медиа и видео</a><a href="#/radio">Радио</a><a href="#/members">Игроки</a><a href="#/team">Команда проекта</a><a href="#/rules">Правила сервера</a>
+      <a href="#/">Главная</a><a href="#/hot">Обсуждаемое</a><a href="#/media">Медиа и видео</a><a href="#/radio">Радио</a><a href="#/support">Поддержка</a><a href="#/members">Игроки</a><a href="#/team">Команда проекта</a><a href="#/rules">Правила сервера</a>
     </nav>
     <nav class="foot-col" aria-label="Документы">
       <h3>Документы</h3>
@@ -4921,6 +6204,50 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
         nb.textContent = (nb.textContent || '').replace(/\.$/, '').trim();
       }
     }
+    var toc = document.getElementById('toc');
+    var rbody = document.getElementById('rbody');
+    if (toc && rbody && !document.getElementById('rulesFloatToc')) {
+      var fToc = document.createElement('div');
+      fToc.id = 'rulesFloatToc';
+      fToc.className = 'rules-float-toc is-hidden';
+      fToc.setAttribute('aria-label', 'Оглавление правил');
+      var btns = toc.querySelectorAll('button[data-go]');
+      var html = '<span class="rules-float-toc-lbl"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">toc</span>Оглавление</span>';
+      for (var j = 0; j < btns.length; j++) {
+        var go = btns[j].getAttribute('data-go') || '';
+        var lbl = (btns[j].textContent || '').trim();
+        html += '<button type="button" data-fgo="' + escHtml(go) + '">' + escHtml(lbl) + '</button>';
+      }
+      fToc.innerHTML = html;
+      rbody.parentNode.insertBefore(fToc, rbody);
+      fToc.addEventListener('click', function(e) {
+        var b = e.target.closest('[data-fgo]');
+        if (!b) return;
+        var target = document.getElementById('r-' + b.getAttribute('data-fgo'));
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      var updateFloatToc = function() {
+        var ft = document.getElementById('rulesFloatToc');
+        var origToc = document.getElementById('toc');
+        if (!ft || !origToc) return;
+        var rect = origToc.getBoundingClientRect();
+        ft.classList.toggle('is-hidden', rect.bottom > 68);
+        var secs = document.querySelectorAll('#rbody .rsec[id^="r-"]');
+        var activeId = '';
+        for (var s = 0; s < secs.length; s++) {
+          if (secs[s].getBoundingClientRect().top <= 160) activeId = secs[s].id.slice(2);
+        }
+        var fBtns = ft.querySelectorAll('button[data-fgo]');
+        for (var fb = 0; fb < fBtns.length; fb++) {
+          fBtns[fb].classList.toggle('is-active', fBtns[fb].getAttribute('data-fgo') === activeId);
+        }
+      };
+      if (!window._prpRulesScrollBound) {
+        window._prpRulesScrollBound = true;
+        window.addEventListener('scroll', updateFloatToc, { passive: true });
+      }
+      updateFloatToc();
+    }
   }
   function syncReviewedPrefix() {
     var picks = document.querySelector('#content .pfx-picks');
@@ -5023,6 +6350,75 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     if (footBtn && !footBtn.dataset.icoFixed) {
       footBtn.dataset.icoFixed = '1';
       footBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:15px;vertical-align:-2px;margin-right:4px" aria-hidden="true">add</span>Создать';
+    }
+    try {
+      var verdicts = JSON.parse(localStorage.getItem('prp_radio_verdicts') || '[]');
+      if (Array.isArray(verdicts) && verdicts.length) {
+        var body = pop.querySelector('.np-body');
+        if (body) {
+          var empty = body.querySelector('.np-empty');
+          if (empty) empty.remove();
+          var list = body.querySelector('.np-list');
+          if (!list) { list = document.createElement('div'); list.className = 'np-list'; body.appendChild(list); }
+          verdicts.forEach(function(v) {
+            if (list.querySelector('[data-radio-verdict="' + v.id + '"]')) return;
+            var a = document.createElement('a');
+            a.className = 'np-item' + (v.read ? '' : ' unread');
+            a.href = '#/radio';
+            a.setAttribute('data-radio-verdict', v.id);
+            a.innerHTML = '<div class="np-item-t"><span class="material-symbols-outlined" style="font-size:15px;vertical-align:-3px;margin-right:5px;color:var(--accent)" aria-hidden="true">radio</span>' + escHtml(v.title) + '</div>' +
+              '<div class="np-item-b">' + escHtml(v.body) + '</div>';
+            a.addEventListener('click', function() {
+              try {
+                var arr = JSON.parse(localStorage.getItem('prp_radio_verdicts') || '[]');
+                arr.forEach(function(x) { if (x.id === v.id) x.read = true; });
+                localStorage.setItem('prp_radio_verdicts', JSON.stringify(arr));
+              } catch (e) {}
+            });
+            list.insertBefore(a, list.firstChild);
+          });
+        }
+      }
+    } catch (e) {}
+    if (!window._prpRadioVerdictPoll) {
+      window._prpRadioVerdictPoll = true;
+      var checkRadioVerdicts = function() {
+        if (!document.getElementById('notifBtn')) return;
+        fetch('/api/radio/reports', { credentials: 'same-origin' })
+          .then(function(r) { return r.ok ? r.json() : null; })
+          .then(function(d) {
+            if (!d || d.canReview || !Array.isArray(d.items)) return;
+            var prev = JSON.parse(localStorage.getItem('prp_open_radio_reports') || '[]');
+            var currIds = d.items.map(function(x) { return x.id; });
+            var verdicts = JSON.parse(localStorage.getItem('prp_radio_verdicts') || '[]');
+            var changed = false;
+            prev.forEach(function(old) {
+              if (currIds.indexOf(old.id) === -1 && !verdicts.some(function(v) { return v.id === old.id; })) {
+                verdicts.unshift({
+                  id: old.id,
+                  title: 'Жалоба на трек рассмотрена',
+                  body: 'Модератор закрыл вашу жалобу на «' + (old.trackTitle || 'трек') + '».',
+                  read: false
+                });
+                changed = true;
+              }
+            });
+            localStorage.setItem('prp_open_radio_reports', JSON.stringify(d.items.map(function(x) { return { id: x.id, trackTitle: x.trackTitle }; })));
+            if (changed) {
+              localStorage.setItem('prp_radio_verdicts', JSON.stringify(verdicts.slice(0, 15)));
+              var badge = document.getElementById('notifBadge');
+              var unread = verdicts.filter(function(v) { return !v.read; }).length;
+              if (badge && unread > 0) {
+                badge.textContent = String(Math.max(Number(badge.textContent) || 0, unread));
+                badge.classList.remove('hidden');
+              }
+              syncNotifPop();
+            }
+          })
+          .catch(function() {});
+      };
+      setTimeout(checkRadioVerdicts, 2500);
+      setInterval(checkRadioVerdicts, 25000);
     }
   }
   function syncMobTabbar() {
@@ -5202,6 +6598,518 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
       if (e.key === 'Escape' && !pop.classList.contains('hidden')) { hidePop(); input.blur(); }
     });
   }
+  function syncForumSections() {
+    var removed = ['rep', 'repadm', 'appeal'];
+    removed.forEach(function(id) {
+      var links = document.querySelectorAll('#content a[href="#/section/' + id + '"], #content a[href="#/new/' + id + '"]');
+      for (var i = 0; i < links.length; i++) {
+        links[i].remove();
+      }
+    });
+    var appsLink = document.querySelector('#content .board a[href="#/section/apps"]');
+    if (appsLink) {
+      var board = appsLink.closest('.board');
+      if (board && !board.querySelector('.sup-board-note')) {
+        var note = document.createElement('a');
+        note.href = '#/support';
+        note.className = 'forum sup-board-note';
+        note.innerHTML = '<span class="ico" aria-hidden="true"><span class="material-symbols-outlined" style="font-size:20px;color:var(--accent)">support_agent</span></span>' +
+          '<div><h3>Поддержка и жалобы <span class="tag lock">Тикеты</span></h3><p>Жалобы на игроков и администрацию, разбан и техподдержка теперь в системе тикетов.</p></div>' +
+          '<div class="count"><span class="material-symbols-outlined" style="font-size:18px;color:var(--accent)">arrow_forward</span></div>';
+        board.appendChild(note);
+      }
+    }
+  }
+
+  var SUP_GROUPS = [
+    {
+      label: 'ИГРОКИ',
+      items: [
+        { id: 'player_rule', ico: 'warning', title: 'Игрок нарушил правила', desc: 'Жалобы на игроков, DM, DB, оскорбления и другие ситуации.', targetLbl: 'НИК НАРУШИТЕЛЯ В ROBLOX' },
+        { id: 'leader', ico: 'person', title: 'Жалоба на лидера фракции или семьи', desc: 'Жалоба на лидера фракции или семьи, массовое нарушение от состава и другое.', targetLbl: 'ОРГАНИЗАЦИЯ / ЛИДЕР' }
+      ]
+    },
+    {
+      label: 'АДМИНИСТРАЦИЯ',
+      items: [
+        { id: 'admin_rep', ico: 'warning', title: 'Жалоба на игрового администратора', desc: 'Обжаловать наказание, спорное решение, некорректное общение или нарушение регламента администратором.', targetLbl: 'НИК АДМИНИСТРАТОРА' },
+        { id: 'unban', ico: 'cancel', title: 'Заявление о разбане игрового аккаунта', desc: 'Рассматриваются просьбы о снисхождении/снижении срока наказания, что было признано корректным.', targetLbl: 'КЕМ ВЫДАНО НАКАЗАНИЕ' }
+      ]
+    },
+    {
+      label: 'ТЕХНИЧЕСКИЙ ОТДЕЛ',
+      items: [
+        { id: 'tech', ico: 'help', title: 'Техническая проблема', desc: 'Выплата по компенсации, не поступила игровая валюта за работу, потеря игрового имущества из-за бага и т.п.', targetLbl: 'ЧТО ПРОПАЛО / ТЕМА' },
+        { id: 'tech_rep', ico: 'warning', title: 'Жалоба на сотрудника технического отдела', desc: 'Обжаловать спорное решение, некорректное общение или нарушение регламента.', targetLbl: 'НИК СОТРУДНИКА' }
+      ]
+    }
+  ];
+  function findSupCat(id) {
+    for (var g = 0; g < SUP_GROUPS.length; g++) {
+      for (var i = 0; i < SUP_GROUPS[g].items.length; i++) {
+        if (SUP_GROUPS[g].items[i].id === id) return SUP_GROUPS[g].items[i];
+      }
+    }
+    return SUP_GROUPS[0].items[0];
+  }
+  function loadTickets() {
+    try {
+      var raw = localStorage.getItem('prp_support_tickets_v1');
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    var seed = [
+      {
+        id: 'T-1042',
+        catId: 'player_rule',
+        robloxNick: 'Podolsk_Driver99',
+        target: 'Killa_X77',
+        incidentDate: '2026-12-08 15:40',
+        status: 'open',
+        verdict: '',
+        assignedTo: '',
+        createdAt: 'Сегодня, 15:48',
+        messages: [
+          { author: 'Podolsk_Driver99', role: 'Игрок', isStaff: false, time: '15:48', text: 'Игрок протаранил служебную машину без причины на перекрёстке у отделения полиции (DB), после чего вышел из игры.\nВидео: https://youtu.be/example1' }
+        ]
+      },
+      {
+        id: 'T-1039',
+        catId: 'tech',
+        robloxNick: 'Alexey_Volkov',
+        target: 'Зарплата инкассатора',
+        incidentDate: '2026-12-07 21:15',
+        status: 'in_progress',
+        verdict: '',
+        assignedTo: 'Администратор',
+        createdAt: 'Вчера, 21:24',
+        messages: [
+          { author: 'Alexey_Volkov', role: 'Игрок', isStaff: false, time: '21:24', text: 'Завершил смену инкассатора, но после рестарта начисление не появилось на балансе.' },
+          { author: 'Система', isSystem: true, time: '21:30', text: 'Администратор взял тикет в работу' },
+          { author: 'Администратор', role: 'Администрация', isStaff: true, time: '21:32', text: 'Проверяем логи начислений за 21:15. Ожидайте ответа в этом тикете.' }
+        ]
+      }
+    ];
+    saveTickets(seed);
+    return seed;
+  }
+  function saveTickets(list) {
+    try { localStorage.setItem('prp_support_tickets_v1', JSON.stringify(list)); } catch (e) {}
+  }
+  function pushSupportBell(title, body) {
+    try {
+      var arr = JSON.parse(localStorage.getItem('prp_radio_verdicts') || '[]');
+      arr.unshift({ id: 'sup-' + Date.now(), title: title, body: body, read: false });
+      localStorage.setItem('prp_radio_verdicts', JSON.stringify(arr.slice(0, 15)));
+      var badge = document.getElementById('notifBadge');
+      if (badge) {
+        badge.textContent = String((Number(badge.textContent) || 0) + 1);
+        badge.classList.remove('hidden');
+      }
+      syncNotifPop();
+    } catch (e) {}
+  }
+
+  var supState = { tab: 'tickets', selectedId: '', tickets: [], canReview: true, mode: 'local', authRequired: false, loaded: false, loading: false };
+  function formatSupDate(ts) {
+    if (!ts) return '';
+    if (typeof ts === 'string') return ts;
+    try { return new Date(ts).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+  function isServerMode() { return location.protocol !== 'file:'; }
+  function supApi(method, path, body) {
+    return fetch('/api' + path, {
+      method: method,
+      credentials: 'same-origin',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function(r) {
+      return r.json().catch(function() { return {}; }).then(function(d) {
+        if (!r.ok) {
+          var err = new Error(d.error || ('HTTP ' + r.status));
+          err.status = r.status;
+          throw err;
+        }
+        return d;
+      });
+    });
+  }
+  function refreshSupportFromServer(contentEl, silent) {
+    if (!isServerMode()) {
+      supState.mode = 'local';
+      supState.canReview = true;
+      supState.tickets = loadTickets();
+      supState.loaded = true;
+      if (contentEl) renderSupportUI(contentEl);
+      return Promise.resolve();
+    }
+    if (supState.loading) return Promise.resolve();
+    supState.loading = true;
+    return supApi('GET', '/support/tickets').then(function(d) {
+      supState.loading = false;
+      supState.mode = 'server';
+      supState.authRequired = false;
+      supState.canReview = !!d.canReview;
+      supState.tickets = Array.isArray(d.items) ? d.items : [];
+      supState.loaded = true;
+      if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl);
+    }).catch(function(err) {
+      supState.loading = false;
+      if (err && err.status === 401) {
+        supState.mode = 'server';
+        supState.authRequired = true;
+        supState.tickets = [];
+        supState.loaded = true;
+        if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl);
+      } else if (err && err.status === 404) {
+        supState.mode = 'local';
+        supState.canReview = true;
+        supState.tickets = loadTickets();
+        supState.loaded = true;
+        if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl);
+      } else if (!silent && contentEl) {
+        renderSupportUI(contentEl);
+      }
+    });
+  }
+  function ensureSupportLiveSync() {
+    if (window._prpSupSyncBound || !isServerMode()) return;
+    window._prpSupSyncBound = true;
+    var triggerSync = function() {
+      if ((location.hash || '').indexOf('#/support') !== 0) return;
+      if (document.getElementById('supModalBackdrop')) return;
+      var active = document.activeElement;
+      if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+      var ce = document.getElementById('content');
+      if (ce) refreshSupportFromServer(ce, true);
+    };
+    if ('EventSource' in window) {
+      try {
+        var es = new EventSource('/api/events');
+        es.onmessage = function(ev) {
+          var t = 'change';
+          try { t = JSON.parse(ev.data).type; } catch (e) {}
+          if (t === 'change' || t === 'notify') triggerSync();
+        };
+      } catch (e) {}
+    }
+    setInterval(function() { if (!document.hidden) triggerSync(); }, 10000);
+  }
+  function syncSupportPage() {
+    var h = location.hash || '#/';
+    var isSup = h.indexOf('#/support') === 0;
+    var navLinks = document.querySelectorAll('.tw-nav a[data-nav]');
+    for (var n = 0; n < navLinks.length; n++) {
+      var dn = navLinks[n].getAttribute('data-nav');
+      if (isSup) navLinks[n].classList.toggle('active', dn === 'support');
+      else if (dn === 'support') navLinks[n].classList.remove('active');
+    }
+    if (!isSup) return;
+    ensureSupportLiveSync();
+    var contentEl = document.getElementById('content');
+    if (!contentEl) return;
+    if (contentEl.querySelector('#supShell')) return;
+    if (!supState.loaded) {
+      renderSupportUI(contentEl);
+      refreshSupportFromServer(contentEl, false);
+    } else {
+      renderSupportUI(contentEl);
+    }
+  }
+
+  function renderSupportUI(contentEl) {
+    if (supState.authRequired) {
+      contentEl.innerHTML = '<section class="sup-shell" id="supShell" style="grid-template-columns:1fr">' +
+        '<div class="sup-right" style="min-height:360px"><div class="sup-empty-detail">' +
+        '<div class="sup-empty-ico"><span class="material-symbols-outlined" aria-hidden="true">lock</span></div>' +
+        '<h2>Войдите, чтобы открыть поддержку</h2>' +
+        '<p>Для создания тикетов и просмотра ответов администрации авторизуйтесь через Discord.</p>' +
+        '<a href="#/login" class="sup-create-btn" style="text-decoration:none;margin-top:8px">Войти через Discord</a>' +
+        '</div></div></section>';
+      return;
+    }
+    var tickets = supState.mode === 'server' ? supState.tickets : loadTickets();
+    var canReview = supState.canReview;
+    var openCount = tickets.filter(function(t) { return t.status !== 'closed'; }).length;
+    var selected = tickets.filter(function(t) { return t.id === supState.selectedId; })[0] || null;
+    var listItems = supState.tab === 'punishments' ? [] : (supState.tab === 'queue'
+      ? tickets.filter(function(t) { return t.status !== 'closed'; })
+      : tickets);
+
+    var statusLabel = function(t) {
+      if (t.status === 'open') return '<span class="sup-status open">Открыт</span>';
+      if (t.status === 'in_progress') return '<span class="sup-status in_progress">В работе</span>';
+      if (t.verdict === 'rejected') return '<span class="sup-status rejected">Отклонён</span>';
+      return '<span class="sup-status closed">Закрыт</span>';
+    };
+
+    var listHtml = !listItems.length
+      ? '<div class="sup-empty-list">' + (supState.tab === 'punishments' ? 'Наказаний пока нет' : 'Обращений пока нет') + '</div>'
+      : listItems.map(function(t) {
+          var cat = findSupCat(t.catId);
+          return '<button type="button" class="sup-item' + (supState.selectedId === t.id ? ' is-active' : '') + '" data-sup-pick="' + escHtml(t.id) + '">' +
+            '<div class="sup-item-top"><span class="sup-id">#' + escHtml(t.id) + '</span>' + statusLabel(t) + '</div>' +
+            '<div class="sup-item-title">' + escHtml(cat.title) + '</div>' +
+            '<div class="sup-item-meta"><span>Roblox: @' + escHtml(t.robloxNick) + '</span><span>·</span><span>' + escHtml(formatSupDate(t.createdAt)) + '</span>' +
+            (t.assignedTo ? '<span>· Взял: ' + escHtml(t.assignedTo) + '</span>' : '') + '</div>' +
+            '</button>';
+        }).join('');
+
+    var detailHtml = '';
+    if (!selected) {
+      detailHtml = '<div class="sup-empty-detail">' +
+        '<div class="sup-empty-ico"><span class="material-symbols-outlined" aria-hidden="true">help</span></div>' +
+        '<h2>Выберите обращение</h2>' +
+        '<p>Откройте тикет из списка слева или создайте новое обращение, если вопроса еще нет.</p>' +
+        '</div>';
+    } else {
+      var sCat = findSupCat(selected.catId);
+      var adminBtns = '';
+      if (selected.status === 'open') {
+        if (canReview) {
+          adminBtns = '<button type="button" class="sup-btn primary" data-sup-act="claim"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">assignment_ind</span>Взять в работу</button>';
+        }
+      } else if (selected.status === 'in_progress') {
+        adminBtns = '<span class="sup-admin-pill"><span class="material-symbols-outlined" style="font-size:15px;color:var(--accent)" aria-hidden="true">shield_person</span>Рассматривает: ' + escHtml(selected.assignedTo || 'Администратор') + '</span>' +
+          (canReview ? '<button type="button" class="sup-btn ok" data-sup-act="approve">Одобрить и закрыть</button><button type="button" class="sup-btn danger" data-sup-act="reject">Отклонить</button>' : '');
+      } else {
+        adminBtns = '<span class="sup-admin-pill">Тикет закрыт' + (selected.assignedTo ? ' · ' + escHtml(selected.assignedTo) : '') + '</span>' +
+          (canReview ? '<button type="button" class="sup-btn" data-sup-act="reopen">Переоткрыть</button>' : '');
+      }
+      var threadHtml = (selected.messages || []).map(function(m) {
+        if (m.isSystem) {
+          return '<div class="sup-msg is-system"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">info</span><span>' + escHtml(m.text) + ' · ' + escHtml(m.time || '') + '</span></div>';
+        }
+        return '<div class="sup-msg' + (m.isStaff ? ' is-staff' : '') + '">' +
+          '<div class="sup-msg-head"><div><span class="sup-msg-author">' + escHtml(m.author) + '</span>' +
+          (m.role ? '<span class="sup-msg-role">' + escHtml(m.role) + '</span>' : '') +
+          '</div><span class="sup-msg-time">' + escHtml(m.time || '') + '</span></div>' +
+          '<div class="sup-msg-body">' + escHtml(m.text) + '</div></div>';
+      }).join('');
+      var replyBox = selected.status !== 'closed'
+        ? '<form class="sup-reply-box" id="supReplyForm"><textarea id="supReplyText" placeholder="Напишите ответ по тикету…" maxlength="2000" required></textarea>' +
+          '<div class="sup-reply-actions">' +
+          (canReview ? '<button type="submit" class="sup-btn">Отправить как игрок</button><button type="button" class="sup-btn primary" id="supAdminReplyBtn">Ответить как администратор</button>' : '<button type="submit" class="sup-btn primary">Отправить сообщение</button>') +
+          '</div></form>'
+        : '';
+
+      detailHtml = '<div class="sup-detail-head"><div><div class="sup-item-top" style="justify-content:flex-start;gap:8px"><span class="sup-id">#' + escHtml(selected.id) + '</span>' + statusLabel(selected) + '</div>' +
+        '<h2>' + escHtml(sCat.title) + '</h2></div><div class="sup-admin-bar">' + adminBtns + '</div></div>' +
+        '<div class="sup-meta-grid">' +
+        '<div class="sup-meta-cell"><span>Ник в Roblox (Username)</span><strong>@' + escHtml(selected.robloxNick) + '</strong></div>' +
+        '<div class="sup-meta-cell"><span>' + escHtml(sCat.targetLbl || 'Детали') + '</span><strong>' + escHtml(selected.target || 'Не указано') + '</strong></div>' +
+        '<div class="sup-meta-cell"><span>Время события</span><strong>' + escHtml(selected.incidentDate || 'Не указано') + '</strong></div>' +
+        '<div class="sup-meta-cell"><span>Создано</span><strong>' + escHtml(formatSupDate(selected.createdAt)) + '</strong></div>' +
+        '</div>' +
+        '<div class="sup-thread">' + threadHtml + '</div>' + replyBox;
+    }
+
+    contentEl.innerHTML = '<section class="sup-shell" id="supShell">' +
+      '<div class="sup-left">' +
+        '<div class="sup-head"><div><h1>Поддержка</h1><div class="sup-head-sub">' + tickets.length + ' обращений · 0 наказаний</div></div>' +
+        '<button type="button" class="sup-create-btn" id="supCreateBtn">Создать</button></div>' +
+        '<div class="sup-tabs' + (canReview ? ' has-staff' : '') + '">' +
+          '<button type="button" class="sup-tab' + (supState.tab === 'tickets' ? ' is-active' : '') + '" data-sup-tab="tickets">Обращения <span class="sup-cnt">' + tickets.length + '</span></button>' +
+          '<button type="button" class="sup-tab' + (supState.tab === 'punishments' ? ' is-active' : '') + '" data-sup-tab="punishments">Наказания <span class="sup-cnt">0</span></button>' +
+          (canReview ? '<button type="button" class="sup-tab' + (supState.tab === 'queue' ? ' is-active' : '') + '" data-sup-tab="queue">Очередь <span class="sup-cnt">' + openCount + '</span></button>' : '') +
+        '</div>' +
+        '<div class="sup-list">' + listHtml + '</div>' +
+      '</div>' +
+      '<div class="sup-right">' + detailHtml + '</div>' +
+    '</section>';
+
+    var shell = document.getElementById('supShell');
+    shell.addEventListener('click', function(e) {
+      var tabBtn = e.target.closest('[data-sup-tab]');
+      if (tabBtn) { supState.tab = tabBtn.getAttribute('data-sup-tab'); renderSupportUI(contentEl); return; }
+      var pickBtn = e.target.closest('[data-sup-pick]');
+      if (pickBtn) { supState.selectedId = pickBtn.getAttribute('data-sup-pick'); renderSupportUI(contentEl); return; }
+      if (e.target.closest('#supCreateBtn')) { openSupportTypeModal(contentEl); return; }
+      var actBtn = e.target.closest('[data-sup-act]');
+      if (actBtn && selected) {
+        var act = actBtn.getAttribute('data-sup-act');
+        if (supState.mode === 'server') {
+          var endpoint = act === 'claim' ? '/claim' : (act === 'reopen' ? '/reopen' : '/close');
+          var payload = (act === 'approve' || act === 'reject') ? { verdict: act === 'approve' ? 'approved' : 'rejected' } : {};
+          supApi('POST', '/support/tickets/' + encodeURIComponent(selected.id) + endpoint, payload)
+            .then(function() { return refreshSupportFromServer(contentEl, false); })
+            .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка', 'err'); });
+          return;
+        }
+        var list = loadTickets();
+        var item = list.filter(function(x) { return x.id === selected.id; })[0];
+        if (!item) return;
+        var now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        if (act === 'claim') {
+          item.status = 'in_progress';
+          item.assignedTo = 'Администратор';
+          item.messages.push({ author: 'Система', isSystem: true, time: now, text: 'Администратор взял тикет в работу' });
+        } else if (act === 'approve' || act === 'reject') {
+          item.status = 'closed';
+          item.verdict = act === 'approve' ? 'approved' : 'rejected';
+          item.messages.push({ author: 'Система', isSystem: true, time: now, text: act === 'approve' ? 'Тикет одобрен и закрыт администратором' : 'Тикет отклонён и закрыт администратором' });
+          pushSupportBell('Тикет #' + item.id + ' закрыт', act === 'approve' ? 'Администратор одобрил ваше обращение.' : 'Администратор отклонил ваше обращение.');
+        } else if (act === 'reopen') {
+          item.status = 'in_progress';
+          item.verdict = '';
+          item.messages.push({ author: 'Система', isSystem: true, time: now, text: 'Тикет переоткрыт администратором' });
+        }
+        saveTickets(list);
+        renderSupportUI(contentEl);
+      }
+    });
+    var replyForm = document.getElementById('supReplyForm');
+    if (replyForm && selected) {
+      var addReply = function(asStaff) {
+        var ta = document.getElementById('supReplyText');
+        var txt = (ta && ta.value || '').trim();
+        if (!txt) return;
+        if (supState.mode === 'server') {
+          supApi('POST', '/support/tickets/' + encodeURIComponent(selected.id) + '/reply', { text: txt, asStaff: !!asStaff })
+            .then(function() { return refreshSupportFromServer(contentEl, false); })
+            .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка', 'err'); });
+          return;
+        }
+        var list = loadTickets();
+        var item = list.filter(function(x) { return x.id === selected.id; })[0];
+        if (!item) return;
+        var now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        if (asStaff && item.status === 'open') {
+          item.status = 'in_progress';
+          item.assignedTo = 'Администратор';
+          item.messages.push({ author: 'Система', isSystem: true, time: now, text: 'Администратор взял тикет в работу' });
+        }
+        item.messages.push({
+          author: asStaff ? (item.assignedTo || 'Администратор') : ('@' + item.robloxNick),
+          role: asStaff ? 'Администрация' : 'Игрок',
+          isStaff: !!asStaff,
+          time: now,
+          text: txt
+        });
+        saveTickets(list);
+        if (asStaff) pushSupportBell('Ответ в тикете #' + item.id, txt.slice(0, 90));
+        renderSupportUI(contentEl);
+      };
+      replyForm.addEventListener('submit', function(ev) { ev.preventDefault(); addReply(false); });
+      var admBtn = document.getElementById('supAdminReplyBtn');
+      if (admBtn) admBtn.addEventListener('click', function() { addReply(true); });
+    }
+  }
+
+  function closeSupportModal() {
+    var m = document.getElementById('supModalBackdrop');
+    if (m) m.remove();
+  }
+  function openSupportTypeModal(contentEl) {
+    closeSupportModal();
+    var back = document.createElement('div');
+    back.id = 'supModalBackdrop';
+    back.className = 'sup-modal-backdrop';
+    var groupsHtml = SUP_GROUPS.map(function(g) {
+      return '<div><div class="sup-cat-group-lbl">' + escHtml(g.label) + '</div><div class="sup-cat-list">' +
+        g.items.map(function(it) {
+          return '<button type="button" class="sup-cat-item" data-cat-id="' + escHtml(it.id) + '">' +
+            '<span class="sup-cat-ico"><span class="material-symbols-outlined" aria-hidden="true">' + escHtml(it.ico) + '</span></span>' +
+            '<span><div class="sup-cat-title">' + escHtml(it.title) + '</div><div class="sup-cat-desc">' + escHtml(it.desc) + '</div></span>' +
+            '</button>';
+        }).join('') +
+        '</div></div>';
+    }).join('');
+    back.innerHTML = '<div class="sup-modal" role="dialog" aria-modal="true" aria-label="Тип обращения">' +
+      '<div class="sup-modal-head"><div><h2>Тип обращения</h2></div><button type="button" class="sup-modal-x" aria-label="Закрыть">✕</button></div>' +
+      '<div class="sup-modal-body">' + groupsHtml + '</div></div>';
+    document.body.appendChild(back);
+    back.addEventListener('click', function(e) {
+      if (e.target === back || e.target.closest('.sup-modal-x')) { closeSupportModal(); return; }
+      var catBtn = e.target.closest('[data-cat-id]');
+      if (catBtn) openSupportFormModal(catBtn.getAttribute('data-cat-id'), contentEl);
+    });
+  }
+  function openSupportFormModal(catId, contentEl) {
+    closeSupportModal();
+    var cat = findSupCat(catId);
+    var back = document.createElement('div');
+    back.id = 'supModalBackdrop';
+    back.className = 'sup-modal-backdrop';
+    back.innerHTML = '<div class="sup-modal" role="dialog" aria-modal="true" aria-label="Новое обращение">' +
+      '<div class="sup-modal-head"><div><h2>НОВОЕ ОБРАЩЕНИЕ</h2><p class="sup-modal-sub">Выберите примерную тему. Если ошибетесь, сотрудник передаст обращение дальше без просьбы писать заново.</p></div>' +
+      '<button type="button" class="sup-modal-x" aria-label="Закрыть">✕</button></div>' +
+      '<form class="sup-modal-body" id="supCreateForm">' +
+        '<div class="sup-picked-card"><div class="sup-picked-left"><span class="sup-picked-ico"><span class="material-symbols-outlined" aria-hidden="true">' + escHtml(cat.ico) + '</span></span>' +
+        '<div><div class="sup-cat-title">' + escHtml(cat.title) + '</div><div class="sup-cat-desc">' + escHtml(cat.desc) + '</div></div></div>' +
+        '<button type="button" class="sup-change-btn" id="supChangeCat">Изменить</button></div>' +
+        '<div class="sup-rules-row"><button type="button" class="sup-rules-trigger" id="supRulesTrig"><span class="sup-rules-trigger-l"><span class="material-symbols-outlined" style="color:var(--accent);font-size:18px" aria-hidden="true">description</span><span>Правила подачи тикета «' + escHtml(cat.title) + '»</span></span><span class="material-symbols-outlined" style="font-size:18px;color:var(--text-muted)" aria-hidden="true">chevron_right</span></button>' +
+        '<div class="sup-rules-tip hidden" id="supRulesTip">Указывайте точный ник в Roblox (Username, не Display Name), время события по МСК и прикладывайте полные доказательства без обрезки.</div></div>' +
+        '<div class="sup-field"><label for="supRobloxNick">Ник в Roblox (не Display Name)</label>' +
+        '<input id="supRobloxNick" type="text" maxlength="40" placeholder="Например: Ivan_Podolsk (Username, не отображаемое имя)" required>' +
+        '<span class="sup-field-hint">Укажите логин аккаунта Roblox (@username), по которому вас можно найти в игре.</span></div>' +
+        '<div class="sup-form-box"><div class="sup-form-box-head"><h3>Детали обращения</h3><p>Укажите игрока или организацию и точное время события, чтобы администрация могла проверить информацию.</p></div>' +
+        '<div class="sup-row-2"><div class="sup-field"><label for="supTarget">' + escHtml(cat.targetLbl || 'На кого жалоба') + '</label><input id="supTarget" type="text" maxlength="80" placeholder="Ник игрока, фракция или тема"></div>' +
+        '<div class="sup-field"><label for="supDate">Время события</label><input id="supDate" type="datetime-local"></div></div></div>' +
+        '<div class="sup-field"><label for="supDesc">Описание</label>' +
+        '<textarea id="supDesc" rows="5" maxlength="4000" placeholder="Опишите, что случилось, и при необходимости добавьте ссылки на видео." required></textarea>' +
+        '<div class="sup-char-cnt"><span id="supCharCnt">0</span>/4000 символов</div></div>' +
+        '<button type="submit" class="sup-submit-btn">Отправить обращение</button>' +
+      '</form></div>';
+    document.body.appendChild(back);
+
+    var desc = document.getElementById('supDesc');
+    var cnt = document.getElementById('supCharCnt');
+    if (desc && cnt) desc.addEventListener('input', function() { cnt.textContent = String(desc.value.length); });
+    back.addEventListener('click', function(e) {
+      if (e.target === back || e.target.closest('.sup-modal-x')) { closeSupportModal(); return; }
+      if (e.target.closest('#supChangeCat')) { openSupportTypeModal(contentEl); return; }
+      if (e.target.closest('#supRulesTrig')) {
+        var tip = document.getElementById('supRulesTip');
+        if (tip) tip.classList.toggle('hidden');
+      }
+    });
+    var form = document.getElementById('supCreateForm');
+    form.addEventListener('submit', function(ev) {
+      ev.preventDefault();
+      var nick = (document.getElementById('supRobloxNick').value || '').trim().replace(/^@/, '');
+      var target = (document.getElementById('supTarget').value || '').trim();
+      var dt = (document.getElementById('supDate').value || '').replace('T', ' ');
+      var body = (desc.value || '').trim();
+      if (!nick || !body) return;
+      if (supState.mode === 'server') {
+        supApi('POST', '/support/tickets', { catId: catId, robloxNick: nick, target: target, incidentDate: dt, description: body })
+          .then(function(res) {
+            supState.tab = 'tickets';
+            supState.selectedId = res && res.ticket ? res.ticket.id : '';
+            closeSupportModal();
+            return refreshSupportFromServer(contentEl, false);
+          })
+          .catch(function(err) { if (window.toast) window.toast(err.message || 'Не удалось создать тикет', 'err'); });
+        return;
+      }
+      var list = loadTickets();
+      var num = 1043 + list.length;
+      var id = 'T-' + num;
+      var now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      list.unshift({
+        id: id,
+        catId: catId,
+        robloxNick: nick,
+        target: target,
+        incidentDate: dt,
+        status: 'open',
+        verdict: '',
+        assignedTo: '',
+        createdAt: 'Сегодня, ' + now,
+        messages: [{ author: '@' + nick, role: 'Игрок', isStaff: false, time: now, text: body }]
+      });
+      saveTickets(list);
+      supState.tab = 'tickets';
+      supState.selectedId = id;
+      closeSupportModal();
+      renderSupportUI(contentEl);
+    });
+  }
+
   function syncAll() {
     syncHostTabs();
     syncUserMenuIcons();
@@ -5215,6 +7123,8 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     syncRadioNote();
     syncTeamPage();
     syncComposer();
+    syncForumSections();
+    syncSupportPage();
     initTopLiveSearch();
   }
   var content = document.getElementById('content');
@@ -5225,7 +7135,7 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     if (userbar) new MutationObserver(syncUserMenuIcons).observe(userbar, { childList: true, subtree: true });
     if (notifPop) new MutationObserver(syncNotifPop).observe(notifPop, { childList: true, subtree: true });
   }
-  window.addEventListener('hashchange', syncMobTabbar);
+  window.addEventListener('hashchange', function() { syncMobTabbar(); syncSupportPage(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', syncAll);
   else syncAll();
 })();
