@@ -816,9 +816,10 @@ async function handleRadioUpload(req, res, ip) {
   if (!Number.isSafeInteger(durationMs) || durationMs < 0 || durationMs > 12 * 60 * 60 * 1000) {
     return send(res, 400, { error: 'Не удалось определить длительность трека' });
   }
+  const winterVibe = search.get('winterVibe') === '1' && Core.canManageRadio(db, me);
   try { await putBlob(id, mime, buf); }
   catch (e) { console.error('Не удалось сохранить аудиофайл:', e.message); return send(res, 500, { error: 'Не удалось сохранить аудиофайл' }); }
-  const result = Core.handle(db, me, 'POST', '/radio/tracks', { fileId: id, title, artist, mime, size: buf.length, durationMs });
+  const result = Core.handle(db, me, 'POST', '/radio/tracks', { fileId: id, title, artist, mime, size: buf.length, durationMs, winterVibe });
   if (result.status >= 400) {
     try { await delBlob(id); } catch (e) { console.error('Не удалось удалить несохранённый аудиофайл:', e.message); }
     return send(res, result.status, result.data);
@@ -934,10 +935,63 @@ const RADIO_ADVERTISEMENT = {
 };
 const RADIO_HOUR_MS = 60 * 60 * 1000;
 const RADIO_IDENT_TRACKS = [
-  { id: 'podolsk-radio-ident-1', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-1.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 9820 },
-  { id: 'podolsk-radio-ident-2', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-2.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 12560 },
-  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-ident-full-3.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 11030 }
+  { id: 'podolsk-radio-ident-1', title: 'Это Радио Подольск — не переключайся', fileUrl: '/radio-jingle-1.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 4441 },
+  { id: 'podolsk-radio-ident-2', title: 'Слушайте на Радио Подольска', fileUrl: '/radio-jingle-2.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 9169 },
+  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-jingle-3.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 5721 }
 ];
+const RADIO_WINTER_START_JINGLE = {
+  id: 'podolsk-radio-winter-start', title: 'Зимний вайб · Радио Подольска',
+  fileUrl: '/radio-jingle-winter-start.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 13479
+};
+const RADIO_WINTER_END_JINGLE = {
+  id: 'podolsk-radio-winter-end', title: 'Завершение новогоднего эфира · Радио Подольска',
+  fileUrl: '/radio-jingle-winter-end.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 11807
+};
+const RADIO_ALL_JINGLES = [...RADIO_IDENT_TRACKS, RADIO_WINTER_START_JINGLE, RADIO_WINTER_END_JINGLE];
+const radioWinterState = { active: false, manual: false, autoDate: '' };
+const moscowClockFmt = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hour12: false
+});
+function moscowClockParts(ts = Date.now()) {
+  const parts = {};
+  for (const part of moscowClockFmt.formatToParts(new Date(ts))) {
+    if (part.type !== 'literal') parts[part.type] = part.value;
+  }
+  const hour = Number(parts.hour) % 24;
+  const minute = Number(parts.minute) || 0;
+  return { dateKey: `${parts.year}-${parts.month}-${parts.day}`, minutesOfDay: hour * 60 + minute };
+}
+function setWinterVibe(enable, { manual = false, now = Date.now() } = {}) {
+  const nextActive = !!enable;
+  if (radioWinterState.active === nextActive && radioWinterState.manual === (nextActive && manual)) return false;
+  radioWinterState.active = nextActive;
+  radioWinterState.manual = nextActive && manual;
+  const jingle = nextActive ? RADIO_WINTER_START_JINGLE : RADIO_WINTER_END_JINGLE;
+  const nextTrack = chooseRadioTrack(radioPlayerState.lastTrackId || '');
+  radioPlayerState.afterIdentTrackId = nextTrack ? nextTrack.id : '';
+  radioPlayerState.afterIdentRequestId = '';
+  setRadioPlayerTrack(jingle, 'ident', now);
+  if (nextTrack) radioPlayerState.nextTrackId = nextTrack.id;
+  broadcast('radio');
+  return true;
+}
+function syncWinterVibeSchedule(now = Date.now()) {
+  const { dateKey, minutesOfDay } = moscowClockParts(now);
+  const inWindow = minutesOfDay >= 18 * 60 && minutesOfDay < 18 * 60 + 30;
+  if (inWindow && radioWinterState.autoDate !== dateKey) {
+    radioWinterState.autoDate = dateKey;
+    if (!radioWinterState.active) setWinterVibe(true, { manual: false, now });
+  } else if (!inWindow && radioWinterState.autoDate === dateKey) {
+    radioWinterState.autoDate = '';
+    if (radioWinterState.active && !radioWinterState.manual) setWinterVibe(false, { manual: false, now });
+  }
+}
+function scheduleWinterVibeTimer() {
+  syncWinterVibeSchedule(Date.now());
+  const timer = setInterval(() => syncWinterVibeSchedule(Date.now()), 10000);
+  timer.unref();
+}
 function nextRadioIdent() {
   const index = Number.isInteger(radioPlayerState.identIndex)
     ? (radioPlayerState.identIndex + 1) % RADIO_IDENT_TRACKS.length : 0;
@@ -951,10 +1005,10 @@ function peekNextRadioIdent() {
 }
 function findRadioTrack(id) {
   return id === RADIO_ADVERTISEMENT.id ? RADIO_ADVERTISEMENT
-    : RADIO_IDENT_TRACKS.find(track => track.id === id)
+    : RADIO_ALL_JINGLES.find(track => track.id === id)
       || (db.radioTracks || []).find(track => track.id === id && (!track.status || track.status === 'approved')) || null;
 }
-function isRadioIdent(track) { return !!track && RADIO_IDENT_TRACKS.some(item => item.id === track.id); }
+function isRadioIdent(track) { return !!track && RADIO_ALL_JINGLES.some(item => item.id === track.id); }
 function isRadioAdvertisement(track) { return !!track && track.id === RADIO_ADVERTISEMENT.id; }
 function radioCrossfadeDuration(track, nextTrack) {
   if (isRadioIdent(track) || isRadioAdvertisement(track) || isRadioIdent(nextTrack) || isRadioAdvertisement(nextTrack)) return 0;
@@ -962,6 +1016,7 @@ function radioCrossfadeDuration(track, nextTrack) {
   return durationMs > 0 ? Math.min(RADIO_TRACK_CROSSFADE_MS, Math.floor(durationMs / 4)) : 0;
 }
 function firstQueuedRadioRequest(excludeId) {
+  if (radioWinterState.active) return null;
   return (db.radioRequests || []).find(item => item.status === 'approved' && item.trackId !== excludeId && findRadioTrack(item.trackId));
 }
 function chooseNextRadioTrack(excludeId) {
@@ -978,8 +1033,12 @@ function syncApprovedRadioRequest() {
   }
 }
 function chooseRadioTrack(excludeId) {
-  const tracks = (db.radioTracks || []).filter(track => !track.status || track.status === 'approved');
-  if (!tracks.length) return null;
+  const allTracks = (db.radioTracks || []).filter(track => !track.status || track.status === 'approved');
+  if (!allTracks.length) return null;
+  const pool = radioWinterState.active
+    ? allTracks.filter(track => track.winterVibe)
+    : allTracks.filter(track => !track.winterVibe);
+  const tracks = pool.length ? pool : allTracks;
   const recentCount = Math.min(5, Math.max(0, tracks.length - 1));
   const recentIds = new Set((db.radioHistory || []).slice(0, recentCount).map(item => item.trackId));
   const preferred = tracks.filter(track => track.id !== excludeId && !recentIds.has(track.id));
@@ -1003,9 +1062,10 @@ function setRadioPlayerTrack(track, mode, now) {
   const afterIdentRequestId = radioPlayerState.afterIdentRequestId;
   radioPlayerState = { ...radioPlayerState, trackId: track.id, startedAt: now, mode,
     nextTrackId: '', nextRequestId: '', nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null };
-  const ident = RADIO_IDENT_TRACKS.find(item => item.id === track.id);
+  const ident = RADIO_ALL_JINGLES.find(item => item.id === track.id);
   if (ident) {
-    radioPlayerState.identIndex = RADIO_IDENT_TRACKS.indexOf(ident);
+    const rotatingIdx = RADIO_IDENT_TRACKS.indexOf(ident);
+    if (rotatingIdx !== -1) radioPlayerState.identIndex = rotatingIdx;
     const queued = firstQueuedRadioRequest(radioPlayerState.lastTrackId);
     const preview = findRadioTrack(afterIdentTrackId);
     const previewRequest = (db.radioRequests || []).find(item => item.id === afterIdentRequestId && item.status === 'approved');
@@ -1120,7 +1180,7 @@ function radioPlayerRoute(method, pathname, me, body) {
   if (allowed.status >= 400) return { status: allowed.status, data: allowed.data };
   if (method === 'GET' && pathname === '/api/radio/player') {
     const now = Date.now(), current = ensureRadioPlayer(now);
-    const track = current && (isRadioAdvertisement(current) ? RADIO_ADVERTISEMENT : RADIO_IDENT_TRACKS.find(item => item.id === current.id)
+    const track = current && (isRadioAdvertisement(current) ? RADIO_ADVERTISEMENT : RADIO_ALL_JINGLES.find(item => item.id === current.id)
       || allowed.data.items.find(item => item.id === current.id));
     const resume = isRadioAdvertisement(current) ? radioPlayerState.advertisementResume : null;
     const nextTrack = current && (resume ? findRadioTrack(resume.trackId) : findRadioTrack(radioPlayerState.nextTrackId));
@@ -1170,9 +1230,10 @@ function radioPlayerRoute(method, pathname, me, body) {
       return item;
     });
     return { status: 200, data: { active: !!track, track: track || null,
+      winterVibe: radioWinterState.active,
       mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
       serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0,
-      nextTrack: nextTrack && (RADIO_IDENT_TRACKS.find(item => item.id === nextTrack.id) || allowed.data.items.find(item => item.id === nextTrack.id)) || null,
+      nextTrack: nextTrack && (RADIO_ALL_JINGLES.find(item => item.id === nextTrack.id) || allowed.data.items.find(item => item.id === nextTrack.id)) || null,
       upNextTrack: upNextTrack && allowed.data.items.find(item => item.id === upNextTrack.id) || null,
       upNextSource: isRadioAdvertisement(current) ? 'resume'
         : radioPlayerState.nextManualTrackId && isRadioIdent(current) ? 'manual' : upNextRequest ? 'request' : 'auto',
@@ -1259,6 +1320,12 @@ function radioPlayerRoute(method, pathname, me, body) {
     if (!Number.isFinite(volume) || volume < 0 || volume > 1) return fail(400, 'Громкость должна быть от 0 до 100%');
     db.radioSettings.volume = volume; scheduleSave(); broadcast('radio');
     return { status: 200, data: { ok: true, volume } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/winter-vibe') {
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Управлять режимом «Зимний вайб» может только ведущий радио');
+    const nextActive = typeof (body && body.active) === 'boolean' ? body.active : !radioWinterState.active;
+    setWinterVibe(nextActive, { manual: nextActive, now: Date.now() });
+    return { status: 200, data: { ok: true, winterVibe: radioWinterState.active } };
   }
   return fail(404, 'Не найдено');
 }
@@ -1577,6 +1644,9 @@ const server = http.createServer(async (req, res) => {
         const result = radioLiveRoute(req.method, p, u.searchParams, me, body);
         return send(res, result.status, result.data);
       }
+      if (p === '/api/radio/requests' && req.method === 'POST' && radioWinterState.active) {
+        return send(res, 409, { error: 'Сейчас идёт эфир «Зимний вайб» — заказ песен временно закрыт' });
+      }
       const radioDelete = p.match(/^\/api\/radio\/tracks\/([\w-]+)$/);
       if (radioDelete && req.method === 'DELETE') {
         const result = Core.handle(db, me, 'DELETE', '/radio/tracks/' + radioDelete[1], {});
@@ -1749,6 +1819,7 @@ const server = http.createServer(async (req, res) => {
     server.listen(PORT, '0.0.0.0', async () => {
       console.log(`Форум Podolsk RP: ${BASE_URL}  (порт ${PORT})`);
       scheduleNextRadioAdvertisement();
+      scheduleWinterVibeTimer();
       console.log('Рекламная пауза радио запланирована на начало каждого часа.');
       if (pgPool) console.log('Хранилище: Railway PostgreSQL');
       if (!CLIENT_ID || !CLIENT_SECRET) console.warn('⚠ DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET не заданы — вход через Discord не заработает.');

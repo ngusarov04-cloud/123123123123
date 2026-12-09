@@ -296,7 +296,7 @@ function radioAutoPlayAllowed() {
 }
 function isRadioAnnouncementTrack(track) {
   const id = String(track && track.id || '');
-  return id === 'podolsk-radio-advertisement' || id.startsWith('podolsk-radio-ident-');
+  return id === 'podolsk-radio-advertisement' || id.startsWith('podolsk-radio-ident-') || id.startsWith('podolsk-radio-winter-');
 }
 function clearRadioNextAudio() {
   const audio = $('#radioNextAudio');
@@ -673,7 +673,7 @@ function updateRadioHeroState(state) {
   const track = state && state.active ? state.track : null;
   const advertisement = !!(track && state.mode === 'advertisement');
   setRadioTrackAtmosphere(track, state);
-  const ident = !!(track && String(track.id).startsWith('podolsk-radio-ident-'));
+  const ident = !!(track && (String(track.id).startsWith('podolsk-radio-ident-') || String(track.id).startsWith('podolsk-radio-winter-')));
   const currentLabel = $('#radioCurrentLabel');
   const currentTitle = $('#radioCurrentTitle');
   const currentDetail = $('#radioCurrentDetail');
@@ -725,6 +725,28 @@ function updateRadioHeroState(state) {
   if (adButton) {
     adButton.disabled = DEMO || advertisement || radioLiveUi.advertisementBusy;
     adButton.innerHTML = `${radioIcon(advertisement ? 'signal' : 'megaphone')} ${advertisement ? 'Реклама звучит в эфире' : 'Включить сейчас'}`;
+  }
+  const winterActive = !!(state && state.winterVibe);
+  const winterCard = $('.radio-winter-card', content);
+  if (winterCard) winterCard.classList.toggle('is-active', winterActive);
+  const winterBadge = $('#radioWinterBadge');
+  if (winterBadge) winterBadge.textContent = winterActive ? 'В ЭФИРЕ' : 'ВЫКЛЮЧЕН';
+  const winterBtn = $('[data-radio-winter-toggle]', content);
+  if (winterBtn) {
+    winterBtn.disabled = DEMO || !!radioLiveUi.winterBusy;
+    winterBtn.innerHTML = `${radioIcon('spark')} ${winterActive ? 'Завершить «Зимний вайб»' : 'Включить «Зимний вайб»'}`;
+  }
+  const orderPanel = $('.radio-order-panel', content);
+  if (orderPanel) orderPanel.classList.toggle('is-winter-locked', winterActive);
+  const orderLock = $('#radioWinterOrderLock');
+  if (orderLock) orderLock.classList.toggle('hidden', !winterActive);
+  if (orderPanel) {
+    const hint = $('#radioRequestCooldownHint');
+    const inCooldown = !!(hint && hint.dataset.radioCooldownUntil && Number(hint.dataset.radioCooldownUntil) > Date.now());
+    $$('[data-radio-request]', orderPanel).forEach(btn => {
+      const queued = !!btn.closest('.radio-order-row')?.classList.contains('is-queued');
+      btn.disabled = winterActive || queued || inCooldown;
+    });
   }
 }
 function requestRadioAutoSkip(reason, key) {
@@ -2841,10 +2863,10 @@ async function readRadioMetadata(file) {
   }
   return metadata;
 }
-function uploadRadioAudio(file, title, artist, durationMs, onProgress) {
+function uploadRadioAudio(file, title, artist, durationMs, onProgress, winterVibe = false) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/radio/upload?name=' + enc(title) + '&artist=' + enc(artist) + '&durationMs=' + durationMs);
+    xhr.open('POST', '/api/radio/upload?name=' + enc(title) + '&artist=' + enc(artist) + '&durationMs=' + durationMs + (winterVibe ? '&winterVibe=1' : ''));
     xhr.withCredentials = true;
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
     xhr.upload.onprogress = event => {
@@ -2906,13 +2928,14 @@ async function viewRadio() {
   const requestCooldownLabel = requestCooldownSeconds
     ? `Следующий трек можно заказать через ${Math.floor(requestCooldownSeconds / 60) ? `${Math.floor(requestCooldownSeconds / 60)} мин ` : ''}${requestCooldownSeconds % 60} сек`
     : '';
+  const winterActive = !!player.winterVibe;
   const trackRows = items.map(track => {
     const request = mineByTrack.get(track.id);
     const locked = !!request;
     const cooldown = requestCooldownUntil > Date.now();
     const queuedRequest = request && radioQueue.find(item => item.id === request.id);
     const button = canRequestRadio
-      ? `<button type="button" class="radio-request-button" data-radio-request="${esc(track.id)}" ${locked || cooldown ? 'disabled' : ''} aria-label="${locked ? 'Заявка уже отправлена' : cooldown ? requestCooldownLabel : 'Заказать композицию'}" title="${cooldown && !locked ? esc(requestCooldownLabel) : ''}">${radioIcon(locked ? 'check' : 'play')}</button>`
+      ? `<button type="button" class="radio-request-button" data-radio-request="${esc(track.id)}" ${locked || cooldown || winterActive ? 'disabled' : ''} aria-label="${winterActive ? 'Заказ песен временно закрыт' : locked ? 'Заявка уже отправлена' : cooldown ? requestCooldownLabel : 'Заказать композицию'}" title="${winterActive ? 'Сейчас идёт эфир «Зимний вайб»' : cooldown && !locked ? esc(requestCooldownLabel) : ''}">${radioIcon(locked ? 'check' : 'play')}</button>`
       : `<a class="radio-request-button" href="#/login" aria-label="Войдите, чтобы заказать композицию">${radioIcon('play')}</a>`;
     const status = request ? `<span class="radio-request-state" ${queuedRequest ? `data-radio-eta-until="${Date.now() + Math.max(0, Number(queuedRequest.etaMs) || 0)}" data-radio-eta-prefix="В очереди · место ${queuedRequest.position} · "` : ''}>${queuedRequest ? `В очереди · место ${queuedRequest.position} · ${formatRadioEta(queuedRequest.etaMs)}` : request.status === 'approved' ? 'В очереди · прозвучит автоматически' : 'Заявка отправлена'}</span>` : '';
     const reported = openReportsByTrack.has(track.id);
@@ -2927,9 +2950,9 @@ async function viewRadio() {
       </div>
     </article>`;
   }).join('');
-  const libraryTracks = items.map(track => `<article class="card radio-track" data-radio-track="${esc(track.id)}">
+  const libraryTracks = items.map(track => `<article class="card radio-track ${track.winterVibe ? 'is-winter-track' : ''}" data-radio-track="${esc(track.id)}">
     <div class="radio-track-head"><div class="radio-track-art" aria-hidden="true">${track.coverUrl ? `<img src="${esc(track.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg>'}</div>
-      <div class="radio-track-info"><h3>${esc(track.title)}</h3><div class="small muted">${track.artist ? esc(track.artist) + ' · ' : ''}Добавил ${esc(track.uploader)} · ${ago(track.uploadedAt)} · ${fmtSize(track.size)}</div></div>
+      <div class="radio-track-info"><h3>${esc(track.title)}${track.winterVibe ? ' <span class="radio-winter-tag">❄ Зимний вайб</span>' : ''}</h3><div class="small muted">${track.artist ? esc(track.artist) + ' · ' : ''}Добавил ${esc(track.uploader)} · ${ago(track.uploadedAt)} · ${fmtSize(track.size)}</div></div>
       ${me && me.canManageRadio ? `<button type="button" class="sm radio-cover-select" data-radio-cover-select="${esc(track.id)}">${radioIcon('spark')}${track.coverUrl ? 'Сменить обложку' : 'Добавить обложку'}</button><input type="file" class="hidden" accept="image/jpeg,image/png,image/gif,image/webp" data-radio-cover-input="${esc(track.id)}">` : ''}
       ${canHostRadio ? `<button type="button" class="primary radio-play-all" data-radio-play="${esc(track.id)}" title="Сначала прозвучит джингл, затем выбранный трек">${radioIcon('play')} ${canManageRadio ? 'Джингл → трек' : 'В эфир через джингл'}</button>` : '<span class="radio-access">В плейлисте</span>'}
       ${me && me.canManageRadio ? `<button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : ''}</div>
@@ -2957,7 +2980,8 @@ async function viewRadio() {
       ${submission.status === 'rejected' && submission.reason ? `<small class="radio-submission-reason">Причина: ${esc(submission.reason)}</small>` : ''}
     </div>${submission.status === 'pending' && submission.fileUrl ? `<audio controls preload="none" src="${esc(submission.fileUrl)}" aria-label="Прослушать ${esc(submission.title)}"></audio>` : ''}
   </article>`).join('');
-  const upload = canRequestRadio ? `<section class="panel radio-upload-panel"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('upload')}<div><span class="radio-mini-label">${canManageRadio ? 'УПРАВЛЕНИЕ ЭФИРОМ' : 'ПРЕДЛОЖИТЬ МУЗЫКУ'}</span><h2>${canManageRadio ? 'Добавить трек' : 'Загрузить свой трек'}</h2><span class="small muted">${canManageRadio ? 'Трек сразу появится в каталоге' : 'После проверки Web Developer трек появится в общем каталоге'}</span></div></div><span class="radio-access">${canManageRadio ? 'WEB DEVELOPER' : 'НА МОДЕРАЦИИ'}</span></div>
+  const upload = canRequestRadio ? `<section class="panel radio-upload-panel"><div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('upload')}<div><span class="radio-mini-label">${canManageRadio ? 'УПРАВЛЕНИЕ ЭФИРОМ' : 'ПРЕДЛОЖИТЬ МУЗЫКУ'}</span><h2>${canManageRadio ? 'Добавить трек' : 'Загрузить свой трек'}</h2><span class="small muted" id="radioUploadSubtitle">${canManageRadio ? 'Трек сразу появится в каталоге' : 'После проверки Web Developer трек появится в общем каталоге'}</span></div></div><span class="radio-access">${canManageRadio ? 'WEB DEVELOPER' : 'НА МОДЕРАЦИИ'}</span></div>
+    ${canManageRadio ? `<div class="radio-upload-tabs" role="tablist" aria-label="Категория загрузки"><button type="button" class="active" data-radio-upload-tab="regular" role="tab" aria-selected="true">Обычный эфир</button><button type="button" data-radio-upload-tab="winter" role="tab" aria-selected="false">❄ Зимний вайб</button></div>` : ''}
     <form id="radioUploadForm" class="form-grid radio-upload-form">
       <div class="wide radio-upload-drop" data-radio-audio-drop tabindex="0" role="group" aria-label="Выбрать или перетащить аудиофайл">
         <span class="radio-upload-drop-icon">${radioIcon('upload')}</span>
@@ -2983,7 +3007,7 @@ async function viewRadio() {
         <div class="radio-upload-progress-copy"><span id="radioUploadStatus">Подготовка файла…</span><b id="radioUploadPercent">0%</b></div>
         <div class="radio-upload-progress-track"><i></i></div>
       </div>
-      <div class="wide radio-upload-submit"><span class="radio-upload-note">${canManageRadio ? 'Название и исполнитель можно поправить до загрузки.' : 'Можно держать до трёх треков одновременно на рассмотрении.'}</span><button class="primary" type="submit">${canManageRadio ? 'Добавить в библиотеку' : 'Отправить на проверку'}</button></div>
+      <div class="wide radio-upload-submit"><span class="radio-upload-note" id="radioUploadNote">${canManageRadio ? 'Название и исполнитель можно поправить до загрузки.' : 'Можно держать до трёх треков одновременно на рассмотрении.'}</span><button class="primary" type="submit" id="radioUploadSubmitBtn">${canManageRadio ? 'Добавить в библиотеку' : 'Отправить на проверку'}</button></div>
     </form>${ownSubmissionRows ? `<div class="radio-submission-list">${ownSubmissionRows}</div>` : ''}</section>` : '';
   const pendingSubmissionRows = (submissionData.items || []).map(submission => `<article class="radio-review-submission">
     <div class="radio-review-submission-info"><strong>${esc(submission.title)}</strong><span>${esc(submission.artist || 'Исполнитель не указан')} · ${esc(submission.uploader)} · ${ago(submission.uploadedAt)} · ${fmtSize(submission.size)}</span></div>
@@ -3018,6 +3042,11 @@ async function viewRadio() {
           <button type="button" class="primary radio-ad-play" data-radio-ad-play ${advertisementActive || DEMO ? 'disabled' : ''}>${radioIcon(advertisementActive ? 'signal' : 'megaphone')} ${advertisementActive ? 'Реклама звучит в эфире' : 'Включить сейчас'}</button>
           <span class="radio-ad-schedule">${radioIcon('spark')} Автозапуск ровно в начале часа</span>
         </article>
+        <article class="radio-host-card radio-winter-card ${winterActive ? 'is-active' : ''}">
+          <div class="radio-host-card-top"><span class="radio-host-card-label">ПРАЗДНИЧНЫЙ БЛОК</span><span class="radio-winter-badge" id="radioWinterBadge">${winterActive ? 'В ЭФИРЕ' : 'ВЫКЛЮЧЕН'}</span></div>
+          <h3>Зимний вайб</h3><p>Включает новогодний джингл и зимний плейлист. На время блока заказ песен закрывается.</p>
+          <button type="button" class="primary radio-winter-toggle" data-radio-winter-toggle ${DEMO ? 'disabled' : ''}>${radioIcon('spark')} ${winterActive ? 'Завершить «Зимний вайб»' : 'Включить «Зимний вайб»'}</button>
+        </article>
       </div>
       <p class="radio-mic-note">Включайте микрофон кнопкой «Говорить». Ведущий может одновременно управлять рекламной паузой; музыка автоматически возобновится после неё.</p>
     </section>` : '';
@@ -3029,14 +3058,14 @@ async function viewRadio() {
   </article>`).join('');
   const reportPanel = reportData.canReview ? `<section class="panel radio-reports-panel">
     <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('signal')}<div><span class="radio-mini-label">ОБРАТНАЯ СВЯЗЬ</span><h2>Проблемы с треками</h2><span class="small muted">Жалобы слушателей из каталога</span></div></div><span class="radio-access">WEB DEVELOPER</span></div>
-    <div class="radio-report-list">${reportRows || emptyBox('Открытых жалоб нет', 'Новые сообщения о проблемах появятся здесь.')}</div>
+    <div class="radio-report-list">${reportRows || emptyBox('Ошибок нет', 'Новые сообщений о проблемах появятся здесь.')}</div>
   </section>` : '';
   radioPlayerUi.live = live;
   radioPlayerUi.state = player;
   radioPlayerUi.volume = Number.isFinite(Number(player.volume)) ? Math.max(0, Math.min(1, Number(player.volume))) : 0.7;
   radioPlayerUi.localVolume = getRadioLocalVolume();
   const favoriteCount = items.filter(track => favorites.has(track.id)).length;
-  const currentIsJingle = !!(player.track && String(player.track.id).startsWith('podolsk-radio-ident-'));
+  const currentIsJingle = !!(player.track && (String(player.track.id).startsWith('podolsk-radio-ident-') || String(player.track.id).startsWith('podolsk-radio-winter-')));
   const currentIsAdvertisement = player.mode === 'advertisement';
   const upNextTrack = player.upNextTrack;
   const upNextBy = player.upNextSource === 'request'
@@ -3049,10 +3078,11 @@ async function viewRadio() {
     <label class="radio-volume-control" for="radioLocalVolume"><span class="radio-volume-description"><b>Личная громкость</b><small>Изменения слышишь только ты</small></span><span class="radio-volume-input"><input id="radioLocalVolume" type="range" min="0" max="100" step="1" value="${Math.round(radioPlayerUi.localVolume * 100)}" aria-label="Моя громкость радио"><b id="radioLocalVolumeValue">${Math.round(radioPlayerUi.localVolume * 100)}%</b></span></label>
     ${canManageRadio ? `<label class="radio-volume-control" for="radioGlobalVolume"><span class="radio-volume-description"><b>Общая громкость</b><small>Уровень для всех слушателей</small></span><span class="radio-volume-input"><input id="radioGlobalVolume" type="range" min="0" max="100" step="1" value="${Math.round(radioPlayerUi.volume * 100)}" aria-label="Общая громкость радио"><b id="radioVolumeValue">${Math.round(radioPlayerUi.volume * 100)}%</b></span></label>` : ''}
   </section>`;
-  const requestPanel = `<section class="panel radio-order-panel">
+  const requestPanel = `<section class="panel radio-order-panel ${winterActive ? 'is-winter-locked' : ''}">
     <div class="radio-discovery-heading"><div class="radio-heading-lockup">${radioIcon('queue')}<div><span class="radio-mini-label">ТВОЯ МУЗЫКА В ЭФИРЕ</span><h2>Заказать трек</h2><span class="small muted" id="radioRequestCooldownHint" ${requestCooldownUntil > Date.now() ? `data-radio-cooldown-until="${requestCooldownUntil}"` : ''}>${requestCooldownLabel || 'Попадёт в очередь автоматически · один заказ в минуту'}</span></div></div>
       <label class="radio-search"><span class="sr-only">Поиск по трекам</span><input id="radioTrackSearch" type="search" placeholder="Найти трек..." autocomplete="off"><button type="button" aria-label="Поиск">${radioIcon('search')}</button></label>
     </div>
+    <div id="radioWinterOrderLock" class="radio-order-locked ${winterActive ? '' : 'hidden'}" role="status">${radioIcon('spark')}<div><b>Сейчас идёт эфир «Зимний вайб»</b><span>Во время этого блока заказ песен временно недоступен.</span></div></div>
     <div class="radio-order-toolbar"><div class="radio-order-filters" role="group" aria-label="Фильтр каталога">
       <button type="button" class="active" data-radio-order-filter="all" aria-pressed="true">Все <span>${items.length}</span></button>
       <button type="button" data-radio-order-filter="favorites" aria-pressed="false">Избранное <span data-radio-favorites-count>${favoriteCount}</span></button>
@@ -3354,6 +3384,46 @@ async function viewRadio() {
   });
   const advertisementButton = $('[data-radio-ad-play]', content);
   if (advertisementButton) advertisementButton.onclick = () => playRadioAdvertisement(advertisementButton);
+  const winterButton = $('[data-radio-winter-toggle]', content);
+  if (winterButton) winterButton.onclick = async () => {
+    if (DEMO || radioLiveUi.winterBusy) return;
+    const nextActive = !(radioPlayerUi.state && radioPlayerUi.state.winterVibe);
+    radioLiveUi.winterBusy = true;
+    winterButton.disabled = true;
+    try {
+      const res = await api('POST', '/radio/player/winter-vibe', { active: nextActive });
+      toast(res.winterVibe ? 'Режим «Зимний вайб» включён' : 'Режим «Зимний вайб» завершён', 'ok');
+      await refreshRadioPlayer();
+    } catch (err) {
+      toast(err.message || 'Не удалось переключить режим', 'err');
+    } finally {
+      radioLiveUi.winterBusy = false;
+      if (winterButton.isConnected) winterButton.disabled = DEMO;
+    }
+  };
+  let uploadTargetMode = 'regular';
+  $$('[data-radio-upload-tab]', content).forEach(tab => tab.onclick = () => {
+    uploadTargetMode = tab.dataset.radioUploadTab === 'winter' ? 'winter' : 'regular';
+    $$('[data-radio-upload-tab]', content).forEach(btn => {
+      const active = btn === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    const submitBtn = $('#radioUploadSubmitBtn');
+    const sub = $('#radioUploadSubtitle');
+    const note = $('#radioUploadNote');
+    if (submitBtn && !submitBtn.disabled) {
+      submitBtn.textContent = uploadTargetMode === 'winter' ? 'Добавить в «Зимний вайб»' : 'Добавить в библиотеку';
+    }
+    if (sub && canManageRadio) {
+      sub.textContent = uploadTargetMode === 'winter' ? 'Трек попадёт в плейлист «Зимний вайб»' : 'Трек сразу появится в каталоге';
+    }
+    if (note && canManageRadio) {
+      note.textContent = uploadTargetMode === 'winter'
+        ? 'Трек будет звучать во время эфира «Зимний вайб».'
+        : 'Название и исполнитель можно поправить до загрузки.';
+    }
+  });
   $$('[data-radio-delete]', content).forEach(button => button.onclick = async () => {
     const card = button.closest('[data-radio-track]'), id = card.dataset.radioTrack;
     if (!confirm(`Удалить трек «${$('h3', card).textContent}»?`)) return;
@@ -3495,7 +3565,7 @@ async function viewRadio() {
       setUploadProgress('Загружаем аудио на сервер…', 0);
       const result = await uploadRadioAudio(file, title, artist, durationMs, percent => {
         setUploadProgress('Загружаем аудио на сервер…', percent);
-      });
+      }, canManageRadio && uploadTargetMode === 'winter');
       if (coverFile && result.track) {
         try {
           setUploadProgress('Добавляем обложку…');
@@ -3513,12 +3583,12 @@ async function viewRadio() {
       setUploadProgress(submittedForReview ? 'Готово — трек отправлен на проверку' : 'Готово — трек добавлен в библиотеку', 100);
       if (coverPreviewUrl) URL.revokeObjectURL(coverPreviewUrl);
       coverPreviewUrl = '';
-      toast(submittedForReview ? 'Трек отправлен Web Developer на проверку' : 'Трек добавлен в радио', 'ok'); await viewRadio();
+      toast(submittedForReview ? 'Трек отправлен Web Developer на проверку' : (canManageRadio && uploadTargetMode === 'winter' ? 'Трек добавлен в «Зимний вайб»' : 'Трек добавлен в радио'), 'ok'); await viewRadio();
     } catch (err) {
       setUploadProgress(err.message, null);
       toast(err.message, 'err');
     }
-    finally { button.disabled = false; button.textContent = canManageRadio ? 'Добавить в библиотеку' : 'Отправить на проверку'; }
+    finally { button.disabled = false; button.textContent = canManageRadio ? (uploadTargetMode === 'winter' ? 'Добавить в «Зимний вайб»' : 'Добавить в библиотеку') : 'Отправить на проверку'; }
   });
   if (live.active && !live.isBroadcaster && radioVoice.mode === 'idle' && !radioVoice.joining && Date.now() >= radioVoice.joinRetryAt && !DEMO) joinRadioVoice(live.sessionId);
 }
