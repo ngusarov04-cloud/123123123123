@@ -7204,7 +7204,7 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
         if (rsn === null) return;
         if (supState.mode === 'server') {
           supApi('POST', '/punishments/' + encodeURIComponent(pid) + '/revoke', { reason: rsn })
-            .then(function() { if (window.toast) window.toast('Наказание #' + pid + ' снято и отправлено в Discord/игру', 'ok'); return refreshSupportFromServer(contentEl, false); })
+            .then(function(res) { if (window.toast) { if (res && res.webhookSent === false) window.toast('Наказание #' + pid + ' снято, но вебхук не отправлен: ' + (res.webhookError || 'проверьте PUNISHMENTS_WEBHOOK_URL'), 'err'); else window.toast('Наказание #' + pid + ' снято и отправлено в Discord', 'ok'); } return refreshSupportFromServer(contentEl, false); })
             .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка', 'err'); });
         } else {
           var plist = loadLocalPunishments();
@@ -7346,9 +7346,9 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
         reason: document.getElementById('punReason').value.trim()
       };
       if (supState.mode === 'server') {
-        supApi('POST', '/punishments', payload).then(function() {
+        supApi('POST', '/punishments', payload).then(function(res) {
           closeSupportModal();
-          if (window.toast) window.toast('Наказание выдано и отправлено в Discord/игру', 'ok');
+          if (window.toast) { if (res && res.webhookSent === false) window.toast('Наказание выдано, но вебхук не отправлен: ' + (res.webhookError || 'проверьте PUNISHMENTS_WEBHOOK_URL'), 'err'); else window.toast('Наказание выдано и отправлено в Discord', 'ok'); }
           return refreshSupportFromServer(contentEl, false);
         }).catch(function(err) {
           if (window.toast) window.toast(err.message || 'Ошибка', 'err');

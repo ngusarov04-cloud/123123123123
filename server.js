@@ -31,7 +31,7 @@ const CLIENT_ID = env.DISCORD_CLIENT_ID || '';
 const CLIENT_SECRET = env.DISCORD_CLIENT_SECRET || '';
 const OWNER_ID = env.OWNER_DISCORD_ID || '';
 const MEDIA_WEBHOOK_URL = env.MEDIA_WEBHOOK_URL || '';
-const PUNISHMENTS_WEBHOOK_URL = env.PUNISHMENTS_WEBHOOK_URL || '';
+const PUNISHMENTS_WEBHOOK_URL = String(env.PUNISHMENTS_WEBHOOK_URL || '').trim();
 const GAME_SYNC_TOKEN = String(env.GAME_SYNC_TOKEN || env.RESTART_NOTICE_TOKEN || '').trim();
 const RESTART_NOTICE_TOKEN = String(env.RESTART_NOTICE_TOKEN || '').trim();
 const DISCORD_ROLE_MAP = (() => {
@@ -281,7 +281,11 @@ async function publishMediaSubmission(submission) {
 }
 
 async function sendPunishmentWebhook(item, action) {
-  if (!PUNISHMENTS_WEBHOOK_URL || !item) return;
+  if (!item) return { ok: false, reason: 'Нет данных' };
+  if (!PUNISHMENTS_WEBHOOK_URL) {
+    console.warn('PUNISHMENTS_WEBHOOK_URL не задан — вебхук наказаний не отправлен');
+    return { ok: false, reason: 'Не задана переменная PUNISHMENTS_WEBHOOK_URL' };
+  }
   const labels = { warn: 'Предупреждение', mute: 'Мут', kick: 'Кик', jail: 'Деморган', ban: 'Бан' };
   const isRevoke = action === 'revoked';
   const dur = item.durationMin > 0 ? `${item.durationMin} мин.` : (item.type === 'ban' || item.type === 'mute' || item.type === 'jail' ? 'Навсегда' : '—');
@@ -327,9 +331,15 @@ async function sendPunishmentWebhook(item, action) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    if (!res.ok) console.error('Punishments webhook HTTP', res.status);
+    if (!res.ok) {
+      const errTxt = await res.text().catch(() => '');
+      console.error('Punishments webhook HTTP', res.status, errTxt);
+      return { ok: false, reason: 'Discord HTTP ' + res.status };
+    }
+    return { ok: true };
   } catch (e) {
     console.error('Punishments webhook error:', e.message);
+    return { ok: false, reason: e.message };
   }
 }
 
@@ -1636,7 +1646,9 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'GET' && p === '/api/meta' && r.status === 200) r.data.upload = UPLOAD;
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
       if (req.method === 'POST' && r.status < 400 && r.data && r.data.punishment && (p === '/api/punishments' || p.endsWith('/revoke'))) {
-        sendPunishmentWebhook(r.data.punishment, p.endsWith('/revoke') ? 'revoked' : 'issued').catch(() => {});
+        const wh = await sendPunishmentWebhook(r.data.punishment, p.endsWith('/revoke') ? 'revoked' : 'issued');
+        r.data.webhookSent = !!(wh && wh.ok);
+        if (wh && !wh.ok) r.data.webhookError = wh.reason || '';
       }
       if (req.method !== 'GET' && r.status < 400) {
         collectFiles();
