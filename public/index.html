@@ -7,6 +7,11 @@
   <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png?v=3">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=3">
   <title>Podolsk RP · Форум</title>
+  <link rel="canonical" href="https://podolskrp.online/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://podolskrp.online/">
+  <meta property="og:title" content="Podolsk RP · Официальный форум">
+  <meta property="og:description" content="Официальный форум проекта Podolsk RP: новости, правила, поддержка и радио.">
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
@@ -7127,7 +7132,7 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
               '</div>';
           }).join('') + '</div>';
       detailHtml = '<div class="sup-detail-anim"><div class="sup-pun-bar"><div><h2>Наказания</h2><div class="sup-head-sub">Синхронизация: Форум ↔ Discord ↔ Игра</div></div>' +
-        (canManagePun ? '<button type="button" class="sup-create-btn" id="supPunIssueBtn">+ Выдать наказание</button>' : '') +
+        (canManagePun ? '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="sup-btn" id="supPunTestWhBtn">Проверить вебхук</button><button type="button" class="sup-create-btn" id="supPunIssueBtn">+ Выдать наказание</button></div>' : '') +
         '</div>' + punCards + '</div>';
     } else if (!selected) {
       detailHtml = '<div class="sup-empty-detail">' +
@@ -7197,6 +7202,13 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
       if (pickBtn) { supState.selectedId = pickBtn.getAttribute('data-sup-pick'); renderSupportUI(contentEl); return; }
       if (e.target.closest('#supCreateBtn')) { openSupportTypeModal(contentEl); return; }
       if (e.target.closest('#supPunIssueBtn')) { openPunishmentModal(contentEl); return; }
+      if (e.target.closest('#supPunTestWhBtn')) {
+        if (supState.mode !== 'server') { if (window.toast) window.toast('Проверка вебхука доступна только на сервере', 'err'); return; }
+        supApi('POST', '/punishments/test-webhook', {})
+          .then(function() { if (window.toast) window.toast('Тест отправлен в Discord! Проверьте канал вебхука.', 'ok'); })
+          .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка вебхука', 'err'); });
+        return;
+      }
       var revBtn = e.target.closest('[data-pun-revoke]');
       if (revBtn) {
         var pid = revBtn.getAttribute('data-pun-revoke');
