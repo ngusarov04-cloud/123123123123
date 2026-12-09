@@ -3,7 +3,6 @@
    PODOLSK RP · СЕРВЕР ФОРУМА (ЗАЩИЩЁННАЯ ВЕРСИЯ)
    Требуется Node.js 18.17+.
    Запуск: node server.js
-   Переменные окружения — см. README в конце файла.
 ============================================================ */
 const http = require('http');
 const fs = require('fs');
@@ -65,12 +64,12 @@ const TRUST_PROXY = ON_RAILWAY || env.TRUST_PROXY === 'true';
 
 /* ---------- жёсткие лимиты ---------- */
 const LIMITS = {
-  apiReadPerMin: 600,        // обычные GET /api/*
-  apiMutatePerMin: 200,      // POST/DELETE /api/*
-  authPerMin: 50,            // OAuth start/callback
-  uploadPerMin: 50,         // любые загрузки
-  jsonBodyBytes: 64 * 1024, // JSON тело запроса
-  textMax: 2000,            // длина сообщения/темы
+  apiReadPerMin: 600,
+  apiMutatePerMin: 200,
+  authPerMin: 50,
+  uploadPerMin: 50,
+  jsonBodyBytes: 64 * 1024,
+  textMax: 2000,
   urlMax: 2048,
   headerCount: 100,
   headerSize: 16 * 1024,
@@ -421,7 +420,7 @@ function securityHeaders(res, { html = false, api = false } = {}) {
   if (html) {
     res.setHeader('Content-Security-Policy',
       "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline'; " + // 'unsafe-inline' нужен из-за инлайн-инициализации темы; после выноса — убрать
+      "script-src 'self' 'unsafe-inline'; " +
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
       "font-src 'self' https://fonts.gstatic.com data:; " +
       "img-src 'self' data: https://cdn.discordapp.com; " +
@@ -928,7 +927,7 @@ async function serveRadioCover(req, res, id) {
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
-/* ---------- радио: плеер и эфир (без изменений логики, добавлена валидация длины строк) ---------- */
+/* ---------- радио: плеер и эфир ---------- */
 const RADIO_PEER_ID = /^[a-f0-9]{24}$/;
 const radioSignalQueues = new Map();
 let radioBroadcast = null;
@@ -978,7 +977,7 @@ function setWinterVibe(enable, { manual = false, now = Date.now() } = {}) {
   if (radioWinterState.active === nextActive && radioWinterState.manual === (nextActive && manual)) return false;
   radioWinterState.active = nextActive;
   radioWinterState.manual = nextActive && manual;
-  const jingle = nextActive 	? RADIO_WINTER_START_JINGLE : RADIO_WINTER_END_JINGLE;
+  const jingle = nextActive ? RADIO_WINTER_START_JINGLE : RADIO_WINTER_END_JINGLE;
   const nextTrack = chooseRadioTrack(radioPlayerState.lastTrackId || '');
   radioPlayerState.afterIdentTrackId = nextTrack ? nextTrack.id : '';
   radioPlayerState.afterIdentRequestId = '';
