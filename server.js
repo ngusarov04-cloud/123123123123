@@ -31,6 +31,8 @@ const CLIENT_ID = env.DISCORD_CLIENT_ID || '';
 const CLIENT_SECRET = env.DISCORD_CLIENT_SECRET || '';
 const OWNER_ID = env.OWNER_DISCORD_ID || '';
 const MEDIA_WEBHOOK_URL = env.MEDIA_WEBHOOK_URL || '';
+const PUNISHMENTS_WEBHOOK_URL = env.PUNISHMENTS_WEBHOOK_URL || '';
+const GAME_SYNC_TOKEN = String(env.GAME_SYNC_TOKEN || env.RESTART_NOTICE_TOKEN || '').trim();
 const RESTART_NOTICE_TOKEN = String(env.RESTART_NOTICE_TOKEN || '').trim();
 const DISCORD_ROLE_MAP = (() => {
   if (!env.DISCORD_ROLE_MAP) return {};
@@ -277,6 +279,40 @@ async function publishMediaSubmission(submission) {
   if (!response.ok) throw new Error('Discord вернул HTTP ' + response.status + (result.message ? ': ' + result.message : ''));
   return result;
 }
+
+async function sendPunishmentWebhook(item, action) {
+  if (!PUNISHMENTS_WEBHOOK_URL || !item) return;
+  const labels = { warn: 'Предупреждение', mute: 'Мут', kick: 'Кик', ban: 'Бан' };
+  const isRevoke = action === 'revoked';
+  const dur = item.durationMin > 0 ? `${item.durationMin} мин.` : (item.type === 'ban' || item.type === 'mute' ? 'Навсегда' : '—');
+  const fields = [
+    { name: 'Игрок (Roblox)', value: `@${String(item.robloxNick || '').slice(0, 80)}`, inline: true },
+    { name: 'Тип', value: labels[item.type] || item.type, inline: true },
+    { name: 'Срок', value: dur, inline: true },
+    { name: isRevoke ? 'Снял(а)' : 'Выдал(а)', value: String(isRevoke ? item.revokedBy : item.issuedBy).slice(0, 80), inline: true },
+    { name: 'Причина', value: String(isRevoke ? (item.revokeReason || 'Снято администрацией') : item.reason).slice(0, 1000), inline: false }
+  ];
+  const payload = {
+    embeds: [{
+      title: isRevoke ? `✅ Наказание #${item.id} снято` : `🛡️ Выдано наказание #${item.id}`,
+      color: isRevoke ? 0x22c55e : (item.type === 'ban' || item.type === 'kick' ? 0xef4444 : 0xf59e0b),
+      fields,
+      footer: { text: `Podolsk RP · Источник: ${item.source === 'game' ? 'Игра' : item.source === 'discord' ? 'Discord' : 'Форум'}` },
+      timestamp: new Date().toISOString()
+    }]
+  };
+  try {
+    const res = await fetch(PUNISHMENTS_WEBHOOK_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) console.error('Punishments webhook HTTP', res.status);
+  } catch (e) {
+    console.error('Punishments webhook error:', e.message);
+  }
+}
+
 function collectFiles() {
   const ids = Core.gcFiles(db);
   if (ids.length) { scheduleSave(); ids.forEach(id => delBlob(id).catch(e => console.error('Не удалось удалить файл', id, e.message))); }
@@ -365,7 +401,7 @@ function securityHeaders(res, { html = false, api = false } = {}) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
   if (SECURE) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   if (html) {
     res.setHeader('Content-Security-Policy',
@@ -1386,6 +1422,86 @@ const server = http.createServer(async (req, res) => {
       }
       const me = sessionUser(req);
 
+
+      /* ── интеграция с игрой (Roblox) и Discord-ботом ── */
+      if (p.startsWith('/api/game/')) {
+        const gameToken = String(req.headers['x-game-token'] || (req.headers.authorization || '').replace(/^Bearer\s+/i, '')).trim();
+        if (!GAME_SYNC_TOKEN || gameToken !== GAME_SYNC_TOKEN) {
+          return send(res, 401, { error: 'Неверный ключ синхронизации игры' });
+        }
+        if (p === '/api/game/punishments/check' && req.method === 'GET') {
+          Core.syncPunishmentExpiry(db);
+          const nick = String(u.searchParams.get('nick') || '').trim().replace(/^@/, '').toLowerCase();
+          if (!nick) return send(res, 400, { error: 'Укажите nick' });
+          const active = (db.punishments || [])
+            .filter(x => x.status === 'active' && String(x.robloxNick || '').trim().toLowerCase() === nick);
+          const activeBan = active.find(x => x.type === 'ban') || null;
+          return send(res, 200, { ok: true, banned: !!activeBan, ban: activeBan, active });
+        }
+        if (p === '/api/game/commands' && req.method === 'GET') {
+          const items = (db.gameCommands || []).filter(c => !c.ackedAt).slice(0, 100);
+          return send(res, 200, { ok: true, items });
+        }
+        if (p === '/api/game/commands/ack' && req.method === 'POST') {
+          const ids = new Set(Array.isArray(body.ids) ? body.ids.map(String) : []);
+          const now = Date.now();
+          let count = 0;
+          for (const cmd of (db.gameCommands || [])) {
+            if (ids.has(cmd.id) && !cmd.ackedAt) { cmd.ackedAt = now; count++; }
+          }
+          if (count) scheduleSave();
+          return send(res, 200, { ok: true, acked: count });
+        }
+        if (p === '/api/game/punishments/ingest' && req.method === 'POST') {
+          const robloxNick = String(body.robloxNick || '').trim().replace(/^@/, '').slice(0, 40);
+          const type = String(body.type || 'warn').trim().toLowerCase();
+          const reason = String(body.reason || '').trim().slice(0, 500);
+          if (robloxNick.length < 2 || !['warn', 'mute', 'kick', 'ban'].includes(type) || reason.length < 2) {
+            return send(res, 400, { error: 'Неверные параметры наказания' });
+          }
+          const durationMin = Math.max(0, Math.min(525600, Math.floor(Number(body.durationMin) || 0)));
+          const now = Date.now();
+          const seq = (db.seq = (db.seq || 1000) + 1);
+          const targetUser = Core.findUserForPunishment(db, robloxNick, body.discordId);
+          const item = {
+            id: 'P-' + seq,
+            robloxNick,
+            userId: targetUser ? targetUser.id : '',
+            type,
+            reason,
+            durationMin,
+            expiresAt: (type === 'ban' || type === 'mute') && durationMin > 0 ? now + durationMin * 60000 : 0,
+            issuedById: '',
+            issuedBy: String(body.issuedBy || 'Сервер').slice(0, 60),
+            source: body.source === 'discord' ? 'discord' : 'game',
+            status: type === 'kick' ? 'expired' : 'active',
+            revokedById: '',
+            revokedBy: '',
+            revokedAt: 0,
+            revokeReason: '',
+            createdAt: now
+          };
+          db.punishments = db.punishments || [];
+          db.punishments.push(item);
+          if (targetUser) {
+            db.notifications = db.notifications || [];
+            db.notifications.push({
+              id: 'N-' + (db.seq = (db.seq || 1000) + 1),
+              userId: targetUser.id,
+              type: 'punishment_issued',
+              title: `Наказание #${item.id}`,
+              body: `${item.issuedBy}: ${reason}`,
+              href: '#/support',
+              createdAt: now
+            });
+          }
+          scheduleSave(); broadcast('change'); broadcast('notify');
+          if (body.notifyDiscord) sendPunishmentWebhook(item, 'issued').catch(() => {});
+          return send(res, 200, { ok: true, punishment: item });
+        }
+        return send(res, 404, { error: 'Неизвестный маршрут игры' });
+      }
+
       /* ── радио ── */
       if (p === '/api/radio/listeners') {
         const result = radioListenerRoute(req.method, p, body);
@@ -1499,6 +1615,9 @@ const server = http.createServer(async (req, res) => {
       const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
       if (req.method === 'GET' && p === '/api/meta' && r.status === 200) r.data.upload = UPLOAD;
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
+      if (req.method === 'POST' && r.status < 400 && r.data && r.data.punishment && (p === '/api/punishments' || p.endsWith('/revoke'))) {
+        sendPunishmentWebhook(r.data.punishment, p.endsWith('/revoke') ? 'revoked' : 'issued').catch(() => {});
+      }
       if (req.method !== 'GET' && r.status < 400) {
         collectFiles();
         if (p.startsWith('/api/admin/notifications')) broadcast('notify');

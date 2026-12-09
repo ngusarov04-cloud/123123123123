@@ -10,7 +10,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="76636738e42218cd===
+  <style data-stitch-css-vh="c09768b597e5e0a8===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -2981,6 +2981,19 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
   .panel, .board, .forum, .forum .ico, .row, .card, .home-gallery-shot, .home-gallery-shot img,
   button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab, .np-item, .player-chip, .mob-tab { transition: none !important; }
 }
+
+.sup-pun-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--border); margin-bottom:14px; }
+.sup-pun-bar h2 { margin:0; font-size:18px; }
+.sup-pun-list { display:grid; gap:10px; }
+.sup-pun-card { border:1px solid var(--border); border-radius:14px; padding:14px 16px; background:var(--surface-2); display:grid; gap:8px; }
+.sup-pun-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.sup-pun-type { display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; text-transform:uppercase; }
+.sup-pun-type.ban, .sup-pun-type.kick { background:rgba(239,68,68,.16); color:#f87171; }
+.sup-pun-type.mute, .sup-pun-type.warn { background:rgba(245,158,11,.16); color:#fbbf24; }
+.sup-pun-reason { font-size:13.5px; color:var(--text); line-height:1.45; }
+.sup-pun-meta { display:flex; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--text-muted); }
+.sup-pun-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-top:6px; border-top:1px solid var(--border); }
+
 ">
 :root {
   color-scheme: dark;
@@ -5952,6 +5965,19 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
   .panel, .board, .forum, .forum .ico, .row, .card, .home-gallery-shot, .home-gallery-shot img,
   button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab, .np-item, .player-chip, .mob-tab { transition: none !important; }
 }
+
+.sup-pun-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:14px; border-bottom:1px solid var(--border); margin-bottom:14px; }
+.sup-pun-bar h2 { margin:0; font-size:18px; }
+.sup-pun-list { display:grid; gap:10px; }
+.sup-pun-card { border:1px solid var(--border); border-radius:14px; padding:14px 16px; background:var(--surface-2); display:grid; gap:8px; }
+.sup-pun-top { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.sup-pun-type { display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; text-transform:uppercase; }
+.sup-pun-type.ban, .sup-pun-type.kick { background:rgba(239,68,68,.16); color:#f87171; }
+.sup-pun-type.mute, .sup-pun-type.warn { background:rgba(245,158,11,.16); color:#fbbf24; }
+.sup-pun-reason { font-size:13.5px; color:var(--text); line-height:1.45; }
+.sup-pun-meta { display:flex; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--text-muted); }
+.sup-pun-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding-top:6px; border-top:1px solid var(--border); }
+
 </style>
 </head>
 <body style="min-height:100vh;display:flex;flex-direction:column;">
@@ -6874,7 +6900,15 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     } catch (e) {}
   }
 
-  var supState = { tab: 'tickets', selectedId: '', tickets: [], canReview: false, mode: isServerMode() ? 'server' : 'local', authRequired: false, loaded: false, loading: false };
+  var supState = { tab: 'tickets', selectedId: '', tickets: [], punishments: [], canReview: false, canManagePunishments: false, mode: isServerMode() ? 'server' : 'local', authRequired: false, loaded: false, loading: false };
+  function loadLocalPunishments() {
+    try {
+      var raw = localStorage.getItem('prp_punishments_v1');
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return [{ id: 'P-1012', robloxNick: 'Podolsk_Driver99', type: 'warn', reason: 'Нарушение правил парковки у отдела полиции', durationMin: 0, issuedBy: 'Администратор', source: 'game', status: 'active', createdAt: 'Сегодня, 14:10' }];
+  }
+  function saveLocalPunishments(list) { try { localStorage.setItem('prp_punishments_v1', JSON.stringify(list)); } catch (e) {} }
   function formatSupDate(ts) {
     if (!ts) return '';
     if (typeof ts === 'string') return ts;
@@ -6903,19 +6937,28 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     if (!isServerMode()) {
       supState.mode = 'local';
       supState.canReview = true;
+      supState.canManagePunishments = true;
       supState.tickets = loadTickets();
+      supState.punishments = loadLocalPunishments();
       supState.loaded = true;
       if (contentEl) renderSupportUI(contentEl);
       return Promise.resolve();
     }
     if (supState.loading) return Promise.resolve();
     supState.loading = true;
-    return supApi('GET', '/support/tickets').then(function(d) {
+    return Promise.all([
+      supApi('GET', '/support/tickets'),
+      supApi('GET', '/punishments').catch(function() { return { canManage: false, items: [] }; })
+    ]).then(function(res) {
+      var d = res[0] || {};
+      var pd = res[1] || {};
       supState.loading = false;
       supState.mode = 'server';
       supState.authRequired = false;
       supState.canReview = !!d.canReview;
+      supState.canManagePunishments = !!pd.canManage || !!d.canReview;
       supState.tickets = Array.isArray(d.items) ? d.items : [];
+      supState.punishments = Array.isArray(pd.items) ? pd.items : [];
       supState.loaded = true;
       if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl);
     }).catch(function(err) {
@@ -7020,7 +7063,9 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
       return;
     }
     var tickets = supState.mode === 'server' ? supState.tickets : loadTickets();
+    var punishments = supState.mode === 'server' ? (supState.punishments || []) : loadLocalPunishments();
     var canReview = supState.mode === 'server' ? !!supState.canReview : (!isServerMode() || !!document.querySelector('#userbar a[href^="#/admin/"]'));
+    var canManagePun = supState.mode === 'server' ? (!!supState.canManagePunishments || canReview) : canReview;
     var openCount = tickets.filter(function(t) { return t.status !== 'closed'; }).length;
     var selected = tickets.filter(function(t) { return t.id === supState.selectedId; })[0] || null;
     var listItems = supState.tab === 'punishments' ? [] : (supState.tab === 'queue'
@@ -7046,8 +7091,37 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
             '</button>';
         }).join('');
 
+    var punTypeLabel = { warn: 'Варн', mute: 'Мут', kick: 'Кик', ban: 'Бан' };
+    var punStatusLabel = function(st) {
+      if (st === 'active') return '<span class="sup-status open">Активно</span>';
+      if (st === 'revoked') return '<span class="sup-status closed">Снято</span>';
+      return '<span class="sup-status rejected">Истекло</span>';
+    };
     var detailHtml = '';
-    if (!selected) {
+    if (supState.tab === 'punishments') {
+      var punCards = !punishments.length
+        ? '<div class="sup-empty-detail"><div class="sup-empty-ico"><span class="material-symbols-outlined" aria-hidden="true">verified_user</span></div><h2>Наказаний нет</h2><p>На вашем аккаунте пока нет предупреждений, мутов или банов.</p></div>'
+        : '<div class="sup-pun-list">' + punishments.map(function(pm) {
+            var durText = pm.durationMin > 0 ? (pm.durationMin + ' мин.') : (pm.type === 'ban' || pm.type === 'mute' ? 'Навсегда' : 'Разовое');
+            var srcText = pm.source === 'game' ? 'Игра' : (pm.source === 'discord' ? 'Discord' : 'Форум');
+            var actionBtn = '';
+            if (pm.status === 'active') {
+              actionBtn = canManagePun
+                ? '<button type="button" class="sup-btn danger" data-pun-revoke="' + escHtml(pm.id) + '">Снять наказание</button>'
+                : '<button type="button" class="sup-btn primary" data-pun-appeal="' + escHtml(pm.id) + '">Обжаловать</button>';
+            }
+            return '<div class="sup-pun-card">' +
+              '<div class="sup-pun-top"><div style="display:flex;align-items:center;gap:8px"><span class="sup-id">#' + escHtml(pm.id) + '</span><span class="sup-pun-type ' + escHtml(pm.type) + '">' + escHtml(punTypeLabel[pm.type] || pm.type) + '</span>' + punStatusLabel(pm.status) + '</div><span class="sup-msg-time">' + escHtml(formatSupDate(pm.createdAt)) + '</span></div>' +
+              '<div class="sup-pun-reason">' + escHtml(pm.reason) + '</div>' +
+              '<div class="sup-pun-meta"><span>Roblox: @' + escHtml(pm.robloxNick) + '</span><span>·</span><span>Срок: ' + escHtml(durText) + '</span><span>·</span><span>Выдал: ' + escHtml(pm.issuedBy) + '</span><span>·</span><span>Источник: ' + escHtml(srcText) + '</span></div>' +
+              (pm.status === 'revoked' && pm.revokedBy ? '<div class="sup-pun-meta">Снято: ' + escHtml(pm.revokedBy) + (pm.revokeReason ? ' (' + escHtml(pm.revokeReason) + ')' : '') + '</div>' : '') +
+              (actionBtn ? '<div class="sup-pun-foot"><span></span>' + actionBtn + '</div>' : '') +
+              '</div>';
+          }).join('') + '</div>';
+      detailHtml = '<div class="sup-detail-anim"><div class="sup-pun-bar"><div><h2>Наказания</h2><div class="sup-head-sub">Синхронизация: Форум ↔ Discord ↔ Игра</div></div>' +
+        (canManagePun ? '<button type="button" class="sup-create-btn" id="supPunIssueBtn">+ Выдать наказание</button>' : '') +
+        '</div>' + punCards + '</div>';
+    } else if (!selected) {
       detailHtml = '<div class="sup-empty-detail">' +
         '<div class="sup-empty-ico"><span class="material-symbols-outlined" aria-hidden="true">help</span></div>' +
         '<h2>Выберите обращение</h2>' +
@@ -7095,11 +7169,11 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 
     contentEl.innerHTML = '<section class="sup-shell" id="supShell">' +
       '<div class="sup-left">' +
-        '<div class="sup-head"><div><h1>Поддержка</h1><div class="sup-head-sub">' + tickets.length + ' обращений · 0 наказаний</div></div>' +
+        '<div class="sup-head"><div><h1>Поддержка</h1><div class="sup-head-sub">' + tickets.length + ' обращений · ' + punishments.length + ' наказаний</div></div>' +
         '<button type="button" class="sup-create-btn" id="supCreateBtn">Создать</button></div>' +
         '<div class="sup-tabs' + (canReview ? ' has-staff' : '') + '">' +
           '<button type="button" class="sup-tab' + (supState.tab === 'tickets' ? ' is-active' : '') + '" data-sup-tab="tickets">Обращения <span class="sup-cnt">' + tickets.length + '</span></button>' +
-          '<button type="button" class="sup-tab' + (supState.tab === 'punishments' ? ' is-active' : '') + '" data-sup-tab="punishments">Наказания <span class="sup-cnt">0</span></button>' +
+          '<button type="button" class="sup-tab' + (supState.tab === 'punishments' ? ' is-active' : '') + '" data-sup-tab="punishments">Наказания <span class="sup-cnt">' + punishments.length + '</span></button>' +
           (canReview ? '<button type="button" class="sup-tab' + (supState.tab === 'queue' ? ' is-active' : '') + '" data-sup-tab="queue">Очередь <span class="sup-cnt">' + openCount + '</span></button>' : '') +
         '</div>' +
         '<div class="sup-list">' + listHtml + '</div>' +
@@ -7114,6 +7188,29 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
       var pickBtn = e.target.closest('[data-sup-pick]');
       if (pickBtn) { supState.selectedId = pickBtn.getAttribute('data-sup-pick'); renderSupportUI(contentEl); return; }
       if (e.target.closest('#supCreateBtn')) { openSupportTypeModal(contentEl); return; }
+      if (e.target.closest('#supPunIssueBtn')) { openPunishmentModal(contentEl); return; }
+      var revBtn = e.target.closest('[data-pun-revoke]');
+      if (revBtn) {
+        var pid = revBtn.getAttribute('data-pun-revoke');
+        var rsn = window.prompt('Причина снятия наказания #' + pid + ':', 'Снято администрацией');
+        if (rsn === null) return;
+        if (supState.mode === 'server') {
+          supApi('POST', '/punishments/' + encodeURIComponent(pid) + '/revoke', { reason: rsn })
+            .then(function() { if (window.toast) window.toast('Наказание #' + pid + ' снято и отправлено в Discord/игру', 'ok'); return refreshSupportFromServer(contentEl, false); })
+            .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка', 'err'); });
+        } else {
+          var plist = loadLocalPunishments();
+          plist.forEach(function(x) { if (x.id === pid) { x.status = 'revoked'; x.revokedBy = 'Администратор'; x.revokeReason = rsn; } });
+          saveLocalPunishments(plist); supState.punishments = plist; renderSupportUI(contentEl);
+        }
+        return;
+      }
+      var appBtn = e.target.closest('[data-pun-appeal]');
+      if (appBtn) {
+        var apId = appBtn.getAttribute('data-pun-appeal');
+        openSupportFormModal('appeal', contentEl, apId);
+        return;
+      }
       var actBtn = e.target.closest('[data-sup-act]');
       if (actBtn && selected) {
         var act = actBtn.getAttribute('data-sup-act');
@@ -7212,7 +7309,51 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
       if (catBtn) openSupportFormModal(catBtn.getAttribute('data-cat-id'), contentEl);
     });
   }
-  function openSupportFormModal(catId, contentEl) {
+  function openPunishmentModal(contentEl) {
+    closeSupportModal();
+    var back = document.createElement('div');
+    back.id = 'supModalBackdrop';
+    back.className = 'sup-modal-backdrop';
+    back.innerHTML = '<div class="sup-modal" role="dialog" aria-modal="true" aria-label="Выдать наказание">' +
+      '<div class="sup-modal-head"><div><h2>Выдать наказание</h2></div><button type="button" class="sup-modal-x" aria-label="Закрыть">✕</button></div>' +
+      '<form class="sup-modal-body" id="supPunForm">' +
+        '<div class="sup-field"><label for="punNick">Ник в Roblox (Username)</label><input id="punNick" type="text" placeholder="Например: Player_123" minlength="2" maxlength="40" required></div>' +
+        '<div class="sup-field"><label for="punType">Тип наказания</label><select id="punType"><option value="warn">Варн (предупреждение)</option><option value="mute">Мут (чат)</option><option value="kick">Кик с сервера</option><option value="ban">Бан</option></select></div>' +
+        '<div class="sup-field"><label for="punDur">Срок в минутах (0 — навсегда / разово)</label><input id="punDur" type="number" min="0" max="525600" value="60"></div>' +
+        '<div class="sup-field"><label for="punReason">Причина</label><textarea id="punReason" placeholder="Укажите пункт правил и причину…" minlength="3" maxlength="500" required></textarea></div>' +
+        '<div class="sup-modal-foot"><button type="button" class="sup-btn" id="punCancel">Отмена</button><button type="submit" class="sup-btn primary">Выдать</button></div>' +
+      '</form></div>';
+    document.body.appendChild(back);
+    back.addEventListener('click', function(e) {
+      if (e.target === back || e.target.closest('.sup-modal-x') || e.target.closest('#punCancel')) closeSupportModal();
+    });
+    document.getElementById('supPunForm').addEventListener('submit', function(ev) {
+      ev.preventDefault();
+      var payload = {
+        robloxNick: document.getElementById('punNick').value.trim().replace(/^@/, ''),
+        type: document.getElementById('punType').value,
+        durationMin: Number(document.getElementById('punDur').value) || 0,
+        reason: document.getElementById('punReason').value.trim()
+      };
+      if (supState.mode === 'server') {
+        supApi('POST', '/punishments', payload).then(function() {
+          closeSupportModal();
+          if (window.toast) window.toast('Наказание выдано и отправлено в Discord/игру', 'ok');
+          return refreshSupportFromServer(contentEl, false);
+        }).catch(function(err) {
+          if (window.toast) window.toast(err.message || 'Ошибка', 'err');
+        });
+        return;
+      }
+      var plist = loadLocalPunishments();
+      plist.unshift({ id: 'P-' + Math.floor(1000 + Math.random() * 9000), robloxNick: payload.robloxNick, type: payload.type, durationMin: payload.durationMin, reason: payload.reason, issuedBy: 'Администратор', source: 'forum', status: payload.type === 'kick' ? 'expired' : 'active', createdAt: 'Только что' });
+      saveLocalPunishments(plist);
+      supState.punishments = plist;
+      closeSupportModal();
+      renderSupportUI(contentEl);
+    });
+  }
+  function openSupportFormModal(catId, contentEl, prefillPunId) {
     closeSupportModal();
     var cat = findSupCat(catId);
     var back = document.createElement('div');

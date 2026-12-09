@@ -9,6 +9,67 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+
+  /* ---------- наказания и синхронизация с игрой ---------- */
+  const PUNISHMENT_TYPES = new Set(['warn', 'mute', 'kick', 'ban']);
+  function syncPunishmentExpiry(db) {
+    const now = Date.now();
+    for (const item of (db.punishments || [])) {
+      if (item.status === 'active' && item.expiresAt > 0 && item.expiresAt <= now) {
+        item.status = 'expired';
+      }
+    }
+  }
+  function findUserForPunishment(db, robloxNick, discordId) {
+    if (discordId && db.users && db.users[discordId]) return db.users[discordId];
+    const needle = String(robloxNick || '').trim().replace(/^@/, '').toLowerCase();
+    if (!needle) return null;
+    return Object.values(db.users || {}).find(u =>
+      !u.system && (
+        String(u.robloxNick || '').trim().toLowerCase() === needle ||
+        String(u.username || '').trim().toLowerCase() === needle
+      )
+    ) || null;
+  }
+  function queueGameCommand(db, action, item) {
+    db.gameCommands = db.gameCommands || [];
+    const seq = (db.seq = (db.seq || 1000) + 1);
+    db.gameCommands.push({
+      id: 'CMD-' + seq,
+      action,
+      robloxNick: item.robloxNick,
+      punishmentId: item.id,
+      type: item.type,
+      reason: item.reason,
+      durationMin: item.durationMin || 0,
+      expiresAt: item.expiresAt || 0,
+      issuedBy: item.issuedBy || 'Администрация',
+      createdAt: Date.now(),
+      ackedAt: 0
+    });
+    if (db.gameCommands.length > 500) db.gameCommands = db.gameCommands.slice(-500);
+  }
+  function pubPunishment(item) {
+    return {
+      id: item.id,
+      robloxNick: item.robloxNick,
+      userId: item.userId || '',
+      type: item.type,
+      reason: item.reason,
+      durationMin: item.durationMin || 0,
+      expiresAt: item.expiresAt || 0,
+      issuedById: item.issuedById || '',
+      issuedBy: item.issuedBy || 'Администрация',
+      source: item.source || 'forum',
+      status: item.status || 'active',
+      revokedById: item.revokedById || '',
+      revokedBy: item.revokedBy || '',
+      revokedAt: item.revokedAt || 0,
+      revokeReason: item.revokeReason || '',
+      createdAt: item.createdAt
+    };
+  }
+
   /* ---------- права ---------- */
   const PERMS = {
     close: 'Закрывать и открывать темы',
@@ -116,6 +177,8 @@
     }
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
     if (!Array.isArray(db.supportTickets)) db.supportTickets = [];
+    if (!Array.isArray(db.punishments)) db.punishments = [];
+    if (!Array.isArray(db.gameCommands)) db.gameCommands = [];
     if (!Array.isArray(db.radioTracks)) db.radioTracks = [];
     if (!Array.isArray(db.radioRequests)) db.radioRequests = [];
     db.radioRequests.forEach(request => { if (request.status === 'pending') request.status = 'approved'; });
@@ -141,7 +204,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSettings: { volume: 0.7 },
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSettings: { volume: 0.7 },
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
@@ -1020,6 +1083,78 @@
       ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} переоткрыл(а) тикет` });
       return { ok: true, ticket: pubTicket(ticket) };
     }
+
+    /* --- наказания (Форум <-> Discord <-> Игра) --- */
+    if (GET && p === '/punishments') {
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы открыть наказания');
+      syncPunishmentExpiry(db);
+      const canManage = canSupportReview(me);
+      const myNicks = new Set([me.robloxNick, me.username].filter(Boolean).map(v => String(v).trim().toLowerCase()));
+      const items = (db.punishments || [])
+        .filter(item => canManage || item.userId === me.id || myNicks.has(String(item.robloxNick || '').trim().toLowerCase()))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        .slice(0, 100)
+        .map(pubPunishment);
+      return { canManage, items };
+    }
+    if (method === 'POST' && p === '/punishments') {
+      need(canSupportReview(me), 403, 'Только администрация может выдавать наказания');
+      const robloxNick = text(String(body.robloxNick || '').replace(/^@/, ''), 'Ник в Roblox', 2, 40);
+      const type = String(body.type || 'warn').trim().toLowerCase();
+      need(PUNISHMENT_TYPES.has(type), 400, 'Неизвестный тип наказания');
+      const reason = text(body.reason, 'Причина', 3, 500);
+      const durationMin = Math.max(0, Math.min(525600, Math.floor(Number(body.durationMin) || 0)));
+      const now = Date.now();
+      const expiresAt = (type === 'ban' || type === 'mute') && durationMin > 0 ? now + durationMin * 60000 : 0;
+      const seq = (db.seq = (db.seq || 1000) + 1);
+      const targetUser = findUserForPunishment(db, robloxNick, body.discordId);
+      const item = {
+        id: 'P-' + seq,
+        robloxNick,
+        userId: targetUser ? targetUser.id : '',
+        type,
+        reason,
+        durationMin,
+        expiresAt,
+        issuedById: me.id,
+        issuedBy: nameOf(me),
+        source: 'forum',
+        status: type === 'kick' ? 'expired' : 'active',
+        revokedById: '',
+        revokedBy: '',
+        revokedAt: 0,
+        revokeReason: '',
+        createdAt: now
+      };
+      db.punishments = db.punishments || [];
+      db.punishments.push(item);
+      queueGameCommand(db, type, item);
+      wrote(me);
+      if (targetUser && targetUser.id !== me.id) {
+        const labels = { warn: 'Предупреждение', mute: 'Мут', kick: 'Кик', ban: 'Бан' };
+        notifyUser(db, targetUser.id, 'punishment_issued', `${labels[type]} (#${item.id})`, `Выдано ${nameOf(me)}: ${reason}`, '#/support');
+      }
+      return { ok: true, punishment: pubPunishment(item) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/punishments\/([\w-]+)\/revoke$/))) {
+      need(canSupportReview(me), 403, 'Только администрация может снимать наказания');
+      const item = (db.punishments || []).find(x => x.id === m[1]);
+      need(item, 404, 'Наказание не найдено');
+      need(item.status === 'active', 409, 'Наказание уже снято или истекло');
+      const revokeReason = sanitize(body.reason || 'Снято администрацией', 300);
+      item.status = 'revoked';
+      item.revokedById = me.id;
+      item.revokedBy = nameOf(me);
+      item.revokedAt = Date.now();
+      item.revokeReason = revokeReason;
+      const undoAction = item.type === 'ban' ? 'unban' : item.type === 'mute' ? 'unmute' : 'unwarn';
+      queueGameCommand(db, undoAction, item);
+      if (item.userId && item.userId !== me.id) {
+        notifyUser(db, item.userId, 'punishment_revoked', `Наказание #${item.id} снято`, `${nameOf(me)} снял(а) наказание: ${revokeReason}`, '#/support');
+      }
+      return { ok: true, punishment: pubPunishment(item) };
+    }
+
     if (method === 'DELETE' && (m = p.match(/^\/uploads\/([a-f0-9]{24})$/))) {
       need(me, 401, 'Войдите через Discord');
       const f = db.files && db.files[m[1]];
@@ -1523,6 +1658,10 @@
     canManageRadio,
     canHostRadio,
     createSystemNotification,
+    syncPunishmentExpiry,
+    queueGameCommand,
+    findUserForPunishment,
+    pubPunishment,
     MAX_ATT
   };
 });
