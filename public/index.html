@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="d87e7c345ced5743===
+  <style data-stitch-css-vh="7f9a542ccc2b1759===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -3307,7 +3307,7 @@ body:not(.ny-off) .ny-toggle-btn::after { content:&#34;&#34;; position:absolute;
 .ny-pill { display:inline-flex; align-items:center; gap:5px; margin-left:8px; padding:3px 9px; border-radius:999px; border:1px solid rgba(125,211,252,.36); background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(250,204,21,.12)); color:#bae6fd; font:800 10px/1 var(--font); letter-spacing:.05em; text-transform:uppercase; white-space:nowrap; }
 :root[data-theme=&#34;light&#34;] .ny-pill { color:#0369a1; border-color:rgba(2,132,199,.32); background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(250,204,21,.16)); }
 .ny-pill i { display:inline-block; font-style:normal; animation:nySpinSlow 8s linear infinite; }
-body.ny-off .ny-pill, body.ny-off .ny-garland, body.ny-off .ny-snow-layer, body.ny-off .ny-santa-hat { display:none !important; }
+body.ny-off .ny-pill, body.ny-off .ny-garland, body.ny-off .ny-snow-layer, body.ny-off .ny-santa-hat, body.ny-off .ny-bg-layer, body.ny-off .ny-santa-flight { display:none !important; }
 
 .brand-logo { position:relative; }
 .ny-santa-hat { position:absolute; top:-9px; left:-6px; width:24px; height:20px; pointer-events:none; transform-origin:60% 80%; animation:nyHatBob 3.8s ease-in-out infinite; filter:drop-shadow(0 2px 4px rgba(0,0,0,.4)); }
@@ -3322,6 +3322,171 @@ body.ny-off .ny-pill, body.ny-off .ny-garland, body.ny-off .ny-snow-layer, body.
 .ny-bulb.c2 { --c:#38d9a9; }
 .ny-bulb.c3 { --c:#6ea8ff; }
 .ny-bulb.c4 { --c:#e2e8f0; }
+
+/* Новогодний задний фон: фото-обои, северное сияние, звёзды и зимний силуэт леса */
+.ny-bg-layer { position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; contain:strict; }
+.ny-bg-photo { position:absolute; inset:0; background-size:cover; background-position:center; background-repeat:no-repeat; opacity:.48; transition:opacity .4s ease; }
+.ny-bg-photo::after { content:&#34;&#34;; position:absolute; inset:0; background:radial-gradient(ellipse at 50% 42%, rgba(9,14,26,.34) 0%, rgba(7,11,20,.78) 100%); }
+.ny-bg-photo.is-none { opacity:0; }
+:root[data-theme=&#34;light&#34;] .ny-bg-photo { opacity:.22; }
+:root[data-theme=&#34;light&#34;] .ny-bg-photo::after { background:radial-gradient(ellipse at 50% 42%, rgba(244,247,252,.55) 0%, rgba(235,241,250,.82) 100%); }
+.ny-bg-aurora { position:absolute; inset:-18% -12% 32% -12%; background:radial-gradient(46% 44% at 18% 18%, rgba(56,189,248,.16), transparent 72%), radial-gradient(42% 40% at 82% 14%, rgba(129,140,248,.15), transparent 72%), radial-gradient(38% 36% at 52% 28%, rgba(52,211,153,.11), transparent 74%), radial-gradient(32% 30% at 70% 52%, rgba(250,204,21,.08), transparent 72%); will-change:transform,opacity; animation:nyAurora 16s ease-in-out infinite alternate; }
+:root[data-theme=&#34;light&#34;] .ny-bg-aurora { opacity:.42; }
+.ny-bg-stars { position:absolute; inset:0 0 42% 0; }
+.ny-bg-star { position:absolute; width:var(--sz,3px); height:var(--sz,3px); border-radius:50%; background:#e2f2ff; box-shadow:0 0 8px rgba(186,230,253,.85); will-change:transform,opacity; animation:nyStarTwinkle var(--dur,3.6s) var(--del,0s) ease-in-out infinite; }
+:root[data-theme=&#34;light&#34;] .ny-bg-star { display:none; }
+.ny-bg-skyline { position:absolute; left:0; right:0; bottom:0; height:190px; opacity:.34; }
+.ny-bg-skyline svg { width:100%; height:100%; display:block; }
+:root[data-theme=&#34;light&#34;] .ny-bg-skyline { opacity:.14; }
+.tw-shell, .tw-footer { position:relative; z-index:1; }
+
+/* Выбор новогоднего фона */
+.ny-bg-wrap { position:relative; display:inline-flex; }
+.ny-bg-btn { width:38px; height:38px; padding:0; border-radius:10px; position:relative; overflow:hidden; }
+.ny-bg-pop {
+  position:absolute; right:0; top:calc(100% + 10px); z-index:120; width:min(340px, 92vw);
+  padding:14px; border-radius:18px;
+  background:linear-gradient(165deg, color-mix(in srgb, var(--surface) 96%, var(--accent)), var(--surface));
+  border:1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  box-shadow:0 24px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+  animation:popIn .18s cubic-bezier(.16,1,.3,1) both;
+}
+.ny-bg-pop.hidden { display:none !important; }
+.ny-bg-pop-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+.ny-bg-pop-head b { font-size:13.5px; font-weight:800; color:var(--text); display:flex; align-items:center; gap:6px; }
+.ny-bg-pop-head span { font-size:11.5px; color:var(--text-muted); }
+.ny-bg-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.ny-bg-opt {
+  position:relative; display:flex; flex-direction:column; padding:0; overflow:hidden;
+  border-radius:12px; border:1.5px solid var(--border); background:var(--surface-2);
+  cursor:pointer; text-align:left;
+  transition:transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.ny-bg-opt:hover { transform:translateY(-2px); border-color:color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.ny-bg-opt.is-active { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-bg); }
+.ny-bg-opt-wide { grid-column:1 / -1; flex-direction:row; align-items:center; padding:8px 11px; gap:8px; }
+.ny-bg-thumb { width:100%; height:62px; object-fit:cover; display:block; background:#0b1324; }
+.ny-bg-lbl { padding:6px 8px; font-size:11.5px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ny-bg-opt-wide .ny-bg-lbl { padding:0; }
+.ny-bg-check {
+  position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:999px;
+  display:none; place-items:center; background:var(--accent); color:var(--accent-ink);
+  box-shadow:0 2px 8px rgba(0,0,0,.45);
+}
+.ny-bg-opt.is-active .ny-bg-check { display:grid; }
+.ny-bg-opt-wide .ny-bg-check { position:static; margin-left:auto; }
+.ny-bg-check .material-symbols-outlined { font-size:14px; }
+
+/* ===== Обязательный просмотр видео при входе ===== */
+.vgate-overlay {
+  position:fixed; inset:0; z-index:9999;
+  display:grid; place-items:center; padding:18px;
+  background:rgba(6,10,20,.88);
+  backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+  animation:supFadeIn .25s ease both;
+}
+.vgate-overlay.is-leaving { opacity:0; transition:opacity .28s ease; pointer-events:none; }
+.vgate-overlay.hidden { display:none !important; }
+.vgate-card {
+  width:min(720px, 100%); border-radius:22px; overflow:hidden;
+  background:linear-gradient(165deg, color-mix(in srgb, var(--surface) 95%, var(--accent)), var(--surface));
+  border:1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
+  box-shadow:0 30px 80px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.07);
+  animation:supModalIn .32s cubic-bezier(.16,1,.3,1) both;
+}
+.vgate-head { padding:20px 24px 14px; text-align:center; }
+.vgate-kicker {
+  display:inline-flex; align-items:center; gap:6px;
+  padding:4px 11px; border-radius:999px; margin-bottom:10px;
+  background:var(--accent-bg); border:1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  color:var(--accent); font-size:10.5px; font-weight:800; letter-spacing:.1em; text-transform:uppercase;
+}
+.vgate-title {
+  margin:0; font-size:clamp(18px, 2.8vw, 24px); font-weight:900;
+  letter-spacing:-.02em; color:var(--text); line-height:1.2;
+}
+.vgate-sub { margin:6px 0 0; font-size:13px; color:var(--text-muted); }
+.vgate-stage {
+  position:relative; margin:0 20px; border-radius:16px; overflow:hidden;
+  background:#050811; border:1px solid var(--border); aspect-ratio:16 / 9;
+}
+.vgate-stage video { width:100%; height:100%; display:block; object-fit:contain; background:#000; }
+.vgate-play-cover {
+  position:absolute; inset:0; display:grid; place-items:center;
+  background:rgba(6,10,20,.52); cursor:pointer; border:none; width:100%; padding:0;
+  transition:background .2s ease;
+}
+.vgate-play-cover:hover { background:rgba(6,10,20,.36); }
+.vgate-play-cover.hidden { display:none !important; }
+.vgate-play-ring {
+  width:72px; height:72px; border-radius:999px; display:grid; place-items:center;
+  background:var(--accent); color:var(--accent-ink);
+  box-shadow:0 12px 34px color-mix(in srgb, var(--accent) 55%, transparent);
+  transition:transform .2s ease;
+}
+.vgate-play-cover:hover .vgate-play-ring { transform:scale(1.08); }
+.vgate-play-ring .material-symbols-outlined { font-size:36px; }
+.vgate-mute-btn {
+  position:absolute; right:12px; bottom:12px; z-index:2;
+  width:36px; height:36px; border-radius:10px; padding:0;
+  display:grid; place-items:center;
+  background:rgba(15,23,42,.78); border:1px solid rgba(255,255,255,.18); color:#fff;
+  cursor:pointer;
+}
+.vgate-foot { padding:16px 24px 22px; display:flex; flex-direction:column; gap:12px; }
+.vgate-prog-track {
+  height:6px; border-radius:999px; background:var(--surface-2); overflow:hidden;
+  border:1px solid var(--border);
+}
+.vgate-prog-fill {
+  height:100%; width:100%; transform-origin:0 50%; transform:scaleX(0);
+  background:linear-gradient(90deg, var(--accent), #38bdf8, #4ade80);
+  transition:transform .2s linear;
+}
+.vgate-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.vgate-status { font-size:12.5px; font-weight:700; color:var(--text-muted); }
+.vgate-btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-width:210px; height:44px; padding:0 22px; border-radius:12px;
+  font-size:14px; font-weight:800; cursor:pointer; border:none;
+  background:var(--accent); color:var(--accent-ink);
+  box-shadow:0 10px 26px color-mix(in srgb, var(--accent) 34%, transparent);
+  transition:transform .18s ease, opacity .18s ease, background .2s ease;
+}
+.vgate-btn:hover:not(:disabled) { transform:translateY(-1px); }
+.vgate-btn:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }
+.vgate-btn.is-ready { background:#22c55e; color:#052e16; box-shadow:0 10px 26px rgba(34,197,94,.36); }
+@media (max-width: 600px) {
+  .vgate-stage { margin:0 12px; }
+  .vgate-head { padding:16px 16px 12px; }
+  .vgate-foot { padding:14px 16px 18px; }
+  .vgate-btn { width:100%; }
+}
+
+/* Дед Мороз на санях (рандомный полёт раз в 5 минут) */
+.ny-santa-flight { position:fixed; left:0; top:0; z-index:38; pointer-events:none; will-change:transform,opacity; animation:nySantaFly var(--sdur,9.5s) cubic-bezier(.22,.05,.78,.95) forwards; }
+.ny-santa-inner { display:flex; align-items:center; gap:2px; transform:scaleX(var(--sdir,1)) scale(var(--sscale,1)) rotate(var(--srot,0deg)); filter:drop-shadow(0 0 10px rgba(226,232,240,.5)) drop-shadow(0 0 18px rgba(250,204,21,.28)); }
+.ny-santa-trail { display:flex; align-items:center; gap:7px; margin-right:-6px; }
+.ny-santa-trail span { color:#fde68a; font-size:var(--tsz,11px); line-height:1; opacity:var(--top,.75); text-shadow:0 0 8px rgba(250,204,21,.85); animation:nyTrailTwinkle 1.1s var(--tdel,0s) ease-in-out infinite; }
+.ny-santa-svg { width:136px; height:64px; display:block; animation:nySantaBob 1.3s ease-in-out infinite; }
+@keyframes nySantaFly {
+  0%   { opacity:0; transform:translate3d(var(--sx0,-260px), var(--sy0,22vh), 0); }
+  8%   { opacity:.95; }
+  92%  { opacity:.95; }
+  100% { opacity:0; transform:translate3d(var(--sx1,calc(100vw + 260px)), var(--sy1,26vh), 0); }
+}
+@keyframes nySantaBob {
+  0%,100% { transform:translate3d(0,0,0) rotate(-1deg); }
+  50%     { transform:translate3d(0,-5px,0) rotate(1.5deg); }
+}
+@keyframes nyTrailTwinkle {
+  0%,100% { opacity:.25; transform:scale(.75); }
+  50%     { opacity:1; transform:scale(1.18); }
+}
+@keyframes nyStarTwinkle {
+  0%,100% { opacity:.22; transform:scale(.8); }
+  50%     { opacity:.95; transform:scale(1.25); }
+}
 
 .ny-snow-layer { position:fixed; inset:0; z-index:39; pointer-events:none; overflow:hidden; contain:strict; }
 .ny-flake { position:absolute; top:-24px; left:var(--x,50%); color:rgba(226,242,255,.78); font-size:var(--s,12px); line-height:1; user-select:none; will-change:transform,opacity; animation:nySnowFall var(--dur,14s) var(--del,0s) linear infinite; opacity:var(--o,.65); text-shadow:0 0 6px rgba(147,197,253,.45); }
@@ -6673,7 +6838,7 @@ body:not(.ny-off) .ny-toggle-btn::after { content:""; position:absolute; inset:0
 .ny-pill { display:inline-flex; align-items:center; gap:5px; margin-left:8px; padding:3px 9px; border-radius:999px; border:1px solid rgba(125,211,252,.36); background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(250,204,21,.12)); color:#bae6fd; font:800 10px/1 var(--font); letter-spacing:.05em; text-transform:uppercase; white-space:nowrap; }
 :root[data-theme="light"] .ny-pill { color:#0369a1; border-color:rgba(2,132,199,.32); background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(250,204,21,.16)); }
 .ny-pill i { display:inline-block; font-style:normal; animation:nySpinSlow 8s linear infinite; }
-body.ny-off .ny-pill, body.ny-off .ny-garland, body.ny-off .ny-snow-layer, body.ny-off .ny-santa-hat { display:none !important; }
+body.ny-off .ny-pill, body.ny-off .ny-garland, body.ny-off .ny-snow-layer, body.ny-off .ny-santa-hat, body.ny-off .ny-bg-layer, body.ny-off .ny-santa-flight { display:none !important; }
 
 .brand-logo { position:relative; }
 .ny-santa-hat { position:absolute; top:-9px; left:-6px; width:24px; height:20px; pointer-events:none; transform-origin:60% 80%; animation:nyHatBob 3.8s ease-in-out infinite; filter:drop-shadow(0 2px 4px rgba(0,0,0,.4)); }
@@ -6688,6 +6853,171 @@ body.ny-off .ny-pill, body.ny-off .ny-garland, body.ny-off .ny-snow-layer, body.
 .ny-bulb.c2 { --c:#38d9a9; }
 .ny-bulb.c3 { --c:#6ea8ff; }
 .ny-bulb.c4 { --c:#e2e8f0; }
+
+/* Новогодний задний фон: фото-обои, северное сияние, звёзды и зимний силуэт леса */
+.ny-bg-layer { position:fixed; inset:0; z-index:0; pointer-events:none; overflow:hidden; contain:strict; }
+.ny-bg-photo { position:absolute; inset:0; background-size:cover; background-position:center; background-repeat:no-repeat; opacity:.48; transition:opacity .4s ease; }
+.ny-bg-photo::after { content:""; position:absolute; inset:0; background:radial-gradient(ellipse at 50% 42%, rgba(9,14,26,.34) 0%, rgba(7,11,20,.78) 100%); }
+.ny-bg-photo.is-none { opacity:0; }
+:root[data-theme="light"] .ny-bg-photo { opacity:.22; }
+:root[data-theme="light"] .ny-bg-photo::after { background:radial-gradient(ellipse at 50% 42%, rgba(244,247,252,.55) 0%, rgba(235,241,250,.82) 100%); }
+.ny-bg-aurora { position:absolute; inset:-18% -12% 32% -12%; background:radial-gradient(46% 44% at 18% 18%, rgba(56,189,248,.16), transparent 72%), radial-gradient(42% 40% at 82% 14%, rgba(129,140,248,.15), transparent 72%), radial-gradient(38% 36% at 52% 28%, rgba(52,211,153,.11), transparent 74%), radial-gradient(32% 30% at 70% 52%, rgba(250,204,21,.08), transparent 72%); will-change:transform,opacity; animation:nyAurora 16s ease-in-out infinite alternate; }
+:root[data-theme="light"] .ny-bg-aurora { opacity:.42; }
+.ny-bg-stars { position:absolute; inset:0 0 42% 0; }
+.ny-bg-star { position:absolute; width:var(--sz,3px); height:var(--sz,3px); border-radius:50%; background:#e2f2ff; box-shadow:0 0 8px rgba(186,230,253,.85); will-change:transform,opacity; animation:nyStarTwinkle var(--dur,3.6s) var(--del,0s) ease-in-out infinite; }
+:root[data-theme="light"] .ny-bg-star { display:none; }
+.ny-bg-skyline { position:absolute; left:0; right:0; bottom:0; height:190px; opacity:.34; }
+.ny-bg-skyline svg { width:100%; height:100%; display:block; }
+:root[data-theme="light"] .ny-bg-skyline { opacity:.14; }
+.tw-shell, .tw-footer { position:relative; z-index:1; }
+
+/* Выбор новогоднего фона */
+.ny-bg-wrap { position:relative; display:inline-flex; }
+.ny-bg-btn { width:38px; height:38px; padding:0; border-radius:10px; position:relative; overflow:hidden; }
+.ny-bg-pop {
+  position:absolute; right:0; top:calc(100% + 10px); z-index:120; width:min(340px, 92vw);
+  padding:14px; border-radius:18px;
+  background:linear-gradient(165deg, color-mix(in srgb, var(--surface) 96%, var(--accent)), var(--surface));
+  border:1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  box-shadow:0 24px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06);
+  animation:popIn .18s cubic-bezier(.16,1,.3,1) both;
+}
+.ny-bg-pop.hidden { display:none !important; }
+.ny-bg-pop-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+.ny-bg-pop-head b { font-size:13.5px; font-weight:800; color:var(--text); display:flex; align-items:center; gap:6px; }
+.ny-bg-pop-head span { font-size:11.5px; color:var(--text-muted); }
+.ny-bg-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.ny-bg-opt {
+  position:relative; display:flex; flex-direction:column; padding:0; overflow:hidden;
+  border-radius:12px; border:1.5px solid var(--border); background:var(--surface-2);
+  cursor:pointer; text-align:left;
+  transition:transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.ny-bg-opt:hover { transform:translateY(-2px); border-color:color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.ny-bg-opt.is-active { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-bg); }
+.ny-bg-opt-wide { grid-column:1 / -1; flex-direction:row; align-items:center; padding:8px 11px; gap:8px; }
+.ny-bg-thumb { width:100%; height:62px; object-fit:cover; display:block; background:#0b1324; }
+.ny-bg-lbl { padding:6px 8px; font-size:11.5px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ny-bg-opt-wide .ny-bg-lbl { padding:0; }
+.ny-bg-check {
+  position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:999px;
+  display:none; place-items:center; background:var(--accent); color:var(--accent-ink);
+  box-shadow:0 2px 8px rgba(0,0,0,.45);
+}
+.ny-bg-opt.is-active .ny-bg-check { display:grid; }
+.ny-bg-opt-wide .ny-bg-check { position:static; margin-left:auto; }
+.ny-bg-check .material-symbols-outlined { font-size:14px; }
+
+/* ===== Обязательный просмотр видео при входе ===== */
+.vgate-overlay {
+  position:fixed; inset:0; z-index:9999;
+  display:grid; place-items:center; padding:18px;
+  background:rgba(6,10,20,.88);
+  backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+  animation:supFadeIn .25s ease both;
+}
+.vgate-overlay.is-leaving { opacity:0; transition:opacity .28s ease; pointer-events:none; }
+.vgate-overlay.hidden { display:none !important; }
+.vgate-card {
+  width:min(720px, 100%); border-radius:22px; overflow:hidden;
+  background:linear-gradient(165deg, color-mix(in srgb, var(--surface) 95%, var(--accent)), var(--surface));
+  border:1px solid color-mix(in srgb, var(--accent) 36%, var(--border));
+  box-shadow:0 30px 80px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.07);
+  animation:supModalIn .32s cubic-bezier(.16,1,.3,1) both;
+}
+.vgate-head { padding:20px 24px 14px; text-align:center; }
+.vgate-kicker {
+  display:inline-flex; align-items:center; gap:6px;
+  padding:4px 11px; border-radius:999px; margin-bottom:10px;
+  background:var(--accent-bg); border:1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  color:var(--accent); font-size:10.5px; font-weight:800; letter-spacing:.1em; text-transform:uppercase;
+}
+.vgate-title {
+  margin:0; font-size:clamp(18px, 2.8vw, 24px); font-weight:900;
+  letter-spacing:-.02em; color:var(--text); line-height:1.2;
+}
+.vgate-sub { margin:6px 0 0; font-size:13px; color:var(--text-muted); }
+.vgate-stage {
+  position:relative; margin:0 20px; border-radius:16px; overflow:hidden;
+  background:#050811; border:1px solid var(--border); aspect-ratio:16 / 9;
+}
+.vgate-stage video { width:100%; height:100%; display:block; object-fit:contain; background:#000; }
+.vgate-play-cover {
+  position:absolute; inset:0; display:grid; place-items:center;
+  background:rgba(6,10,20,.52); cursor:pointer; border:none; width:100%; padding:0;
+  transition:background .2s ease;
+}
+.vgate-play-cover:hover { background:rgba(6,10,20,.36); }
+.vgate-play-cover.hidden { display:none !important; }
+.vgate-play-ring {
+  width:72px; height:72px; border-radius:999px; display:grid; place-items:center;
+  background:var(--accent); color:var(--accent-ink);
+  box-shadow:0 12px 34px color-mix(in srgb, var(--accent) 55%, transparent);
+  transition:transform .2s ease;
+}
+.vgate-play-cover:hover .vgate-play-ring { transform:scale(1.08); }
+.vgate-play-ring .material-symbols-outlined { font-size:36px; }
+.vgate-mute-btn {
+  position:absolute; right:12px; bottom:12px; z-index:2;
+  width:36px; height:36px; border-radius:10px; padding:0;
+  display:grid; place-items:center;
+  background:rgba(15,23,42,.78); border:1px solid rgba(255,255,255,.18); color:#fff;
+  cursor:pointer;
+}
+.vgate-foot { padding:16px 24px 22px; display:flex; flex-direction:column; gap:12px; }
+.vgate-prog-track {
+  height:6px; border-radius:999px; background:var(--surface-2); overflow:hidden;
+  border:1px solid var(--border);
+}
+.vgate-prog-fill {
+  height:100%; width:100%; transform-origin:0 50%; transform:scaleX(0);
+  background:linear-gradient(90deg, var(--accent), #38bdf8, #4ade80);
+  transition:transform .2s linear;
+}
+.vgate-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.vgate-status { font-size:12.5px; font-weight:700; color:var(--text-muted); }
+.vgate-btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-width:210px; height:44px; padding:0 22px; border-radius:12px;
+  font-size:14px; font-weight:800; cursor:pointer; border:none;
+  background:var(--accent); color:var(--accent-ink);
+  box-shadow:0 10px 26px color-mix(in srgb, var(--accent) 34%, transparent);
+  transition:transform .18s ease, opacity .18s ease, background .2s ease;
+}
+.vgate-btn:hover:not(:disabled) { transform:translateY(-1px); }
+.vgate-btn:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }
+.vgate-btn.is-ready { background:#22c55e; color:#052e16; box-shadow:0 10px 26px rgba(34,197,94,.36); }
+@media (max-width: 600px) {
+  .vgate-stage { margin:0 12px; }
+  .vgate-head { padding:16px 16px 12px; }
+  .vgate-foot { padding:14px 16px 18px; }
+  .vgate-btn { width:100%; }
+}
+
+/* Дед Мороз на санях (рандомный полёт раз в 5 минут) */
+.ny-santa-flight { position:fixed; left:0; top:0; z-index:38; pointer-events:none; will-change:transform,opacity; animation:nySantaFly var(--sdur,9.5s) cubic-bezier(.22,.05,.78,.95) forwards; }
+.ny-santa-inner { display:flex; align-items:center; gap:2px; transform:scaleX(var(--sdir,1)) scale(var(--sscale,1)) rotate(var(--srot,0deg)); filter:drop-shadow(0 0 10px rgba(226,232,240,.5)) drop-shadow(0 0 18px rgba(250,204,21,.28)); }
+.ny-santa-trail { display:flex; align-items:center; gap:7px; margin-right:-6px; }
+.ny-santa-trail span { color:#fde68a; font-size:var(--tsz,11px); line-height:1; opacity:var(--top,.75); text-shadow:0 0 8px rgba(250,204,21,.85); animation:nyTrailTwinkle 1.1s var(--tdel,0s) ease-in-out infinite; }
+.ny-santa-svg { width:136px; height:64px; display:block; animation:nySantaBob 1.3s ease-in-out infinite; }
+@keyframes nySantaFly {
+  0%   { opacity:0; transform:translate3d(var(--sx0,-260px), var(--sy0,225px), 0); }
+  8%   { opacity:.95; }
+  92%  { opacity:.95; }
+  100% { opacity:0; transform:translate3d(var(--sx1,calc(100vw + 260px)), var(--sy1,266px), 0); }
+}
+@keyframes nySantaBob {
+  0%,100% { transform:translate3d(0,0,0) rotate(-1deg); }
+  50%     { transform:translate3d(0,-5px,0) rotate(1.5deg); }
+}
+@keyframes nyTrailTwinkle {
+  0%,100% { opacity:.25; transform:scale(.75); }
+  50%     { opacity:1; transform:scale(1.18); }
+}
+@keyframes nyStarTwinkle {
+  0%,100% { opacity:.22; transform:scale(.8); }
+  50%     { opacity:.95; transform:scale(1.25); }
+}
 
 .ny-snow-layer { position:fixed; inset:0; z-index:39; pointer-events:none; overflow:hidden; contain:strict; }
 .ny-flake { position:absolute; top:-24px; left:var(--x,50%); color:rgba(226,242,255,.78); font-size:var(--s,12px); line-height:1; user-select:none; will-change:transform,opacity; animation:nySnowFall var(--dur,14s) var(--del,0s) linear infinite; opacity:var(--o,.65); text-shadow:0 0 6px rgba(147,197,253,.45); }
@@ -6774,6 +7104,16 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
         <div class="notif-pop hidden" id="notifPop" role="dialog" aria-label="Уведомления"></div>
       </div>
       <div id="userbar"></div>
+      <div class="ny-bg-wrap" id="nyBgWrap">
+        <button id="nyBgBtn" class="ny-bg-btn" type="button" aria-label="Выбрать новогодний фон" aria-haspopup="dialog" aria-expanded="false" title="Выбрать новогодний фон"><span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">wallpaper</span></button>
+        <div class="ny-bg-pop hidden" id="nyBgPop" role="dialog" aria-label="Выбор новогоднего фона">
+          <div class="ny-bg-pop-head">
+            <b><span class="material-symbols-outlined" style="font-size:17px;color:var(--accent);" aria-hidden="true">wallpaper</span>Новогодний фон</b>
+            <span>Сохраняется у вас</span>
+          </div>
+          <div class="ny-bg-grid" id="nyBgGrid"></div>
+        </div>
+      </div>
       <button id="nyToggleBtn" class="ny-toggle-btn" type="button" aria-label="Новогодний режим" title="Новогоднее оформление"><span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">ac_unit</span></button>
       <button id="themeBtn" type="button" aria-label="Сменить тему">◐</button>
     </div>
@@ -7002,8 +7342,55 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 </div>
 
 <canvas id="snow" aria-hidden="true"></canvas>
+<div class="ny-bg-layer" id="nyBgLayer" aria-hidden="true">
+  <div class="ny-bg-photo" id="nyBgPhoto"></div>
+  <div class="ny-bg-aurora"></div>
+  <div class="ny-bg-stars" id="nyBgStars"></div>
+  <div class="ny-bg-skyline">
+    <svg viewBox="0 0 1440 190" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M0 190V128C160 96 310 118 480 132C670 148 840 94 1060 114C1230 130 1345 104 1440 92V190H0Z" fill="#0f1b33" opacity=".65"></path>
+      <path d="M0 190V148C210 124 380 156 590 142C820 126 1010 162 1220 136C1320 124 1390 132 1440 140V190H0Z" fill="#142342" opacity=".88"></path>
+      <g fill="#0c1528" opacity=".92">
+        <polygon points="48,150 66,92 84,150"></polygon><polygon points="62,150 76,108 90,150"></polygon>
+        <polygon points="128,154 150,78 172,154"></polygon><polygon points="210,148 228,104 246,148"></polygon>
+        <polygon points="315,156 336,88 357,156"></polygon><polygon points="430,152 448,98 466,152"></polygon>
+        <polygon points="940,152 962,84 984,152"></polygon><polygon points="1030,148 1048,102 1066,148"></polygon>
+        <polygon points="1145,154 1168,76 1191,154"></polygon><polygon points="1265,150 1285,94 1305,150"></polygon>
+        <polygon points="1355,148 1378,82 1401,148"></polygon>
+      </g>
+    </svg>
+  </div>
+</div>
 <div class="ny-snow-layer" id="nySnowLayer" aria-hidden="true"></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div class="vgate-overlay hidden" id="videoGateOverlay" role="dialog" aria-modal="true" aria-labelledby="videoGateTitle">
+  <div class="vgate-card">
+    <div class="vgate-head">
+      <div class="vgate-kicker"><span class="material-symbols-outlined" style="font-size:14px;" aria-hidden="true">smart_display</span>PODOLSK RP · ОБЯЗАТЕЛЬНЫЙ ПРОСМОТР</div>
+      <h2 class="vgate-title" id="videoGateTitle">ПОСМОТРИТЕ ВИДЕО ДЛЯ ПРОДОЛЖЕНИЯ РАБОТЫ</h2>
+      <p class="vgate-sub">Нажмите кнопку ниже, чтобы запустить видео. Доступ на сайт откроется сразу после окончания ролика.</p>
+    </div>
+    <div class="vgate-stage">
+      <video id="videoGatePlayer" playsinline preload="metadata" src="../../uploads/fasdopit_stream_2026-12-09-08-29-05_1796-dde5db.mp4"></video>
+      <button type="button" class="vgate-play-cover" id="videoGateCover" aria-label="Запустить видео">
+        <span class="vgate-play-ring"><span class="material-symbols-outlined" aria-hidden="true">play_arrow</span></span>
+      </button>
+      <button type="button" class="vgate-mute-btn" id="videoGateMute" aria-label="Выключить или включить звук" title="Звук">
+        <span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">volume_up</span>
+      </button>
+    </div>
+    <div class="vgate-foot">
+      <div class="vgate-prog-track"><div class="vgate-prog-fill" id="videoGateProg"></div></div>
+      <div class="vgate-actions">
+        <span class="vgate-status" id="videoGateStatus">Нажмите «Смотреть видео» для запуска</span>
+        <button type="button" class="vgate-btn" id="videoGateBtn">
+          <span class="material-symbols-outlined" style="font-size:20px;" aria-hidden="true">play_arrow</span>
+          <span>Смотреть видео</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <nav class="mob-tabbar" id="mobTabbar" aria-label="Быстрая навигация">
   <a class="mob-tab" href="#/" data-tab="home"><span class="material-symbols-outlined" aria-hidden="true">forum</span><span>Форум</span></a>
@@ -7037,7 +7424,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
   }
 })();
 </script>
-<script>
+<script data-stitch-original-script="b00a6b179c207f2f===../../images/ny_bg_podolsk_snow.jpg|||6b59399c7c1c7f8c===../../images/ny_bg_aurora_forest.jpg|||931602cf9174b431===../../images/ny_bg_cozy_lights.jpg|||e3d81ee34187e9b2===../../images/ny_bg_winter_square.jpg|||a1372076fa802526===../../images/ny_bg_frost_sapphire.jpg|||8074c737e3ecff65===../../images/ny_bg_lantern_snow.jpg">
 (function() {
   function isMicPolicyBlocked() {
     try {
@@ -8692,6 +9079,168 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       snowLayer.appendChild(sFrag);
     }
 
+    var bgStars = document.getElementById('nyBgStars');
+    if (bgStars && !bgStars.children.length) {
+      var stFrag = document.createDocumentFragment();
+      for (var st = 0; st < 20; st++) {
+        var star = document.createElement('span');
+        star.className = 'ny-bg-star';
+        star.style.left = ((st * 17.3 + (st % 5) * 4.7) % 97).toFixed(1) + '%';
+        star.style.top = ((st * 13.7 + (st % 4) * 6.1) % 92).toFixed(1) + '%';
+        star.style.setProperty('--sz', (2 + (st % 3)) + 'px');
+        star.style.setProperty('--dur', (2.8 + (st % 5) * 0.7).toFixed(1) + 's');
+        star.style.setProperty('--del', (-(st * 0.65)).toFixed(2) + 's');
+        stFrag.appendChild(star);
+      }
+      bgStars.appendChild(stFrag);
+    }
+
+    var launchSantaSleigh = function() {
+      if (document.body.classList.contains('ny-off') || document.hidden) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (document.querySelector('.ny-santa-flight')) return;
+      var dir = Math.random() < 0.5 ? 1 : -1;
+      var sy0 = 10 + Math.random() * 64;
+      var sy1 = Math.max(8, Math.min(78, sy0 + (Math.random() * 24 - 12)));
+      var dur = (8.5 + Math.random() * 3).toFixed(2) + 's';
+      var scale = (0.85 + Math.random() * 0.3).toFixed(2);
+      var rot = (((sy1 - sy0) * 0.35) * dir).toFixed(1) + 'deg';
+      var flight = document.createElement('div');
+      flight.className = 'ny-santa-flight';
+      flight.setAttribute('aria-hidden', 'true');
+      flight.style.setProperty('--sx0', dir > 0 ? '-280px' : 'calc(100vw + 280px)');
+      flight.style.setProperty('--sx1', dir > 0 ? 'calc(100vw + 280px)' : '-280px');
+      flight.style.setProperty('--sy0', sy0.toFixed(1) + 'vh');
+      flight.style.setProperty('--sy1', sy1.toFixed(1) + 'vh');
+      flight.style.setProperty('--sdur', dur);
+      flight.style.setProperty('--sdir', String(dir));
+      flight.style.setProperty('--sscale', scale);
+      flight.style.setProperty('--srot', rot);
+      var trailHtml = '<div class="ny-santa-trail">' +
+        '<span style="--tsz:8px;--top:.35;--tdel:0s">✦</span>' +
+        '<span style="--tsz:10px;--top:.55;--tdel:.2s">✦</span>' +
+        '<span style="--tsz:12px;--top:.75;--tdel:.4s">✦</span>' +
+        '<span style="--tsz:9px;--top:.65;--tdel:.1s">✦</span>' +
+        '<span style="--tsz:13px;--top:.9;--tdel:.3s">✦</span>' +
+        '<span style="--tsz:11px;--top:.85;--tdel:.5s">✦</span>' +
+        '</div>';
+      var santaSvg =
+        '<svg class="ny-santa-svg" viewBox="0 0 180 80" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+          '<path d="M12 58H62C68 58 72 53 74 47" stroke="#e2e8f0" stroke-width="2.8" stroke-linecap="round"/>' +
+          '<path d="M22 58V48M50 58V48" stroke="#cbd5e1" stroke-width="2.4" stroke-linecap="round"/>' +
+          '<path d="M10 38C10 33 15 31 18 36L20 48H60L67 38H52L46 43H22L16 38Z" fill="#e2e8f0"/>' +
+          '<path d="M15 38C13 28 21 20 28 23C33 25 32 35 28 40Z" fill="#94a3b8"/>' +
+          '<circle cx="38" cy="31" r="9" fill="#e2e8f0"/>' +
+          '<circle cx="39" cy="18" r="5" fill="#e2e8f0"/>' +
+          '<path d="M34 15C35 10 42 10 44 15Z" fill="#f8fafc"/>' +
+          '<path d="M44 30L64 31" stroke="#fde68a" stroke-width="1.6" stroke-linecap="round"/>' +
+          '<path d="M58 31L116 27M58 33L136 31M58 35L156 35" stroke="#fde68a" stroke-width="1.1" stroke-opacity=".8"/>' +
+          '<g fill="#94a3b8" opacity=".88">' +
+            '<path d="M90 50L98 37L112 35L118 26L123 30L119 37L125 48L120 49L114 41L103 44L98 52Z"/>' +
+            '<path d="M114 27C112 20 116 16 120 19" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round"/>' +
+          '</g>' +
+          '<g fill="#cbd5e1" opacity=".94">' +
+            '<path d="M110 53L118 40L132 38L138 29L143 33L139 40L145 51L140 52L134 44L123 47L118 55Z"/>' +
+            '<path d="M134 30C132 23 136 19 140 22" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round"/>' +
+          '</g>' +
+          '<g fill="#f1f5f9">' +
+            '<path d="M130 56L138 43L152 41L158 32L164 36L159 43L166 54L161 55L154 47L143 50L138 58Z"/>' +
+            '<path d="M154 33C152 25 157 21 162 24" stroke="#f8fafc" stroke-width="2" stroke-linecap="round"/>' +
+          '</g>' +
+        '</svg>';
+      flight.innerHTML = '<div class="ny-santa-inner">' + trailHtml + santaSvg + '</div>';
+      document.body.appendChild(flight);
+      setTimeout(function() { if (flight.parentNode) flight.remove(); }, 12500);
+    };
+    window._prpLaunchSanta = launchSantaSleigh;
+    setTimeout(launchSantaSleigh, 6000);
+    setInterval(launchSantaSleigh, 300000);
+
+    var NY_BACKGROUNDS = [
+      { id: 'podolsk', name: 'Подольск зимой',   src: 'https://lh3.googleusercontent.com/aida/ALJJyrDfmVtiuKLlzR7ulyWx43CVRm6r9h9yDmh45F7Ad5ZYmzj60JHBD9fcjFzFQgadNxtNs_fKHf4vRCng5s4vCqNFBZ1CJSLN5tcucuTfhzzXtiAuybOH8BgMYY1cCiwSSgevUfXRSWZZTkHi4Fx66ma8sBvamfA29zCjhpanvQ7pmdM_iTN_a2pq66zXetdQgcBvkOe1vLRyrPjVbgH36JVJ-LZPjN5n-ywttX55V_CoNiFa2KURxoUnOCzp' },
+      { id: 'aurora',  name: 'Северное сияние', src: 'https://lh3.googleusercontent.com/aida/ALJJyrDoBlczafTsPJfAKnW0ygEs2PNx1jZ5a7l5LtQM1HVAV8dJg4N7IP-aWT16gtsb5ryHis7GD1spcA6ooELMM4aluGqqdxFT-DCPIEmbAdw22EpdnQq3ZWPH1nHe8P6DK3vHdoPHKOle9FdV3d4ew9Kep8HFW2rsVwrVp1XjH-JCjeUjfeyqa_HzvX8bgEZruN_TT_MQ4QovblSF3WKDlCNRXtdnXou_XxUAJZ69y1PxpgtfyydjSGljp9NXcw' },
+      { id: 'cozy',    name: 'Огни гирлянд',    src: 'https://lh3.googleusercontent.com/aida/ALJJyrDWIQpW0ut-jRe7nmrxOgHP4adJcXeF11ifZDHFiiOCeHOeg6FJXldWBdDBGVcOhqk7QsEBUJgbPR0edANE-dX9jTKOLNBwi9OhdQHBgiI3EGPYkcLxouteY3LL9WtbtZKnPSmIyHJ8Z_Oqqf5MDfuF1YMQa-7qIw5V47Z5tJnK_fVq_BRHv3cjlI04Nuhov3iQbQPjFDvfkQZKVgG6E687-MgiJs1_53PphfX24LrNGHw06E-G7Us2ipSK' },
+      { id: 'square',  name: 'Главная ёлка',    src: 'https://lh3.googleusercontent.com/aida/ALJJyrBbqryKk3pwGdCgAZDG7yGrXNRV4sCG9UMkpEK9t7rv1gK4NqUX4nEBtsb0-J8em8MFGBKHK-hY9PRT2jEshm7i1UVVej8hB3K8kDO94Pb7Rv6XbHMtFVGNWgfAkv0R89gRqB-Qs0aFCFrwVzdn1onQZcOJx_3X41n72x9YhETGRL6Hxnn2nbMbFnFPyz2oGdMFnntuzpMyea12up4kjSviIiKNKiH1xD6jmLoS9P31Nm8_YVlihTn-4UVCuQ' },
+      { id: 'frost',   name: 'Морозный сапфир', src: 'https://lh3.googleusercontent.com/aida/ALJJyrDz6TCgyMVmyC5oP4qAFCX2A3FlHqfAou0Afn_MQbPGMgPlI_PonQiJWIqZazCPq1sF4rxzNe-qukDVLECAWiezUe6X8r6UuamuLuCDaRaFz2LMcMHtAaHzpKPahBX_08LegvFh46HfO-cLjMoXZYpbQpxvJitZ7aFPdg9HIs2gVKR3RzQ-6S-UYMl__TpS78jb3KfhNrfp9rX0d3YD81tDLQiCMXLkaE9bKRZKe3iZj-csBBInabKuG8KvB14N' },
+      { id: 'lantern', name: 'Зимний парк',     src: 'https://lh3.googleusercontent.com/aida/ALJJyrBqk2FBYm3IBm5d_v-rfX-fNgFFbzE465RmyEPeZ-UodO1PJiAvugKh1fBReBkwCa17e-S6w4Wr2-MavCoAlXXYIoHMr1ou79r5eV25RaprJpCpKz3sMjk2Js7UB1BmirFliFHK6v9sEOvNEkDeQQcso5qhGFqrHJ-dxSKKfCFSXdj_ew67ByXYbFbBb1mDm3HMIbR2P4VZMiN7MDdMJsJU9dsdeDvkd83WcbBJwCUbdhGEH84J_95Pb0l4' },
+      { id: 'none',    name: 'Без фото (классика)', src: '' }
+    ];
+    var bgPhoto = document.getElementById('nyBgPhoto');
+    var bgGrid = document.getElementById('nyBgGrid');
+    var bgBtn = document.getElementById('nyBgBtn');
+    var bgPop = document.getElementById('nyBgPop');
+    var bgWrap = document.getElementById('nyBgWrap');
+    var activeBgId = 'podolsk';
+    try {
+      var savedBg = localStorage.getItem('prpNyBg');
+      if (savedBg && NY_BACKGROUNDS.some(function(b) { return b.id === savedBg; })) activeBgId = savedBg;
+    } catch (e) {}
+    var applyNyBg = function(id) {
+      activeBgId = id || 'podolsk';
+      var item = NY_BACKGROUNDS.filter(function(b) { return b.id === activeBgId; })[0] || NY_BACKGROUNDS[0];
+      if (bgPhoto) {
+        if (item.src) {
+          bgPhoto.style.backgroundImage = 'url("' + item.src + '")';
+          bgPhoto.classList.remove('is-none');
+        } else {
+          bgPhoto.style.backgroundImage = '';
+          bgPhoto.classList.add('is-none');
+        }
+      }
+      if (bgGrid) {
+        var opts = bgGrid.querySelectorAll('.ny-bg-opt');
+        for (var o = 0; o < opts.length; o++) {
+          opts[o].classList.toggle('is-active', opts[o].getAttribute('data-bg-id') === activeBgId);
+        }
+      }
+      try { localStorage.setItem('prpNyBg', activeBgId); } catch (e) {}
+    };
+    if (bgGrid && !bgGrid.children.length) {
+      bgGrid.innerHTML = NY_BACKGROUNDS.map(function(b) {
+        if (!b.src) {
+          return '<button type="button" class="ny-bg-opt ny-bg-opt-wide" data-bg-id="' + b.id + '">' +
+            '<span class="material-symbols-outlined" style="font-size:17px;color:var(--text-muted);" aria-hidden="true">hide_image</span>' +
+            '<span class="ny-bg-lbl">' + escHtml(b.name) + '</span>' +
+            '<span class="ny-bg-check"><span class="material-symbols-outlined" aria-hidden="true">check</span></span>' +
+            '</button>';
+        }
+        return '<button type="button" class="ny-bg-opt" data-bg-id="' + b.id + '">' +
+          '<img class="ny-bg-thumb" src="' + b.src + '" alt="' + escHtml(b.name) + '" loading="lazy">' +
+          '<span class="ny-bg-lbl">' + escHtml(b.name) + '</span>' +
+          '<span class="ny-bg-check"><span class="material-symbols-outlined" aria-hidden="true">check</span></span>' +
+          '</button>';
+      }).join('');
+      bgGrid.addEventListener('click', function(e) {
+        var btn = e.target.closest('[data-bg-id]');
+        if (!btn) return;
+        var id = btn.getAttribute('data-bg-id');
+        if (document.body.classList.contains('ny-off')) {
+          document.body.classList.remove('ny-off');
+          try { localStorage.setItem('prpNyMode', 'on'); } catch (err) {}
+        }
+        applyNyBg(id);
+        var picked = NY_BACKGROUNDS.filter(function(b) { return b.id === id; })[0];
+        if (window.toast && picked) window.toast('Фон: ' + picked.name, 'ok');
+      });
+    }
+    applyNyBg(activeBgId);
+    if (bgBtn && bgPop) {
+      var setBgPop = function(open) {
+        bgPop.classList.toggle('hidden', !open);
+        bgBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      };
+      bgBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        setBgPop(bgPop.classList.contains('hidden'));
+      });
+      document.addEventListener('click', function(e) {
+        if (!bgPop.classList.contains('hidden') && bgWrap && !bgWrap.contains(e.target)) setBgPop(false);
+      });
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && !bgPop.classList.contains('hidden')) setBgPop(false);
+      });
+    }
+
     var toggleBtn = document.getElementById('nyToggleBtn');
     if (toggleBtn) {
       var syncBtnState = function() {
@@ -8739,7 +9288,91 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
     }
   }
 
+  var vgateInited = false;
+  function initVideoGate() {
+    if (vgateInited) return;
+    vgateInited = true;
+    var overlay = document.getElementById('videoGateOverlay');
+    var player = document.getElementById('videoGatePlayer');
+    var cover = document.getElementById('videoGateCover');
+    var muteBtn = document.getElementById('videoGateMute');
+    var prog = document.getElementById('videoGateProg');
+    var status = document.getElementById('videoGateStatus');
+    var btn = document.getElementById('videoGateBtn');
+    if (!overlay || !player || !btn) return;
+    try {
+      if (sessionStorage.getItem('prpVideoGateDone') === '1') return;
+    } catch (e) {}
+
+    overlay.classList.remove('hidden');
+    var prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    var maxWatched = 0;
+    var unlocked = false;
+
+    var startPlay = function() {
+      if (cover) cover.classList.add('hidden');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="material-symbols-outlined" style="font-size:20px;" aria-hidden="true">hourglass_top</span><span>Идёт просмотр…</span>';
+      var p = player.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(function() {
+          player.muted = true;
+          if (muteBtn) muteBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">volume_off</span>';
+          player.play().catch(function() {});
+        });
+      }
+    };
+
+    var markUnlocked = function() {
+      if (unlocked) return;
+      unlocked = true;
+      if (prog) prog.style.transform = 'scaleX(1)';
+      if (status) status.textContent = 'Просмотр завершён! Можно переходить на сайт.';
+      btn.disabled = false;
+      btn.classList.add('is-ready');
+      btn.innerHTML = '<span class="material-symbols-outlined" style="font-size:20px;" aria-hidden="true">check_circle</span><span>Продолжить на сайт</span>';
+    };
+
+    if (cover) cover.addEventListener('click', startPlay);
+    btn.addEventListener('click', function() {
+      if (!unlocked) {
+        startPlay();
+        return;
+      }
+      try { sessionStorage.setItem('prpVideoGateDone', '1'); } catch (e) {}
+      overlay.classList.add('is-leaving');
+      document.body.style.overflow = prevOverflow || '';
+      setTimeout(function() { overlay.classList.add('hidden'); }, 280);
+    });
+
+    if (muteBtn) {
+      muteBtn.addEventListener('click', function() {
+        player.muted = !player.muted;
+        muteBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size:19px;" aria-hidden="true">' + (player.muted ? 'volume_off' : 'volume_up') + '</span>';
+      });
+    }
+
+    player.addEventListener('timeupdate', function() {
+      if (player.currentTime > maxWatched) maxWatched = player.currentTime;
+      var dur = player.duration || 25;
+      var pct = Math.max(0, Math.min(1, player.currentTime / dur));
+      if (prog) prog.style.transform = 'scaleX(' + pct.toFixed(3) + ')';
+      var left = Math.max(0, Math.ceil(dur - player.currentTime));
+      if (!unlocked && status && !player.paused) {
+        status.textContent = left > 0 ? 'Осталось смотреть: ' + left + ' сек.' : 'Завершение…';
+      }
+    });
+    player.addEventListener('seeking', function() {
+      if (!unlocked && player.currentTime > maxWatched + 0.5) {
+        player.currentTime = maxWatched;
+      }
+    });
+    player.addEventListener('ended', markUnlocked);
+  }
+
   function syncAll() {
+    initVideoGate();
     initNewYearDecor();
     syncNewYearHero();
     initAuthCard();
