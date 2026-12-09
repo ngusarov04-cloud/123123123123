@@ -1112,7 +1112,7 @@ function ensureRadioPlayer(now = Date.now()) {
   let current = findRadioTrack(radioPlayerState.trackId);
   if (!current) { current = chooseRadioTrack(radioPlayerState.lastTrackId || ''); setRadioPlayerTrack(current, 'auto', now); return current; }
   if (isRadioIdent(current)) syncApprovedRadioRequest(); else syncRadioNextPreview(current);
-  const durationMs = isRadioIdent(current) ? current.durationMs : Number(current.durationMs) || 0;
+  const durationMs = isRadioIdent(current) ? current.durationMs + 1200 : Number(current.durationMs) || 0;
   const next = findRadioTrack(radioPlayerState.nextTrackId)
     || (isRadioIdent(current) ? chooseNextRadioTrack(radioPlayerState.lastTrackId).track : peekNextRadioIdent());
   const crossfadeMs = radioCrossfadeDuration(current, next);
@@ -1193,7 +1193,7 @@ function radioPlayerRoute(method, pathname, me, body) {
       : current && (isRadioIdent(current) ? radioPlayerState.nextRequestId : radioPlayerState.afterIdentRequestId);
     const upNextRequest = (db.radioRequests || []).find(item => item.id === upNextRequestId && item.status === 'approved');
     const upNextUser = upNextRequest && db.users[upNextRequest.userId];
-    const durationMs = current && (isRadioIdent(current) ? current.durationMs : Number(current.durationMs) || 0);
+    const durationMs = current && (isRadioIdent(current) ? current.durationMs + 1200 : Number(current.durationMs) || 0);
     const nextForCrossfade = nextTrack || (current && !isRadioIdent(current) && !isRadioAdvertisement(current) ? peekNextRadioIdent() : null);
     const crossfadeMs = current ? radioCrossfadeDuration(current, nextForCrossfade) : 0;
     const transitionAt = durationMs > 0 ? radioPlayerState.startedAt + durationMs - crossfadeMs : 0;

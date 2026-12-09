@@ -716,9 +716,24 @@ function updateRadioHeroState(state) {
         : state.upNextSource === 'manual' ? 'Выбран ведущим радио' : 'Выбран авто-диджеем'
     : advertisement ? 'Эфир автоматически вернётся к музыке' : 'Следующая композиция появится здесь';
   if (nextSymbol) nextSymbol.innerHTML = radioIcon(advertisement ? 'history' : 'playlist');
+  const winterActive = !!(state && state.winterVibe);
+  const radioPage = $('.radio-page', content);
+  if (radioPage) radioPage.classList.toggle('is-winter-vibe', winterActive);
+  const heroEyebrow = $('#radioHeroEyebrow');
+  if (heroEyebrow) heroEyebrow.innerHTML = `${radioIcon('signal')} ${winterActive ? 'PODOLSK RP <i></i> ❄ ЗИМНИЙ ВАЙБ' : 'PODOLSK RP <i></i> RADIO'}`;
+  const heroTitle = $('#radioHeroTitle');
+  if (heroTitle) heroTitle.innerHTML = winterActive ? 'Зимний вайб.<br><em>Новогодний эфир.</em>' : 'Твоя волна.<br><em>Твой Подольск.</em>';
+  const heroSubtitle = $('#radioHeroSubtitle');
+  if (heroSubtitle) heroSubtitle.textContent = winterActive
+    ? 'Праздничный музыкальный блок с особыми джинглами и зимней атмосферой города.'
+    : 'Выбирай трек, добавляй в избранное и лови настроение города — музыка сама попадёт в эфир.';
+  const stageCaption = $('#radioStageCaption');
+  if (stageCaption) stageCaption.innerHTML = winterActive
+    ? '<b>ЗИМНИЙ ВАЙБ</b><small>PODOLSK · NEW YEAR</small>'
+    : '<b>PODOLSK</b><small>RADIO · ON AIR</small>';
   if (livePill) {
     livePill.classList.toggle('is-live', !!track);
-    livePill.lastChild.textContent = advertisement ? 'РЕКЛАМА В ЭФИРЕ' : track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ';
+    livePill.lastChild.textContent = advertisement ? 'РЕКЛАМА В ЭФИРЕ' : winterActive && track ? '❄ ЗИМНИЙ ВАЙБ В ЭФИРЕ' : track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ';
   }
   if (stage) stage.classList.toggle('is-playing', !!track);
   const adButton = $('[data-radio-ad-play]', content);
@@ -726,7 +741,6 @@ function updateRadioHeroState(state) {
     adButton.disabled = DEMO || advertisement || radioLiveUi.advertisementBusy;
     adButton.innerHTML = `${radioIcon(advertisement ? 'signal' : 'megaphone')} ${advertisement ? 'Реклама звучит в эфире' : 'Включить сейчас'}`;
   }
-  const winterActive = !!(state && state.winterVibe);
   const winterCard = $('.radio-winter-card', content);
   if (winterCard) winterCard.classList.toggle('is-active', winterActive);
   const winterBadge = $('#radioWinterBadge');
@@ -3094,19 +3108,20 @@ async function viewRadio() {
     <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('history')}<div><span class="radio-mini-label">ПРОЗВУЧАЛО</span><h2>Недавно в эфире</h2><span class="small muted">Треки, которые уже играли</span></div></div><span class="radio-access">ПОСЛЕДНИЕ 20</span></div>
     <div class="radio-history-list" id="radioHistoryList">${historyRows || emptyBox('Эфир только начинается', 'Здесь появятся уже прозвучавшие композиции.')}</div>
   </section>`;
-  render(`<div class="radio-page">
+  render(`<div class="radio-page ${winterActive ? 'is-winter-vibe' : ''}">
     <section class="panel radio-intro">
       <div class="radio-cover-backdrop" id="radioCoverBackdrop" aria-hidden="true"><img id="radioCoverBackdropImage" alt=""></div>
+      <div class="radio-winter-snow" aria-hidden="true"></div>
       <div class="radio-intro-copy">
-        <span class="radio-eyebrow">${radioIcon('signal')} PODOLSK RP <i></i> RADIO</span>
-        <h1>Твоя волна.<br><em>Твой Подольск.</em></h1>
-        <p>Выбирай трек, добавляй в избранное и лови настроение города — музыка сама попадёт в эфир.</p>
-        <div class="radio-hero-meta"><span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span><span class="radio-listener-stat"><i></i><b id="radioListenerCountHome">${radioListenerLabel(player.listenerCount)}</b></span></div>
+        <span class="radio-eyebrow" id="radioHeroEyebrow">${radioIcon('signal')} ${winterActive ? 'PODOLSK RP <i></i> ❄ ЗИМНИЙ ВАЙБ' : 'PODOLSK RP <i></i> RADIO'}</span>
+        <h1 id="radioHeroTitle">${winterActive ? 'Зимний вайб.<br><em>Новогодний эфир.</em>' : 'Твоя волна.<br><em>Твой Подольск.</em>'}</h1>
+        <p id="radioHeroSubtitle">${winterActive ? 'Праздничный музыкальный блок с особыми джинглами и зимней атмосферой города.' : 'Выбирай трек, добавляй в избранное и лови настроение города — музыка сама попадёт в эфир.'}</p>
+        <div class="radio-hero-meta"><span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : winterActive && player.track ? '❄ ЗИМНИЙ ВАЙБ В ЭФИРЕ' : player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span><span class="radio-listener-stat"><i></i><b id="radioListenerCountHome">${radioListenerLabel(player.listenerCount)}</b></span></div>
       </div>
       <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
         <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
         <div class="radio-vinyl-wrap"><div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div></div>
-        <span class="radio-stage-caption"><b>PODOLSK</b><small>RADIO · ON AIR</small></span>
+        <span class="radio-stage-caption" id="radioStageCaption">${winterActive ? '<b>ЗИМНИЙ ВАЙБ</b><small>PODOLSK · NEW YEAR</small>' : '<b>PODOLSK</b><small>RADIO · ON AIR</small>'}</span>
       </div>
       <div class="radio-onair-grid">
         <article class="radio-onair-item radio-current-card" id="radioCurrentCard"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioCurrentSymbol">${radioIcon(currentIsAdvertisement ? 'megaphone' : currentIsJingle ? 'spark' : 'signal')}</span><span class="radio-onair-label" id="radioCurrentLabel">${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? currentIsJingle ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><i class="radio-onair-dot ${player.track ? 'is-live' : ''}" id="radioCurrentDot"></i></div><strong class="radio-current-title" id="radioCurrentTitle">${esc(player.track ? player.track.title : 'Ожидаем трек')}</strong><span class="radio-onair-detail" id="radioCurrentDetail">${esc(currentIsAdvertisement ? 'Рекламный ролик · тихая музыкальная подложка' : currentIsJingle ? 'Заставка перед композицией' : player.track && player.track.artist || 'Авто-Диджей')}</span></article>
