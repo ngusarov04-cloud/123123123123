@@ -9,6 +9,68 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+
+  /* ---------- наказания и синхронизация с игрой ---------- */
+  const PUNISHMENT_TYPES = new Set(['warn', 'mute', 'kick', 'jail', 'ban']);
+  function syncPunishmentExpiry(db) {
+    const now = Date.now();
+    for (const item of (db.punishments || [])) {
+      if (item.status === 'active' && item.expiresAt > 0 && item.expiresAt <= now) {
+        item.status = 'expired';
+      }
+    }
+  }
+  function findUserForPunishment(db, robloxNick, discordId) {
+    if (discordId && db.users && db.users[discordId]) return db.users[discordId];
+    const needle = String(robloxNick || '').trim().replace(/^@/, '').toLowerCase();
+    if (!needle) return null;
+    return Object.values(db.users || {}).find(u =>
+      !u.system && (
+        String(u.robloxNick || '').trim().toLowerCase() === needle ||
+        String(u.username || '').trim().toLowerCase() === needle
+      )
+    ) || null;
+  }
+  function queueGameCommand(db, action, item) {
+    db.gameCommands = db.gameCommands || [];
+    const seq = (db.seq = (db.seq || 1000) + 1);
+    db.gameCommands.push({
+      id: 'CMD-' + seq,
+      action,
+      robloxNick: item.robloxNick,
+      punishmentId: item.id,
+      type: item.type,
+      reason: item.reason,
+      durationMin: item.durationMin || 0,
+      expiresAt: item.expiresAt || 0,
+      issuedBy: item.issuedBy || 'Администрация',
+      ticketId: item.ticketId || '',
+      createdAt: Date.now(),
+      ackedAt: 0
+    });
+    if (db.gameCommands.length > 500) db.gameCommands = db.gameCommands.slice(-500);
+  }
+  function pubPunishment(item) {
+    return {
+      id: item.id,
+      robloxNick: item.robloxNick,
+      userId: item.userId || '',
+      type: item.type,
+      reason: item.reason,
+      durationMin: item.durationMin || 0,
+      expiresAt: item.expiresAt || 0,
+      issuedById: item.issuedById || '',
+      issuedBy: item.issuedBy || 'Администрация',
+      source: item.source || 'forum',
+      status: item.status || 'active',
+      revokedById: item.revokedById || '',
+      revokedBy: item.revokedBy || '',
+      revokedAt: item.revokedAt || 0,
+      revokeReason: item.revokeReason || '',
+      createdAt: item.createdAt
+    };
+  }
+
   /* ---------- права ---------- */
   const PERMS = {
     close: 'Закрывать и открывать темы',
@@ -115,6 +177,9 @@
       db.sections.push(JSON.parse(JSON.stringify(LEADER_RECRUITMENT_SECTION)));
     }
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
+    if (!Array.isArray(db.supportTickets)) db.supportTickets = [];
+    if (!Array.isArray(db.punishments)) db.punishments = [];
+    if (!Array.isArray(db.gameCommands)) db.gameCommands = [];
     if (!Array.isArray(db.radioTracks)) db.radioTracks = [];
     if (!Array.isArray(db.radioRequests)) db.radioRequests = [];
     db.radioRequests.forEach(request => { if (request.status === 'pending') request.status = 'approved'; });
@@ -140,7 +205,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSettings: { volume: 0.7 },
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSettings: { volume: 0.7 },
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
@@ -855,6 +920,244 @@
         '#/media');
       return { ok: true, submission: pubMedia(db, submission) };
     }
+
+    /* --- поддержка и тикеты --- */
+    const canSupportReview = u => !!u && !u.banned && highestRole(db, u).rank >= 80;
+    const pubTicket = t => {
+      const assignedUser = t.assignedToId ? db.users[t.assignedToId] : null;
+      return {
+        id: t.id,
+        catId: t.catId,
+        userId: t.userId,
+        authorName: t.authorName || nameOf(db.users[t.userId] || { username: 'Игрок' }),
+        robloxNick: t.robloxNick,
+        target: t.target || '',
+        incidentDate: t.incidentDate || '',
+        status: t.status,
+        verdict: t.verdict || '',
+        assignedToId: t.assignedToId || '',
+        assignedTo: assignedUser ? nameOf(assignedUser) : (t.assignedTo || ''),
+        createdAt: t.createdAt,
+        updatedAt: t.updatedAt || t.createdAt,
+        messages: (t.messages || []).slice(-100)
+      };
+    };
+    if (GET && p === '/support/tickets') {
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы открыть поддержку');
+      const review = canSupportReview(me);
+      const list = (db.supportTickets || [])
+        .filter(t => review || t.userId === me.id)
+        .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt))
+        .slice(0, 100)
+        .map(pubTicket);
+      return { canReview: review, meId: me.id, items: list };
+    }
+    if (method === 'POST' && p === '/support/tickets') {
+      checkWrite(db, me);
+      const catId = sanitize(body.catId || 'player_rule', 40) || 'player_rule';
+      const robloxNick = text(String(body.robloxNick || '').replace(/^@/, ''), 'Ник в Roblox', 2, 40);
+      const target = sanitize(body.target || '', 80);
+      const incidentDate = sanitize(body.incidentDate || '', 40);
+      const description = text(body.description, 'Описание', 5, 4000);
+      const now = Date.now();
+      const seq = (db.seq = (db.seq || 1000) + 1);
+      const id = 'T-' + seq;
+      const timeStr = new Date(now).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const ticket = {
+        id,
+        catId,
+        userId: me.id,
+        authorName: nameOf(me),
+        robloxNick,
+        target,
+        incidentDate,
+        status: 'open',
+        verdict: '',
+        assignedToId: '',
+        assignedTo: '',
+        createdAt: now,
+        updatedAt: now,
+        messages: [{ author: '@' + robloxNick, role: 'Игрок', isStaff: false, time: timeStr, ts: now, text: description }]
+      };
+      db.supportTickets = db.supportTickets || [];
+      db.supportTickets.push(ticket);
+      wrote(me);
+      Object.values(db.users).forEach(u => {
+        if (u.id !== me.id && canSupportReview(u)) {
+          notifyUser(db, u.id, 'support_new', 'Новый тикет #' + id, `${nameOf(me)} (@${robloxNick}) создал(а) обращение в поддержку.`, '#/support');
+        }
+      });
+      return { ok: true, ticket: pubTicket(ticket) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/support\/tickets\/([\w-]+)\/claim$/))) {
+      need(canSupportReview(me), 403, 'Только администрация может брать тикеты в работу');
+      const ticket = (db.supportTickets || []).find(t => t.id === m[1]);
+      need(ticket, 404, 'Тикет не найден');
+      need(ticket.status !== 'closed', 409, 'Тикет уже закрыт');
+      const now = Date.now();
+      const timeStr = new Date(now).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const actor = nameOf(me);
+      ticket.status = 'in_progress';
+      ticket.assignedToId = me.id;
+      ticket.assignedTo = actor;
+      ticket.updatedAt = now;
+      ticket.messages = ticket.messages || [];
+      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} взял(а) тикет в работу` });
+      if (ticket.userId !== me.id) {
+        notifyUser(db, ticket.userId, 'support_claimed', 'Тикет #' + ticket.id + ' взят в работу', `${actor} начал(а) рассмотрение вашего обращения.`, '#/support');
+      }
+      return { ok: true, ticket: pubTicket(ticket) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/support\/tickets\/([\w-]+)\/reply$/))) {
+      checkWrite(db, me);
+      const ticket = (db.supportTickets || []).find(t => t.id === m[1]);
+      need(ticket, 404, 'Тикет не найден');
+      const review = canSupportReview(me);
+      need(review || ticket.userId === me.id, 403, 'Нет доступа к этому тикету');
+      need(ticket.status !== 'closed', 409, 'Тикет закрыт');
+      const msgText = text(body.text, 'Сообщение', 1, 2000);
+      const now = Date.now();
+      const timeStr = new Date(now).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const actor = nameOf(me);
+      const asStaff = review && body.asStaff !== false;
+      ticket.messages = ticket.messages || [];
+      if (asStaff && ticket.status === 'open') {
+        ticket.status = 'in_progress';
+        ticket.assignedToId = me.id;
+        ticket.assignedTo = actor;
+        ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} взял(а) тикет в работу` });
+      }
+      ticket.messages.push({
+        author: asStaff ? actor : ('@' + ticket.robloxNick),
+        role: asStaff ? (highestRole(db, me).name || 'Администрация') : 'Игрок',
+        isStaff: asStaff,
+        time: timeStr,
+        ts: now,
+        text: msgText
+      });
+      ticket.updatedAt = now;
+      wrote(me);
+      if (asStaff && ticket.userId !== me.id) {
+        notifyUser(db, ticket.userId, 'support_reply', 'Ответ в тикете #' + ticket.id, `${actor}: ${msgText.slice(0, 90)}`, '#/support');
+      } else if (!asStaff && ticket.assignedToId && ticket.assignedToId !== me.id) {
+        notifyUser(db, ticket.assignedToId, 'support_reply', 'Новый ответ в тикете #' + ticket.id, `@${ticket.robloxNick}: ${msgText.slice(0, 90)}`, '#/support');
+      }
+      return { ok: true, ticket: pubTicket(ticket) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/support\/tickets\/([\w-]+)\/close$/))) {
+      need(canSupportReview(me), 403, 'Только администрация может закрывать тикеты');
+      const ticket = (db.supportTickets || []).find(t => t.id === m[1]);
+      need(ticket, 404, 'Тикет не найден');
+      const verdict = body.verdict === 'rejected' ? 'rejected' : 'approved';
+      const now = Date.now();
+      const timeStr = new Date(now).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const actor = nameOf(me);
+      ticket.status = 'closed';
+      ticket.verdict = verdict;
+      if (!ticket.assignedToId) { ticket.assignedToId = me.id; ticket.assignedTo = actor; }
+      ticket.updatedAt = now;
+      ticket.messages = ticket.messages || [];
+      ticket.messages.push({
+        author: 'Система',
+        isSystem: true,
+        time: timeStr,
+        ts: now,
+        text: verdict === 'approved' ? `${actor} одобрил(а) и закрыл(а) тикет` : `${actor} отклонил(а) и закрыл(а) тикет`
+      });
+      if (ticket.userId !== me.id) {
+        notifyUser(db, ticket.userId, 'support_closed', 'Тикет #' + ticket.id + ' закрыт',
+          verdict === 'approved' ? `${actor} одобрил(а) ваше обращение.` : `${actor} отклонил(а) ваше обращение.`, '#/support');
+      }
+      return { ok: true, ticket: pubTicket(ticket) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/support\/tickets\/([\w-]+)\/reopen$/))) {
+      need(canSupportReview(me), 403, 'Только администрация может переоткрывать тикеты');
+      const ticket = (db.supportTickets || []).find(t => t.id === m[1]);
+      need(ticket, 404, 'Тикет не найден');
+      const now = Date.now();
+      const timeStr = new Date(now).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const actor = nameOf(me);
+      ticket.status = 'in_progress';
+      ticket.verdict = '';
+      ticket.updatedAt = now;
+      ticket.messages = ticket.messages || [];
+      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} переоткрыл(а) тикет` });
+      return { ok: true, ticket: pubTicket(ticket) };
+    }
+
+    /* --- наказания (Форум <-> Discord <-> Игра) --- */
+    if (GET && p === '/punishments') {
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы открыть наказания');
+      syncPunishmentExpiry(db);
+      const canManage = canSupportReview(me);
+      const myNicks = new Set([me.robloxNick, me.username].filter(Boolean).map(v => String(v).trim().toLowerCase()));
+      const items = (db.punishments || [])
+        .filter(item => canManage || item.userId === me.id || myNicks.has(String(item.robloxNick || '').trim().toLowerCase()))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        .slice(0, 100)
+        .map(pubPunishment);
+      return { canManage, items };
+    }
+    if (method === 'POST' && p === '/punishments') {
+      need(canSupportReview(me), 403, 'Только администрация может выдавать наказания');
+      const robloxNick = text(String(body.robloxNick || '').replace(/^@/, ''), 'Ник в Roblox', 2, 40);
+      const type = String(body.type || 'warn').trim().toLowerCase();
+      need(PUNISHMENT_TYPES.has(type), 400, 'Неизвестный тип наказания');
+      const reason = text(body.reason, 'Причина', 3, 500);
+      const durationMin = Math.max(0, Math.min(525600, Math.floor(Number(body.durationMin) || 0)));
+      const ticketId = sanitize(body.ticketId || '', 24);
+      const now = Date.now();
+      const expiresAt = (type === 'ban' || type === 'mute' || type === 'jail') && durationMin > 0 ? now + durationMin * 60000 : 0;
+      const seq = (db.seq = (db.seq || 1000) + 1);
+      const targetUser = findUserForPunishment(db, robloxNick, body.discordId);
+      const item = {
+        id: 'P-' + seq,
+        robloxNick,
+        userId: targetUser ? targetUser.id : '',
+        type,
+        reason,
+        durationMin,
+        expiresAt,
+        issuedById: me.id,
+        issuedBy: nameOf(me),
+        ticketId,
+        source: 'forum',
+        status: type === 'kick' ? 'expired' : 'active',
+        revokedById: '',
+        revokedBy: '',
+        revokedAt: 0,
+        revokeReason: '',
+        createdAt: now
+      };
+      db.punishments = db.punishments || [];
+      db.punishments.push(item);
+      queueGameCommand(db, type, item);
+      wrote(me);
+      if (targetUser && targetUser.id !== me.id) {
+        const labels = { warn: 'Предупреждение', mute: 'Мут', kick: 'Кик', jail: 'Деморган', ban: 'Бан' };
+        notifyUser(db, targetUser.id, 'punishment_issued', `${labels[type]} (#${item.id})`, `Выдано ${nameOf(me)}: ${reason}`, '#/support');
+      }
+      return { ok: true, punishment: pubPunishment(item) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/punishments\/([\w-]+)\/revoke$/))) {
+      need(canSupportReview(me), 403, 'Только администрация может снимать наказания');
+      const item = (db.punishments || []).find(x => x.id === m[1]);
+      need(item, 404, 'Наказание не найдено');
+      need(item.status === 'active', 409, 'Наказание уже снято или истекло');
+      const revokeReason = sanitize(body.reason || 'Снято администрацией', 300);
+      item.status = 'revoked';
+      item.revokedById = me.id;
+      item.revokedBy = nameOf(me);
+      item.revokedAt = Date.now();
+      item.revokeReason = revokeReason;
+      const undoAction = item.type === 'ban' ? 'unban' : item.type === 'mute' ? 'unmute' : item.type === 'jail' ? 'release' : 'unwarn';
+      queueGameCommand(db, undoAction, item);
+      if (item.userId && item.userId !== me.id) {
+        notifyUser(db, item.userId, 'punishment_revoked', `Наказание #${item.id} снято`, `${nameOf(me)} снял(а) наказание: ${revokeReason}`, '#/support');
+      }
+      return { ok: true, punishment: pubPunishment(item) };
+    }
+
     if (method === 'DELETE' && (m = p.match(/^\/uploads\/([a-f0-9]{24})$/))) {
       need(me, 401, 'Войдите через Discord');
       const f = db.files && db.files[m[1]];
@@ -1358,6 +1661,10 @@
     canManageRadio,
     canHostRadio,
     createSystemNotification,
+    syncPunishmentExpiry,
+    queueGameCommand,
+    findUserForPunishment,
+    pubPunishment,
     MAX_ATT
   };
 });

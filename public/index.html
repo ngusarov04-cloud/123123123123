@@ -6975,19 +6975,16 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
         supState.loaded = true;
         if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl);
       } else if (err && err.status === 404) {
+        supState.mode = 'server';
         var hasSession = !!document.querySelector('#userbar details.menu, #userbar #logoutBtn, #userbar a[href^="#/player/"]') && !document.querySelector('#userbar a[href="#/login"]');
-        if (!hasSession) {
-          supState.mode = 'server';
-          supState.authRequired = true;
-          supState.canReview = false;
-          supState.tickets = [];
-        } else {
-          supState.mode = 'local';
-          supState.authRequired = false;
-          supState.canReview = !!document.querySelector('#userbar a[href^="#/admin/"]');
-          supState.tickets = loadTickets();
-        }
+        supState.authRequired = !hasSession;
+        supState.canReview = !!document.querySelector('#userbar a[href^="#/admin/"]');
+        supState.canManagePunishments = supState.canReview;
+        supState.tickets = [];
+        supState.punishments = [];
+        supState.serverOutdated = hasSession;
         supState.loaded = true;
+        if (hasSession && !silent && window.toast) window.toast('Сервер вернул 404: обновите public/core.js и server.js на хостинге', 'err');
         if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl);
       } else if (!silent && contentEl) {
         renderSupportUI(contentEl);
