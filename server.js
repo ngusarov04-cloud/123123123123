@@ -291,7 +291,9 @@ async function sendPunishmentWebhook(item, action) {
   const dur = item.durationMin > 0 ? `${item.durationMin} мин.` : (item.type === 'ban' || item.type === 'mute' || item.type === 'jail' ? 'Навсегда' : '—');
   const nick = String(item.robloxNick || '').replace(/^@/, '').trim();
   const actor = String(isRevoke ? item.revokedBy : item.issuedBy).slice(0, 80);
-  const ticketPart = item.ticketId ? ` · Тикет #${item.ticketId}` : '';
+  const cleanTicket = String(item.ticketId || '').trim().replace(/^#/, '');
+  const ticketUrl = `${BASE_URL}/#/support`;
+  const ticketPart = cleanTicket ? ` · [${cleanTicket}](<${ticketUrl}>)` : '';
   const durCmd = item.durationMin > 0 ? `${item.durationMin}м` : 'навсегда';
   const reasonText = String(isRevoke ? (item.revokeReason || 'Снято администрацией') : item.reason).slice(0, 400);
   let cmdLine = '';
@@ -307,25 +309,7 @@ async function sendPunishmentWebhook(item, action) {
     else if (item.type === 'jail') cmdLine = `p!деморган ${nick} ${durCmd} Выдача с форума (${actor})${ticketPart}: ${reasonText}`;
     else cmdLine = `p!варн ${nick} Выдача с форума (${actor})${ticketPart}: ${reasonText}`;
   }
-  const fields = [
-    { name: 'Игрок (Roblox)', value: `@${nick.slice(0, 80)}`, inline: true },
-    { name: 'Тип', value: labels[item.type] || item.type, inline: true },
-    { name: 'Срок', value: dur, inline: true },
-    { name: isRevoke ? 'Снял(а)' : 'Выдал(а)', value: actor, inline: true },
-    ...(item.ticketId ? [{ name: 'Тикет (жалоба)', value: `#${item.ticketId}`, inline: true }] : []),
-    { name: 'Причина', value: String(isRevoke ? (item.revokeReason || 'Снято администрацией') : item.reason).slice(0, 1000), inline: false }
-  ];
-  const payload = {
-    content: cmdLine,
-    embeds: [{
-      title: isRevoke ? `✅ Наказание #${item.id} снято` : `🛡️ Выдано наказание #${item.id}`,
-      url: `${BASE_URL}/#/support`,
-      color: isRevoke ? 0x22c55e : (item.type === 'ban' || item.type === 'kick' ? 0xef4444 : 0xf59e0b),
-      fields,
-      footer: { text: `Podolsk RP · Источник: ${item.source === 'game' ? 'Игра' : item.source === 'discord' ? 'Discord' : 'Форум'}` },
-      timestamp: new Date().toISOString()
-    }]
-  };
+  const payload = { content: cmdLine };
   try {
     const res = await fetch(PUNISHMENTS_WEBHOOK_URL, {
       method: 'POST',
@@ -699,6 +683,23 @@ async function authCallback(req, res, u) {
     if (rolesChanged) broadcast('notify');
     redirect(res, '/#/');
   } catch (e) { console.error('Ошибка входа через Discord:', e.message, e.data || ''); fail('failed'); }
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const key = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `${salt}:${key}`;
+}
+
+function verifyPassword(password, stored) {
+  const parts = String(stored || '').split(':');
+  if (parts.length !== 2) return false;
+  const [salt, hex] = parts;
+  try {
+    const derived = crypto.scryptSync(String(password), salt, 64);
+    const expected = Buffer.from(hex, 'hex');
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch { return false; }
 }
 
 /* ---------- SSE ---------- */
@@ -1394,6 +1395,36 @@ const server = http.createServer(async (req, res) => {
       if (sid) { delete db.sessions[sha(sid)]; scheduleSave(); }
       setCookie(res, 'sid', '', 0);
       return send(res, 200, { ok: true });
+    }
+    if (p === '/auth/register' && req.method === 'POST') {
+      if (rateLimit(ip, 'auth', LIMITS.authPerMin)) return send(res, 429, { error: 'Слишком много попыток' });
+      let body;
+      try { body = await readBody(req, LIMITS.jsonBodyBytes); } catch (e) { return send(res, 400, { error: e.message || 'Неверный формат данных' }); }
+      const password = String(body.password || '');
+      if (password.length < 6 || password.length > 128) return send(res, 400, { error: 'Пароль должен быть от 6 до 128 символов' });
+      try {
+        const user = Core.registerLocalUser(db, { username: body.username, email: body.email, passwordHash: hashPassword(password) });
+        createSession(res, user.id);
+        scheduleSave(); broadcast('change');
+        return send(res, 200, { ok: true, user: { id: user.id, username: user.username, displayName: user.displayName } });
+      } catch (e) {
+        return send(res, e.status || 400, { error: e.message || 'Ошибка регистрации' });
+      }
+    }
+    if (p === '/auth/login' && req.method === 'POST') {
+      if (rateLimit(ip, 'auth', LIMITS.authPerMin)) return send(res, 429, { error: 'Слишком много попыток' });
+      let body;
+      try { body = await readBody(req, LIMITS.jsonBodyBytes); } catch (e) { return send(res, 400, { error: e.message || 'Неверный формат данных' }); }
+      const ident = String(body.identifier || body.email || body.username || '').trim();
+      const password = String(body.password || '');
+      if (!ident || !password) return send(res, 400, { error: 'Введите логин/email и пароль' });
+      const user = Core.findLocalUser(db, ident);
+      if (!user || !verifyPassword(password, user.passwordHash)) return send(res, 401, { error: 'Неверный email, логин или пароль' });
+      if (user.banned) return send(res, 403, { error: 'Аккаунт заблокирован' });
+      user.lastLogin = Date.now();
+      createSession(res, user.id);
+      scheduleSave();
+      return send(res, 200, { ok: true, user: { id: user.id, username: user.username, displayName: user.displayName } });
     }
 
     /* ── API ── */

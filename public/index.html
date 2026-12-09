@@ -7104,41 +7104,6 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
     return [{ id: 'P-1012', robloxNick: 'Podolsk_Driver99', type: 'warn', reason: 'Нарушение правил парковки у отдела полиции', durationMin: 0, issuedBy: 'Администратор', source: 'game', status: 'active', createdAt: 'Сегодня, 14:10' }];
   }
   function saveLocalPunishments(list) { try { localStorage.setItem('prp_punishments_v1', JSON.stringify(list)); } catch (e) {} }
-  function formatPunCmd(pm) {
-    var nick = String(pm.robloxNick || '').trim().replace(/^@/, '');
-    var actor = String((pm.status === 'revoked' ? pm.revokedBy : pm.issuedBy) || 'Форум').trim();
-    var ticketPart = pm.ticketId ? (' · Тикет #' + String(pm.ticketId).replace(/^#/, '')) : '';
-    var reasonText = String((pm.status === 'revoked' ? (pm.revokeReason || 'Снято администрацией') : pm.reason) || '').trim();
-    if (pm.status === 'revoked') {
-      if (pm.type === 'ban') return 'p!разбан ' + nick + ' Снято с форума (' + actor + ')' + ticketPart + ': ' + reasonText;
-      if (pm.type === 'mute') return 'p!размут ' + nick + ' Снято с форума (' + actor + ')' + ticketPart;
-      if (pm.type === 'jail') return 'p!выпустить ' + nick + ' Снято с форума (' + actor + ')' + ticketPart + ': ' + reasonText;
-      return 'p!снятьварны ' + nick + ' Снято с форума (' + actor + ')' + ticketPart;
-    }
-    var durCmd = pm.durationMin > 0 ? (pm.durationMin + 'м') : 'навсегда';
-    if (pm.type === 'ban') return 'p!бан ' + nick + ' ' + durCmd + ' Выдача с форума (' + actor + ')' + ticketPart + ': ' + reasonText;
-    if (pm.type === 'mute') return 'p!мут ' + nick + ' ' + durCmd + ' Выдача с форума (' + actor + ')' + ticketPart + ': ' + reasonText;
-    if (pm.type === 'kick') return 'p!кик ' + nick + ' Выдача с форума (' + actor + ')' + ticketPart + ': ' + reasonText;
-    if (pm.type === 'jail') return 'p!деморган ' + nick + ' ' + durCmd + ' Выдача с форума (' + actor + ')' + ticketPart + ': ' + reasonText;
-    return 'p!варн ' + nick + ' Выдача с форума (' + actor + ')' + ticketPart + ': ' + reasonText;
-  }
-  function copyPunText(txt) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(txt).catch(function() {
-        var ta = document.createElement('textarea');
-        ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); } catch (e) {}
-        ta.remove();
-      });
-    }
-    var ta = document.createElement('textarea');
-    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } catch (e) {}
-    ta.remove();
-    return Promise.resolve();
-  }
   function formatSupDate(ts) {
     if (!ts) return '';
     if (typeof ts === 'string') return ts;
@@ -7339,27 +7304,22 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
         : '<div class="sup-pun-list">' + punishments.map(function(pm) {
             var durText = pm.durationMin > 0 ? (pm.durationMin + ' мин.') : (pm.type === 'ban' || pm.type === 'mute' || pm.type === 'jail' ? 'Навсегда' : 'Разовое');
             var srcText = pm.source === 'game' ? 'Игра' : (pm.source === 'discord' ? 'Discord' : 'Форум');
-            var punCmd = canManagePun ? formatPunCmd(pm) : '';
-            var leftFoot = canManagePun
-              ? '<button type="button" class="sup-btn" data-pun-copy="' + escHtml(punCmd) + '">Копировать команду</button>'
-              : '<span></span>';
             var rightFoot = '';
             if (pm.status === 'active') {
               rightFoot = canManagePun
                 ? '<button type="button" class="sup-btn danger" data-pun-revoke="' + escHtml(pm.id) + '">Снять наказание</button>'
                 : '<button type="button" class="sup-btn primary" data-pun-appeal="' + escHtml(pm.id) + '">Обжаловать</button>';
             }
-            var footHtml = (canManagePun || rightFoot) ? '<div class="sup-pun-foot">' + leftFoot + rightFoot + '</div>' : '';
+            var footHtml = rightFoot ? '<div class="sup-pun-foot"><span></span>' + rightFoot + '</div>' : '';
             return '<div class="sup-pun-card">' +
               '<div class="sup-pun-top"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="sup-id">#' + escHtml(pm.id) + '</span><span class="sup-pun-type ' + escHtml(pm.type) + '">' + escHtml(punTypeLabel[pm.type] || pm.type) + '</span>' + punStatusLabel(pm.status) + '</div><span class="sup-msg-time">' + escHtml(formatSupDate(pm.createdAt)) + '</span></div>' +
               '<div class="sup-pun-reason">' + escHtml(pm.reason) + '</div>' +
               '<div class="sup-pun-meta"><span>Roblox: @' + escHtml(pm.robloxNick) + '</span><span>·</span><span>Срок: ' + escHtml(durText) + '</span><span>·</span><span>Выдал: ' + escHtml(pm.issuedBy) + '</span><span>·</span><span>Источник: ' + escHtml(srcText) + '</span>' + (pm.ticketId ? '<span>·</span><span>Тикет #' + escHtml(pm.ticketId) + '</span>' : '') + '</div>' +
               (pm.status === 'revoked' && pm.revokedBy ? '<div class="sup-pun-meta">Снято: ' + escHtml(pm.revokedBy) + (pm.revokeReason ? ' (' + escHtml(pm.revokeReason) + ')' : '') + '</div>' : '') +
-              (punCmd ? '<div class="sup-pun-cmd"><code>' + escHtml(punCmd) + '</code></div>' : '') +
               footHtml +
               '</div>';
           }).join('') + '</div>';
-      detailHtml = '<div class="sup-detail-anim"><div class="sup-pun-bar"><div><h2>Наказания</h2><div class="sup-head-sub">Форум · Команда для Discord / игры</div></div>' +
+      detailHtml = '<div class="sup-detail-anim"><div class="sup-pun-bar"><div><h2>Наказания</h2><div class="sup-head-sub">Форум · Отправка в Discord и учёт наказаний</div></div>' +
         (canManagePun ? '<div class="sup-pun-actions"><button type="button" class="sup-btn" id="supPunTestWhBtn">Проверить вебхук</button><button type="button" class="sup-create-btn" id="supPunIssueBtn">+ Выдать наказание</button></div>' : '') +
         '</div>' + punCards + '</div>';
     } else if (!selected) {
@@ -7446,14 +7406,6 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
           .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка вебхука', 'err'); });
         return;
       }
-      var copyBtn = e.target.closest('[data-pun-copy]');
-      if (copyBtn) {
-        var cmdTxt = copyBtn.getAttribute('data-pun-copy') || '';
-        copyPunText(cmdTxt).then(function() {
-          if (window.toast) window.toast('Команда скопирована: ' + cmdTxt, 'ok');
-        });
-        return;
-      }
       var revBtn = e.target.closest('[data-pun-revoke]');
       if (revBtn) {
         var pid = revBtn.getAttribute('data-pun-revoke');
@@ -7461,20 +7413,16 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
         if (rsn === null) return;
         if (supState.mode === 'server') {
           supApi('POST', '/punishments/' + encodeURIComponent(pid) + '/revoke', { reason: rsn })
-            .then(function(res) {
-              var pm = (res && res.punishment) || (supState.punishments || []).filter(function(x) { return x.id === pid; })[0];
-              if (pm) copyPunText(formatPunCmd(Object.assign({}, pm, { status: 'revoked', revokeReason: rsn })));
-              if (window.toast) window.toast('Наказание #' + pid + ' снято · команда скопирована', 'ok');
+            .then(function() {
+              if (window.toast) window.toast('Наказание #' + pid + ' снято', 'ok');
               return refreshSupportFromServer(contentEl, false);
             })
             .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка', 'err'); });
         } else {
           var plist = loadLocalPunishments();
-          var targetPm = null;
-          plist.forEach(function(x) { if (x.id === pid) { x.status = 'revoked'; x.revokedBy = 'Администратор'; x.revokeReason = rsn; targetPm = x; } });
+          plist.forEach(function(x) { if (x.id === pid) { x.status = 'revoked'; x.revokedBy = 'Администратор'; x.revokeReason = rsn; } });
           saveLocalPunishments(plist); supState.punishments = plist;
-          if (targetPm) copyPunText(formatPunCmd(targetPm));
-          if (window.toast) window.toast('Наказание #' + pid + ' снято · команда скопирована', 'ok');
+          if (window.toast) window.toast('Наказание #' + pid + ' снято', 'ok');
           renderSupportUI(contentEl);
         }
         return;
@@ -7617,11 +7565,9 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
         reason: document.getElementById('punReason').value.trim()
       };
       if (supState.mode === 'server') {
-        supApi('POST', '/punishments', payload).then(function(res) {
+        supApi('POST', '/punishments', payload).then(function() {
           closeSupportModal();
-          var pm = (res && res.punishment) || Object.assign({}, payload, { issuedBy: 'Форум', status: 'active' });
-          copyPunText(formatPunCmd(pm));
-          if (window.toast) window.toast('Наказание выдано · команда скопирована в буфер', 'ok');
+          if (window.toast) window.toast('Наказание выдано и отправлено в Discord', 'ok');
           return refreshSupportFromServer(contentEl, false);
         }).catch(function(err) {
           if (window.toast) window.toast(err.message || 'Ошибка', 'err');
@@ -7633,8 +7579,7 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
       plist.unshift(newPm);
       saveLocalPunishments(plist);
       supState.punishments = plist;
-      copyPunText(formatPunCmd(newPm));
-      if (window.toast) window.toast('Наказание выдано · команда скопирована в буфер', 'ok');
+      if (window.toast) window.toast('Наказание выдано', 'ok');
       closeSupportModal();
       renderSupportUI(contentEl);
     });
