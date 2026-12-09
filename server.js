@@ -282,17 +282,37 @@ async function publishMediaSubmission(submission) {
 
 async function sendPunishmentWebhook(item, action) {
   if (!PUNISHMENTS_WEBHOOK_URL || !item) return;
-  const labels = { warn: 'Предупреждение', mute: 'Мут', kick: 'Кик', ban: 'Бан' };
+  const labels = { warn: 'Предупреждение', mute: 'Мут', kick: 'Кик', jail: 'Деморган', ban: 'Бан' };
   const isRevoke = action === 'revoked';
-  const dur = item.durationMin > 0 ? `${item.durationMin} мин.` : (item.type === 'ban' || item.type === 'mute' ? 'Навсегда' : '—');
+  const dur = item.durationMin > 0 ? `${item.durationMin} мин.` : (item.type === 'ban' || item.type === 'mute' || item.type === 'jail' ? 'Навсегда' : '—');
+  const nick = String(item.robloxNick || '').replace(/^@/, '').trim();
+  const actor = String(isRevoke ? item.revokedBy : item.issuedBy).slice(0, 80);
+  const ticketPart = item.ticketId ? ` · Тикет #${item.ticketId}` : '';
+  const durCmd = item.durationMin > 0 ? `${item.durationMin}м` : 'навсегда';
+  const reasonText = String(isRevoke ? (item.revokeReason || 'Снято администрацией') : item.reason).slice(0, 400);
+  let cmdLine = '';
+  if (isRevoke) {
+    if (item.type === 'ban') cmdLine = `p!разбан ${nick} Снято с форума (${actor})${ticketPart}: ${reasonText}`;
+    else if (item.type === 'mute') cmdLine = `p!размут ${nick} Снято с форума (${actor})${ticketPart}`;
+    else if (item.type === 'jail') cmdLine = `p!выпустить ${nick} Снято с форума (${actor})${ticketPart}: ${reasonText}`;
+    else cmdLine = `p!снятьварны ${nick} Снято с форума (${actor})${ticketPart}`;
+  } else {
+    if (item.type === 'ban') cmdLine = `p!бан ${nick} ${durCmd} Выдача с форума (${actor})${ticketPart}: ${reasonText}`;
+    else if (item.type === 'mute') cmdLine = `p!мут ${nick} ${durCmd} Выдача с форума (${actor})${ticketPart}: ${reasonText}`;
+    else if (item.type === 'kick') cmdLine = `p!кик ${nick} Выдача с форума (${actor})${ticketPart}: ${reasonText}`;
+    else if (item.type === 'jail') cmdLine = `p!деморган ${nick} ${durCmd} Выдача с форума (${actor})${ticketPart}: ${reasonText}`;
+    else cmdLine = `p!варн ${nick} Выдача с форума (${actor})${ticketPart}: ${reasonText}`;
+  }
   const fields = [
-    { name: 'Игрок (Roblox)', value: `@${String(item.robloxNick || '').slice(0, 80)}`, inline: true },
+    { name: 'Игрок (Roblox)', value: `@${nick.slice(0, 80)}`, inline: true },
     { name: 'Тип', value: labels[item.type] || item.type, inline: true },
     { name: 'Срок', value: dur, inline: true },
-    { name: isRevoke ? 'Снял(а)' : 'Выдал(а)', value: String(isRevoke ? item.revokedBy : item.issuedBy).slice(0, 80), inline: true },
+    { name: isRevoke ? 'Снял(а)' : 'Выдал(а)', value: actor, inline: true },
+    ...(item.ticketId ? [{ name: 'Тикет (жалоба)', value: `#${item.ticketId}`, inline: true }] : []),
     { name: 'Причина', value: String(isRevoke ? (item.revokeReason || 'Снято администрацией') : item.reason).slice(0, 1000), inline: false }
   ];
   const payload = {
+    content: cmdLine,
     embeds: [{
       title: isRevoke ? `✅ Наказание #${item.id} снято` : `🛡️ Выдано наказание #${item.id}`,
       color: isRevoke ? 0x22c55e : (item.type === 'ban' || item.type === 'kick' ? 0xef4444 : 0xf59e0b),
@@ -1456,7 +1476,7 @@ const server = http.createServer(async (req, res) => {
           const robloxNick = String(body.robloxNick || '').trim().replace(/^@/, '').slice(0, 40);
           const type = String(body.type || 'warn').trim().toLowerCase();
           const reason = String(body.reason || '').trim().slice(0, 500);
-          if (robloxNick.length < 2 || !['warn', 'mute', 'kick', 'ban'].includes(type) || reason.length < 2) {
+          if (robloxNick.length < 2 || !['warn', 'mute', 'kick', 'jail', 'ban'].includes(type) || reason.length < 2) {
             return send(res, 400, { error: 'Неверные параметры наказания' });
           }
           const durationMin = Math.max(0, Math.min(525600, Math.floor(Number(body.durationMin) || 0)));
@@ -1470,7 +1490,7 @@ const server = http.createServer(async (req, res) => {
             type,
             reason,
             durationMin,
-            expiresAt: (type === 'ban' || type === 'mute') && durationMin > 0 ? now + durationMin * 60000 : 0,
+            expiresAt: (type === 'ban' || type === 'mute' || type === 'jail') && durationMin > 0 ? now + durationMin * 60000 : 0,
             issuedById: '',
             issuedBy: String(body.issuedBy || 'Сервер').slice(0, 60),
             source: body.source === 'discord' ? 'discord' : 'game',

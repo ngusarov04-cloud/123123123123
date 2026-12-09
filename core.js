@@ -11,7 +11,7 @@
 
 
   /* ---------- наказания и синхронизация с игрой ---------- */
-  const PUNISHMENT_TYPES = new Set(['warn', 'mute', 'kick', 'ban']);
+  const PUNISHMENT_TYPES = new Set(['warn', 'mute', 'kick', 'jail', 'ban']);
   function syncPunishmentExpiry(db) {
     const now = Date.now();
     for (const item of (db.punishments || [])) {
@@ -44,6 +44,7 @@
       durationMin: item.durationMin || 0,
       expiresAt: item.expiresAt || 0,
       issuedBy: item.issuedBy || 'Администрация',
+      ticketId: item.ticketId || '',
       createdAt: Date.now(),
       ackedAt: 0
     });
@@ -1104,8 +1105,9 @@
       need(PUNISHMENT_TYPES.has(type), 400, 'Неизвестный тип наказания');
       const reason = text(body.reason, 'Причина', 3, 500);
       const durationMin = Math.max(0, Math.min(525600, Math.floor(Number(body.durationMin) || 0)));
+      const ticketId = sanitize(body.ticketId || '', 24);
       const now = Date.now();
-      const expiresAt = (type === 'ban' || type === 'mute') && durationMin > 0 ? now + durationMin * 60000 : 0;
+      const expiresAt = (type === 'ban' || type === 'mute' || type === 'jail') && durationMin > 0 ? now + durationMin * 60000 : 0;
       const seq = (db.seq = (db.seq || 1000) + 1);
       const targetUser = findUserForPunishment(db, robloxNick, body.discordId);
       const item = {
@@ -1118,6 +1120,7 @@
         expiresAt,
         issuedById: me.id,
         issuedBy: nameOf(me),
+        ticketId,
         source: 'forum',
         status: type === 'kick' ? 'expired' : 'active',
         revokedById: '',
@@ -1131,7 +1134,7 @@
       queueGameCommand(db, type, item);
       wrote(me);
       if (targetUser && targetUser.id !== me.id) {
-        const labels = { warn: 'Предупреждение', mute: 'Мут', kick: 'Кик', ban: 'Бан' };
+        const labels = { warn: 'Предупреждение', mute: 'Мут', kick: 'Кик', jail: 'Деморган', ban: 'Бан' };
         notifyUser(db, targetUser.id, 'punishment_issued', `${labels[type]} (#${item.id})`, `Выдано ${nameOf(me)}: ${reason}`, '#/support');
       }
       return { ok: true, punishment: pubPunishment(item) };
@@ -1147,7 +1150,7 @@
       item.revokedBy = nameOf(me);
       item.revokedAt = Date.now();
       item.revokeReason = revokeReason;
-      const undoAction = item.type === 'ban' ? 'unban' : item.type === 'mute' ? 'unmute' : 'unwarn';
+      const undoAction = item.type === 'ban' ? 'unban' : item.type === 'mute' ? 'unmute' : item.type === 'jail' ? 'release' : 'unwarn';
       queueGameCommand(db, undoAction, item);
       if (item.userId && item.userId !== me.id) {
         notifyUser(db, item.userId, 'punishment_revoked', `Наказание #${item.id} снято`, `${nameOf(me)} снял(а) наказание: ${revokeReason}`, '#/support');
