@@ -10,7 +10,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="5d0dee209e4b7a59===
+  <style data-stitch-css-vh="ceda13c9d186fbb9===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -1638,37 +1638,137 @@ button.primary:hover:not(:disabled) {
   padding: clamp(16px, 2vw, 22px);
 }
 .radio-page .radio-library:has(.radio-track) {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
-  max-height: 480px; overflow-y: auto; overscroll-behavior: contain;
-  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  display: flex; flex-direction: column; gap: 8px;
 }
-.radio-page .radio-library:has(.radio-track) &gt; .radio-section-title {
-  grid-column: 1 / -1; position: sticky; top: 0; z-index: 3;
-  margin: -16px -22px 4px; padding: 14px 22px 12px;
-  background: var(--surface); border-bottom: 1px solid var(--border);
+.radio-page .radio-library &gt; .radio-section-title {
+  margin: 0 0 8px; padding: 0 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.radio-lib-search-wrap {
+  position: relative; margin-bottom: 6px;
+}
+.radio-lib-search-wrap .material-symbols-outlined {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  font-size: 18px; color: var(--text-dim); pointer-events: none;
+}
+.radio-lib-search {
+  width: 100%; height: 38px; padding: 0 12px 0 36px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg); color: var(--text); font-size: 13px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.radio-lib-search:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-bg);
 }
 .radio-page .radio-library .radio-track {
-  margin: 0; padding: 13px 14px;
-  border: 1px solid var(--border); border-radius: 13px;
+  margin: 0; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 12px;
   background: var(--bg);
-  animation: wowRise .24s ease both;
+  transition: border-color .18s ease, background .18s ease;
+}
+.radio-page .radio-library .radio-track:hover {
+  transform: none;
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--bg));
 }
 .radio-page .radio-library .radio-track-head {
-  flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 0;
+  display: flex; align-items: center; flex-wrap: nowrap; gap: 12px; margin-bottom: 0;
+}
+.radio-page .radio-library .radio-track-art {
+  width: 44px; height: 44px; flex: 0 0 44px; border-radius: 10px;
 }
 .radio-page .radio-library .radio-track-info {
-  flex: 1 1 180px; min-width: 0;
+  flex: 1 1 auto; min-width: 0;
 }
 .radio-page .radio-library .radio-track-info h3 {
-  font-size: 13.5px; line-height: 1.3; margin-bottom: 3px;
+  font-size: 13.5px; line-height: 1.3; margin: 0 0 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.radio-page .radio-library .radio-track-actions {
-  width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
-  gap: 6px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+.radio-page .radio-library .radio-track-info .small {
+  font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-@media (max-width: 860px) {
-  .radio-page .radio-library:has(.radio-track) { grid-template-columns: 1fr; max-height: 440px; }
-  .radio-page .radio-library:has(.radio-track) &gt; .radio-section-title { margin: -16px -16px 4px; padding: 12px 16px; }
+.radio-page .radio-library .radio-cover-select,
+.radio-page .radio-library .radio-play-all {
+  height: 34px; padding: 0 12px; border-radius: 9px;
+  font-size: 12px; font-weight: 700; white-space: nowrap; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.radio-page .radio-library .radio-cover-select {
+  background: var(--surface); border: 1px solid var(--border); color: var(--text-muted);
+}
+.radio-page .radio-library .radio-cover-select:hover {
+  color: var(--text); border-color: var(--border-hi); background: var(--surface-2);
+}
+.radio-page .radio-library .radio-delete {
+  width: 34px; height: 34px; flex: 0 0 34px;
+}
+@media (max-width: 760px) {
+  .radio-page .radio-library .radio-track-head { flex-wrap: wrap; gap: 10px; }
+  .radio-page .radio-library .radio-track-info { flex: 1 1 calc(100% - 60px); }
+  .radio-page .radio-library .radio-cover-select { margin-left: auto; }
+}
+
+.radio-page .radio-upload-panel,
+.radio-page .radio-submission-review-panel,
+.radio-page .radio-reports-panel {
+  padding: clamp(16px, 2vw, 22px);
+}
+.radio-page .radio-upload-panel &gt; .radio-section-title,
+.radio-page .radio-submission-review-panel &gt; .radio-section-title,
+.radio-page .radio-reports-panel &gt; .radio-section-title {
+  margin: 0 0 14px; padding: 0 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.radio-page .radio-upload-form { gap: 12px; }
+.radio-page .radio-upload-drop {
+  padding: 12px 14px; border-radius: 12px;
+  background: var(--bg); border-color: color-mix(in srgb, var(--border-hi) 80%, transparent);
+}
+.radio-page .radio-upload-drop:hover {
+  border-color: var(--accent); background: color-mix(in srgb, var(--accent-bg) 30%, var(--bg));
+}
+.radio-page .radio-upload-field input {
+  height: 38px; border-radius: 10px; background: var(--bg);
+}
+.radio-page .radio-upload-submit {
+  padding-top: 12px; border-top: 1px solid var(--border);
+}
+.radio-page .radio-upload-submit .primary {
+  min-height: 38px; border-radius: 10px; font-size: 13px;
+}
+.radio-page .radio-submission-review-list,
+.radio-page .radio-report-list {
+  display: flex; flex-direction: column; gap: 8px; max-height: none; overflow: visible;
+}
+.radio-page .radio-review-submission,
+.radio-page .radio-report-row {
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg); margin: 0;
+}
+.radio-page .radio-review-submission-info strong,
+.radio-page .radio-report-info strong {
+  font-size: 13.5px; color: var(--text);
+}
+.radio-page .radio-review-actions {
+  display: flex; align-items: center; gap: 6px;
+}
+.radio-page .radio-review-actions button,
+.radio-page .radio-report-row button {
+  height: 34px; padding: 0 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
+}
+.radio-page .radio-review-reason input {
+  min-height: 34px; height: 34px; border-radius: 9px; background: var(--surface);
+}
+.radio-mic-policy-warn {
+  margin-top: 10px; padding: 9px 11px;
+  border: 1px solid rgba(248, 81, 73, .38); border-radius: 10px;
+  background: rgba(248, 81, 73, .08); color: #fca5a5;
+  font-size: 11.5px; line-height: 1.45;
+  display: flex; align-items: flex-start; gap: 8px;
+}
+.radio-mic-policy-warn .material-symbols-outlined {
+  font-size: 17px; color: var(--danger); flex-shrink: 0; margin-top: 1px;
 }
 
 /* ===== красивое оформление раздела ПРАВИЛА ===== */
@@ -3794,37 +3894,137 @@ button.primary:hover:not(:disabled) {
   padding: clamp(16px, 2vw, 22px);
 }
 .radio-page .radio-library:has(.radio-track) {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
-  max-height: 480px; overflow-y: auto; overscroll-behavior: contain;
-  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  display: flex; flex-direction: column; gap: 8px;
 }
-.radio-page .radio-library:has(.radio-track) > .radio-section-title {
-  grid-column: 1 / -1; position: sticky; top: 0; z-index: 3;
-  margin: -16px -22px 4px; padding: 14px 22px 12px;
-  background: var(--surface); border-bottom: 1px solid var(--border);
+.radio-page .radio-library > .radio-section-title {
+  margin: 0 0 8px; padding: 0 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.radio-lib-search-wrap {
+  position: relative; margin-bottom: 6px;
+}
+.radio-lib-search-wrap .material-symbols-outlined {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  font-size: 18px; color: var(--text-dim); pointer-events: none;
+}
+.radio-lib-search {
+  width: 100%; height: 38px; padding: 0 12px 0 36px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--bg); color: var(--text); font-size: 13px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.radio-lib-search:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-bg);
 }
 .radio-page .radio-library .radio-track {
-  margin: 0; padding: 13px 14px;
-  border: 1px solid var(--border); border-radius: 13px;
+  margin: 0; padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 12px;
   background: var(--bg);
-  animation: wowRise .24s ease both;
+  transition: border-color .18s ease, background .18s ease;
+}
+.radio-page .radio-library .radio-track:hover {
+  transform: none;
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--bg));
 }
 .radio-page .radio-library .radio-track-head {
-  flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 0;
+  display: flex; align-items: center; flex-wrap: nowrap; gap: 12px; margin-bottom: 0;
+}
+.radio-page .radio-library .radio-track-art {
+  width: 44px; height: 44px; flex: 0 0 44px; border-radius: 10px;
 }
 .radio-page .radio-library .radio-track-info {
-  flex: 1 1 180px; min-width: 0;
+  flex: 1 1 auto; min-width: 0;
 }
 .radio-page .radio-library .radio-track-info h3 {
-  font-size: 13.5px; line-height: 1.3; margin-bottom: 3px;
+  font-size: 13.5px; line-height: 1.3; margin: 0 0 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.radio-page .radio-library .radio-track-actions {
-  width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
-  gap: 6px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+.radio-page .radio-library .radio-track-info .small {
+  font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-@media (max-width: 860px) {
-  .radio-page .radio-library:has(.radio-track) { grid-template-columns: 1fr; max-height: 440px; }
-  .radio-page .radio-library:has(.radio-track) > .radio-section-title { margin: -16px -16px 4px; padding: 12px 16px; }
+.radio-page .radio-library .radio-cover-select,
+.radio-page .radio-library .radio-play-all {
+  height: 34px; padding: 0 12px; border-radius: 9px;
+  font-size: 12px; font-weight: 700; white-space: nowrap; flex-shrink: 0;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.radio-page .radio-library .radio-cover-select {
+  background: var(--surface); border: 1px solid var(--border); color: var(--text-muted);
+}
+.radio-page .radio-library .radio-cover-select:hover {
+  color: var(--text); border-color: var(--border-hi); background: var(--surface-2);
+}
+.radio-page .radio-library .radio-delete {
+  width: 34px; height: 34px; flex: 0 0 34px;
+}
+@media (max-width: 760px) {
+  .radio-page .radio-library .radio-track-head { flex-wrap: wrap; gap: 10px; }
+  .radio-page .radio-library .radio-track-info { flex: 1 1 calc(100% - 60px); }
+  .radio-page .radio-library .radio-cover-select { margin-left: auto; }
+}
+
+.radio-page .radio-upload-panel,
+.radio-page .radio-submission-review-panel,
+.radio-page .radio-reports-panel {
+  padding: clamp(16px, 2vw, 22px);
+}
+.radio-page .radio-upload-panel > .radio-section-title,
+.radio-page .radio-submission-review-panel > .radio-section-title,
+.radio-page .radio-reports-panel > .radio-section-title {
+  margin: 0 0 14px; padding: 0 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.radio-page .radio-upload-form { gap: 12px; }
+.radio-page .radio-upload-drop {
+  padding: 12px 14px; border-radius: 12px;
+  background: var(--bg); border-color: color-mix(in srgb, var(--border-hi) 80%, transparent);
+}
+.radio-page .radio-upload-drop:hover {
+  border-color: var(--accent); background: color-mix(in srgb, var(--accent-bg) 30%, var(--bg));
+}
+.radio-page .radio-upload-field input {
+  height: 38px; border-radius: 10px; background: var(--bg);
+}
+.radio-page .radio-upload-submit {
+  padding-top: 12px; border-top: 1px solid var(--border);
+}
+.radio-page .radio-upload-submit .primary {
+  min-height: 38px; border-radius: 10px; font-size: 13px;
+}
+.radio-page .radio-submission-review-list,
+.radio-page .radio-report-list {
+  display: flex; flex-direction: column; gap: 8px; max-height: none; overflow: visible;
+}
+.radio-page .radio-review-submission,
+.radio-page .radio-report-row {
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--bg); margin: 0;
+}
+.radio-page .radio-review-submission-info strong,
+.radio-page .radio-report-info strong {
+  font-size: 13.5px; color: var(--text);
+}
+.radio-page .radio-review-actions {
+  display: flex; align-items: center; gap: 6px;
+}
+.radio-page .radio-review-actions button,
+.radio-page .radio-report-row button {
+  height: 34px; padding: 0 12px; border-radius: 9px; font-size: 12px; font-weight: 700;
+}
+.radio-page .radio-review-reason input {
+  min-height: 34px; height: 34px; border-radius: 9px; background: var(--surface);
+}
+.radio-mic-policy-warn {
+  margin-top: 10px; padding: 9px 11px;
+  border: 1px solid rgba(248, 81, 73, .38); border-radius: 10px;
+  background: rgba(248, 81, 73, .08); color: #fca5a5;
+  font-size: 11.5px; line-height: 1.45;
+  display: flex; align-items: flex-start; gap: 8px;
+}
+.radio-mic-policy-warn .material-symbols-outlined {
+  font-size: 17px; color: var(--danger); flex-shrink: 0; margin-top: 1px;
 }
 
 /* ===== красивое оформление раздела ПРАВИЛА ===== */
@@ -4527,6 +4727,17 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 </script>
 <script>
 (function() {
+  function isMicPolicyBlocked() {
+    try {
+      if (document.permissionsPolicy && typeof document.permissionsPolicy.allowsFeature === 'function') {
+        return !document.permissionsPolicy.allowsFeature('microphone');
+      }
+      if (document.featurePolicy && typeof document.featurePolicy.allowsFeature === 'function') {
+        return !document.featurePolicy.allowsFeature('microphone');
+      }
+    } catch (e) {}
+    return false;
+  }
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !navigator.mediaDevices._prpWrapped) {
     navigator.mediaDevices._prpWrapped = true;
     var origGUM = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
@@ -4534,6 +4745,14 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
       return origGUM(constraints).catch(function(err) {
         if (constraints && typeof constraints.audio === 'object' && (err.name === 'OverconstrainedError' || err.name === 'ConstraintNotSatisfiedError')) {
           return origGUM({ audio: true, video: false });
+        }
+        if (err && err.name === 'NotAllowedError') {
+          if (isMicPolicyBlocked()) {
+            throw new Error('Сервер запрещает микрофон заголовком Permissions-Policy (microphone=()). Замените на microphone=(self) в server.js.');
+          }
+          if (err.message && /system/i.test(err.message)) {
+            throw new Error('Доступ к микрофону заблокирован в настройках системы (Windows/macOS) для браузера.');
+          }
         }
         throw err;
       });
@@ -4587,6 +4806,33 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
       if (rep) rep.classList.toggle('radio-host-panel-hidden', !showAll && activeTab !== 'mod');
     }
     applyTab();
+    if (lib && lib.querySelector('.radio-track') && !lib.querySelector('.radio-lib-search-wrap')) {
+      var titleEl = lib.querySelector('.radio-section-title');
+      if (titleEl) {
+        var wrap = document.createElement('div');
+        wrap.className = 'radio-lib-search-wrap';
+        wrap.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">search</span><input type="search" class="radio-lib-search" placeholder="Поиск трека по названию или исполнителю…" aria-label="Поиск трека">';
+        titleEl.insertAdjacentElement('afterend', wrap);
+        var inp = wrap.querySelector('input');
+        inp.addEventListener('input', function() {
+          var q = inp.value.trim().toLowerCase();
+          var rows = lib.querySelectorAll('.radio-track');
+          for (var i = 0; i < rows.length; i++) {
+            var txt = (rows[i].textContent || '').toLowerCase();
+            rows[i].style.display = (!q || txt.indexOf(q) !== -1) ? '' : 'none';
+          }
+        });
+      }
+    }
+    var voiceCard = live.querySelector('.radio-voice-card');
+    if (voiceCard && isMicPolicyBlocked() && !voiceCard.querySelector('.radio-mic-policy-warn')) {
+      var warn = document.createElement('div');
+      warn.className = 'radio-mic-policy-warn';
+      warn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">gpp_bad</span><span>Сервер блокирует микрофон заголовком <b>Permissions-Policy: microphone=()</b>. На сервере замените его на <b>microphone=(self)</b>, чтобы выйти в эфир.</span>';
+      var ctrls = voiceCard.querySelector('.radio-live-controls');
+      if (ctrls) voiceCard.insertBefore(warn, ctrls);
+      else voiceCard.appendChild(warn);
+    }
   }
   function stripLeadingEmoji(str) {
     return (str || '').replace(/^[\s\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F]+/u, '').trim();
