@@ -3002,10 +3002,20 @@ async function viewRadio() {
         <span class="radio-upload-drop-copy"><b>Перетащи аудиофайл сюда</b><small>MP3, OGG, WAV, FLAC или M4A · до 25 МБ</small><strong id="radioAudioFileName">Аудиофайл не выбран</strong></span>
         <button type="button" class="radio-upload-pick" data-radio-audio-select>Выбрать файл</button>
         <input id="radioFile" class="radio-upload-file-input" name="file" type="file" accept=".mp3,.ogg,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav,audio/flac,audio/mp4" aria-required="true" aria-label="Аудиофайл трека">
-      </div>
-      <div class="wide radio-upload-grid">
-        <div class="radio-upload-field"><label for="radioTitle">Название трека *</label><input id="radioTitle" name="title" maxlength="100" required placeholder="Название композиции"></div>
-        <div class="radio-upload-field"><label for="radioArtist">Исполнитель</label><input id="radioArtist" name="artist" maxlength="80" placeholder="Название группы или артиста"></div>
+</div>
+<div class="wide radio-upload-grid">
+  <div class="radio-upload-field"><label for="radioTitle">Название трека *</label><input id="radioTitle" name="title" maxlength="100" required placeholder="Название композиции"></div>
+  <div class="radio-upload-field"><label for="radioArtist">Исполнитель</label><input id="radioArtist" name="artist" maxlength="80" placeholder="Название группы или артиста"></div> 
+  
+  <!-- ВОТ ЭТА СТРОЧКА: -->
+  <div class="radio-upload-field" style="grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 10px; margin-top: 10px;">
+    <input type="checkbox" id="radioWinterVibe" name="winterVibe" style="width: 18px; height: 18px; cursor: pointer;">
+    <label for="radioWinterVibe" style="margin: 0; cursor: pointer; font-weight: normal; color: var(--text-muted);">Добавить в «Зимний вайб» (Новогодний эфир)</label>
+  </div>
+  <!-- КОНЕЦ ВСТАВКИ -->
+</div> <!-- это закрывающий div, который был у тебя ниже -->
+<div class="wide radio-upload-field">
+  <label for="radioCoverFile">Обложка трека <span class="muted">
       </div>
       <div class="wide radio-upload-field">
         <label for="radioCoverFile">Обложка трека <span class="muted">(необязательно)</span></label>

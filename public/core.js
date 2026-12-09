@@ -505,6 +505,19 @@
       mime: track.mime,
       size: track.size,
       durationMs: track.durationMs || 0,
+      const track = {
+  id: nextId(db, 'r'), fileId: body.fileId, title, artist, mime: body.mime, size: body.size,
+  durationMs, 
+  winterVibe: body.winterVibe === true || body.winterVibe === 'true', // <--- ДОБАВЬ ВОТ ЭТУ СТРОЧКУ
+  uploaderId: me.id, uploadedAt: Date.now(),
+  status: canReview ? 'approved' : 'pending',
+  reviewedAt: canReview ? Date.now() : null,
+  reviewerId: canReview ? me.id : '',
+  reviewReason: ''
+};
+db.radioTracks.push(track);
+wrote(me);
+return { ok: true, track: pubRadioSubmission(db, track) };
       uploadedAt: track.uploadedAt,
       uploader: uploader ? escapeHtml(nameOf(uploader)) : 'Удалённый аккаунт'
     };
