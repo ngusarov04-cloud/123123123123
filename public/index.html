@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="3c6e92baa876a211===
+  <style data-stitch-css-vh="e8bc41be0aaabf48===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -1259,6 +1259,40 @@ body:has(.radio-page) #snow { display:none; }
 .radio-ny-cd-box.is-days b { color:#fbbf24; }
 .radio-ny-cd-box span { font:600 11px/1 var(--font); color:var(--text-muted); }
 @media (max-width:640px) { .radio-ny-cd { padding:12px 14px; gap:10px; } .radio-ny-cd-units { width:100%; justify-content:space-between; } .radio-ny-cd-box { flex:1; justify-content:center; padding:6px 6px; } }
+
+/* Новогодний вайб радио: эквалайзер + бенгальский огонёк */
+.ny-eq { display:inline-flex; align-items:flex-end; gap:2.5px; height:16px; padding:0 4px; flex:0 0 auto; }
+.ny-eq i { display:block; width:3px; height:100%; border-radius:999px; background:linear-gradient(180deg,#fbbf24,#60a5fa); transform-origin:bottom; animation:nyEqBar .95s ease-in-out infinite alternate; will-change:transform; }
+.ny-eq i:nth-child(2) { animation-delay:-.35s; animation-duration:.75s; }
+.ny-eq i:nth-child(3) { animation-delay:-.65s; animation-duration:1.05s; }
+.ny-eq i:nth-child(4) { animation-delay:-.2s; animation-duration:.82s; }
+.ny-eq i:nth-child(5) { animation-delay:-.5s; animation-duration:.9s; }
+@keyframes nyEqBar { 0% { transform:scaleY(.28); opacity:.7; } 100% { transform:scaleY(1); opacity:1; } }
+.ny-sparkle-btn { display:inline-flex; align-items:center; gap:6px; width:auto; margin:0; padding:6px 12px; border-radius:999px; border:1px solid rgba(251,191,36,.38); background:linear-gradient(135deg,rgba(251,191,36,.16),rgba(96,165,250,.12)); color:#fde68a; font:700 11px/1 var(--font); cursor:pointer; transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease; }
+.ny-sparkle-btn:hover { transform:translateY(-1px); border-color:rgba(251,191,36,.72); box-shadow:0 6px 18px -6px rgba(251,191,36,.5); }
+.ny-sparkle-btn .material-symbols-outlined { font-size:15px; color:#fbbf24; }
+.ny-fw-spark { position:fixed; z-index:9999; pointer-events:none; font-size:14px; line-height:1; animation:nyFwFly .88s cubic-bezier(.16,.84,.44,1) forwards; will-change:transform,opacity; }
+@keyframes nyFwFly { 0% { transform:translate3d(0,0,0) scale(.6) rotate(0deg); opacity:1; } 100% { transform:translate3d(var(--fx,0px),var(--fy,-40px),0) scale(1.15) rotate(var(--fr,140deg)); opacity:0; } }
+
+/* Бейджи и рамки «Зима 2027» + снежный отблеск карточек сотрудников */
+.ny-winter-badge { display:inline-flex; align-items:center; gap:5px; width:fit-content; padding:3px 9px; border-radius:999px; border:1px solid rgba(125,211,252,.42); background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(191,219,254,.08)); color:#bae6fd; font:800 10px/1.2 var(--font); letter-spacing:.03em; box-shadow:0 4px 14px -6px rgba(56,189,248,.55); }
+.ny-winter-badge .material-symbols-outlined { font-size:13px; color:#7dd3fc; }
+.profile-hero .profile-avatar.ny-winter-frame,
+.team-card .av-wrap.ny-winter-frame .av,
+.team-card .av-wrap.ny-winter-frame img { border-radius:50%; box-shadow:0 0 0 2px rgba(186,230,253,.52),0 0 16px -2px rgba(56,189,248,.55); }
+.team-card.ny-frost-card::after { content:&#39;&#39;; position:absolute; top:0; left:-60%; width:55%; height:100%; background:linear-gradient(105deg,transparent,rgba(224,242,254,.12) 45%,rgba(255,255,255,.22) 50%,transparent 55%); transform:skewX(-18deg); pointer-events:none; transition:left .75s ease; }
+.team-card.ny-frost-card:hover::after { left:135%; }
+.team-card.ny-frost-card::before { content:&#39;&#39;; position:absolute; inset:0 0 auto 0; height:2px; background:linear-gradient(90deg,transparent,rgba(186,230,253,.65),rgba(125,211,252,.8),transparent); opacity:.75; pointer-events:none; }
+
+/* Интерактивные пасхалки */
+.ny-egg { position:relative; display:inline-grid; place-items:center; width:26px; height:26px; padding:0; margin:0 0 0 6px; border-radius:50%; border:1px solid rgba(251,191,36,.35); background:radial-gradient(circle at 32% 28%,rgba(254,240,138,.35),rgba(245,158,11,.14) 65%,transparent); color:#fbbf24; cursor:pointer; vertical-align:middle; transition:transform .2s ease,opacity .25s ease,box-shadow .2s ease; animation:nyEggFloat 3.2s ease-in-out infinite; }
+.ny-egg:hover { transform:scale(1.18) rotate(-8deg); box-shadow:0 0 14px rgba(251,191,36,.55); }
+.ny-egg.is-found { opacity:.38; border-color:rgba(125,211,252,.35); color:#7dd3fc; animation:none; }
+.ny-egg .material-symbols-outlined { font-size:15px; }
+@keyframes nyEggFloat { 0%,100% { transform:translateY(0) rotate(-3deg); } 50% { transform:translateY(-3px) rotate(4deg); } }
+.ny-egg-tracker { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 10px 4px; padding:7px 11px; border-radius:10px; border:1px solid rgba(251,191,36,.24); background:linear-gradient(120deg,rgba(251,191,36,.08),rgba(56,189,248,.06)); font:700 11px/1.2 var(--font); color:var(--text-muted); }
+.ny-egg-tracker b { color:#fbbf24; font-variant-numeric:tabular-nums; white-space:nowrap; flex-shrink:0; }
+body.ny-off .ny-eq, body.ny-off .ny-sparkle-btn, body.ny-off .ny-winter-badge, body.ny-off .ny-egg, body.ny-off .ny-egg-tracker, body.ny-off .team-card.ny-frost-card::before, body.ny-off .team-card.ny-frost-card::after { display:none!important; }
 .radio-page .radio-search { width:min(220px,48%); min-height:42px; padding:0 11px; border-radius:12px; background:var(--bg); transition:border-color .2s,box-shadow .2s; }
 .radio-page .radio-search .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 .radio-page .radio-search:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-bg); }
@@ -4719,6 +4753,40 @@ body:has(.radio-page) #snow { display:none; }
 .radio-ny-cd-box.is-days b { color:#fbbf24; }
 .radio-ny-cd-box span { font:600 11px/1 var(--font); color:var(--text-muted); }
 @media (max-width:640px) { .radio-ny-cd { padding:12px 14px; gap:10px; } .radio-ny-cd-units { width:100%; justify-content:space-between; } .radio-ny-cd-box { flex:1; justify-content:center; padding:6px 6px; } }
+
+/* Новогодний вайб радио: эквалайзер + бенгальский огонёк */
+.ny-eq { display:inline-flex; align-items:flex-end; gap:2.5px; height:16px; padding:0 4px; flex:0 0 auto; }
+.ny-eq i { display:block; width:3px; height:100%; border-radius:999px; background:linear-gradient(180deg,#fbbf24,#60a5fa); transform-origin:bottom; animation:nyEqBar .95s ease-in-out infinite alternate; will-change:transform; }
+.ny-eq i:nth-child(2) { animation-delay:-.35s; animation-duration:.75s; }
+.ny-eq i:nth-child(3) { animation-delay:-.65s; animation-duration:1.05s; }
+.ny-eq i:nth-child(4) { animation-delay:-.2s; animation-duration:.82s; }
+.ny-eq i:nth-child(5) { animation-delay:-.5s; animation-duration:.9s; }
+@keyframes nyEqBar { 0% { transform:scaleY(.28); opacity:.7; } 100% { transform:scaleY(1); opacity:1; } }
+.ny-sparkle-btn { display:inline-flex; align-items:center; gap:6px; width:auto; margin:0; padding:6px 12px; border-radius:999px; border:1px solid rgba(251,191,36,.38); background:linear-gradient(135deg,rgba(251,191,36,.16),rgba(96,165,250,.12)); color:#fde68a; font:700 11px/1 var(--font); cursor:pointer; transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease; }
+.ny-sparkle-btn:hover { transform:translateY(-1px); border-color:rgba(251,191,36,.72); box-shadow:0 6px 18px -6px rgba(251,191,36,.5); }
+.ny-sparkle-btn .material-symbols-outlined { font-size:15px; color:#fbbf24; }
+.ny-fw-spark { position:fixed; z-index:9999; pointer-events:none; font-size:14px; line-height:1; animation:nyFwFly .88s cubic-bezier(.16,.84,.44,1) forwards; will-change:transform,opacity; }
+@keyframes nyFwFly { 0% { transform:translate3d(0,0,0) scale(.6) rotate(0deg); opacity:1; } 100% { transform:translate3d(var(--fx,0px),var(--fy,-40px),0) scale(1.15) rotate(var(--fr,140deg)); opacity:0; } }
+
+/* Бейджи и рамки «Зима 2027» + снежный отблеск карточек сотрудников */
+.ny-winter-badge { display:inline-flex; align-items:center; gap:5px; width:fit-content; padding:3px 9px; border-radius:999px; border:1px solid rgba(125,211,252,.42); background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(191,219,254,.08)); color:#bae6fd; font:800 10px/1.2 var(--font); letter-spacing:.03em; box-shadow:0 4px 14px -6px rgba(56,189,248,.55); }
+.ny-winter-badge .material-symbols-outlined { font-size:13px; color:#7dd3fc; }
+.profile-hero .profile-avatar.ny-winter-frame,
+.team-card .av-wrap.ny-winter-frame .av,
+.team-card .av-wrap.ny-winter-frame img { border-radius:50%; box-shadow:0 0 0 2px rgba(186,230,253,.52),0 0 16px -2px rgba(56,189,248,.55); }
+.team-card.ny-frost-card::after { content:''; position:absolute; top:0; left:-60%; width:55%; height:100%; background:linear-gradient(105deg,transparent,rgba(224,242,254,.12) 45%,rgba(255,255,255,.22) 50%,transparent 55%); transform:skewX(-18deg); pointer-events:none; transition:left .75s ease; }
+.team-card.ny-frost-card:hover::after { left:135%; }
+.team-card.ny-frost-card::before { content:''; position:absolute; inset:0 0 auto 0; height:2px; background:linear-gradient(90deg,transparent,rgba(186,230,253,.65),rgba(125,211,252,.8),transparent); opacity:.75; pointer-events:none; }
+
+/* Интерактивные пасхалки */
+.ny-egg { position:relative; display:inline-grid; place-items:center; width:26px; height:26px; padding:0; margin:0 0 0 6px; border-radius:50%; border:1px solid rgba(251,191,36,.35); background:radial-gradient(circle at 32% 28%,rgba(254,240,138,.35),rgba(245,158,11,.14) 65%,transparent); color:#fbbf24; cursor:pointer; vertical-align:middle; transition:transform .2s ease,opacity .25s ease,box-shadow .2s ease; animation:nyEggFloat 3.2s ease-in-out infinite; }
+.ny-egg:hover { transform:scale(1.18) rotate(-8deg); box-shadow:0 0 14px rgba(251,191,36,.55); }
+.ny-egg.is-found { opacity:.38; border-color:rgba(125,211,252,.35); color:#7dd3fc; animation:none; }
+.ny-egg .material-symbols-outlined { font-size:15px; }
+@keyframes nyEggFloat { 0%,100% { transform:translateY(0) rotate(-3deg); } 50% { transform:translateY(-3px) rotate(4deg); } }
+.ny-egg-tracker { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:8px 10px 4px; padding:7px 11px; border-radius:10px; border:1px solid rgba(251,191,36,.24); background:linear-gradient(120deg,rgba(251,191,36,.08),rgba(56,189,248,.06)); font:700 11px/1.2 var(--font); color:var(--text-muted); }
+.ny-egg-tracker b { color:#fbbf24; font-variant-numeric:tabular-nums; white-space:nowrap; flex-shrink:0; }
+body.ny-off .ny-eq, body.ny-off .ny-sparkle-btn, body.ny-off .ny-winter-badge, body.ny-off .ny-egg, body.ny-off .ny-egg-tracker, body.ny-off .team-card.ny-frost-card::before, body.ny-off .team-card.ny-frost-card::after { display:none!important; }
 .radio-page .radio-search { width:min(220px,48%); min-height:42px; padding:0 11px; border-radius:12px; background:var(--bg); transition:border-color .2s,box-shadow .2s; }
 .radio-page .radio-search .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 .radio-page .radio-search:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-bg); }
@@ -9193,6 +9261,169 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       }, 1000);
     }
   }
+  function launchNyBurst(cx, cy, count) {
+    if (document.body.classList.contains('ny-off')) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var n = count || 16;
+    var glyphs = ['✦', '❄', '★', '✧', '❋'];
+    var colors = ['#fbbf24', '#7dd3fc', '#fde68a', '#60a5fa', '#f472b6'];
+    for (var i = 0; i < n; i++) {
+      var sp = document.createElement('span');
+      sp.className = 'ny-fw-spark';
+      sp.textContent = glyphs[i % glyphs.length];
+      sp.style.color = colors[i % colors.length];
+      var ang = (Math.PI * 2 * i) / n + (Math.random() * 0.35 - 0.17);
+      var dist = 34 + Math.random() * 68;
+      sp.style.left = cx + 'px';
+      sp.style.top = cy + 'px';
+      sp.style.setProperty('--fx', Math.round(Math.cos(ang) * dist) + 'px');
+      sp.style.setProperty('--fy', Math.round(Math.sin(ang) * dist - 14) + 'px');
+      sp.style.setProperty('--fr', Math.round((Math.random() * 220) - 110) + 'deg');
+      document.body.appendChild(sp);
+      setTimeout((function(node) { return function() { node.remove(); }; })(sp), 900);
+    }
+  }
+  function syncRadioVibe() {
+    var cd = document.getElementById('radioNyCountdown');
+    if (cd && !cd.querySelector('.ny-eq')) {
+      var units = cd.querySelector('.radio-ny-cd-units');
+      if (units) {
+        var eq = document.createElement('span');
+        eq.className = 'ny-eq';
+        eq.setAttribute('aria-hidden', 'true');
+        eq.innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
+        units.insertBefore(eq, units.firstChild);
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ny-sparkle-btn';
+        btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">celebration</span><span>Салют</span>';
+        btn.addEventListener('click', function(e) {
+          var r = btn.getBoundingClientRect();
+          launchNyBurst(e.clientX || (r.left + r.width / 2), e.clientY || (r.top + r.height / 2), 20);
+          if (window.toast) window.toast('С наступающим Новым 2027 годом!', 'ok');
+        });
+        units.appendChild(btn);
+      }
+    }
+    var rf = document.getElementById('radioFooterInfo');
+    if (rf && !rf.querySelector('.ny-eq')) {
+      var badge = document.getElementById('radioOnAirBadge');
+      var eq2 = document.createElement('span');
+      eq2.className = 'ny-eq';
+      eq2.setAttribute('aria-hidden', 'true');
+      eq2.innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
+      if (badge && badge.parentNode === rf) rf.insertBefore(eq2, badge);
+      else rf.appendChild(eq2);
+    }
+  }
+  function syncProfileAndStaffWinter() {
+    var teamCards = document.querySelectorAll('#content .team-card');
+    for (var i = 0; i < teamCards.length; i++) {
+      var tc = teamCards[i];
+      if (tc.dataset.nyWinterDone) continue;
+      tc.dataset.nyWinterDone = '1';
+      tc.classList.add('ny-frost-card');
+      var avWrap = tc.querySelector('.av-wrap');
+      if (avWrap) avWrap.classList.add('ny-winter-frame');
+      var grow = tc.querySelector('.grow');
+      if (grow && !grow.querySelector('.ny-winter-badge')) {
+        var wb = document.createElement('span');
+        wb.className = 'ny-winter-badge';
+        wb.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">ac_unit</span><span>Зима 2027</span>';
+        grow.appendChild(wb);
+      }
+    }
+    var profHero = document.querySelector('#content .profile-hero');
+    if (profHero && !profHero.dataset.nyWinterDone) {
+      profHero.dataset.nyWinterDone = '1';
+      var pAv = profHero.querySelector('.profile-avatar');
+      if (pAv) pAv.classList.add('ny-winter-frame');
+      var pInfo = profHero.querySelector('.profile-info');
+      if (pInfo && !pInfo.querySelector('.ny-winter-badge')) {
+        var pBadge = document.createElement('div');
+        pBadge.className = 'ny-winter-badge';
+        pBadge.style.marginTop = '8px';
+        pBadge.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">ac_unit</span><span>Зима 2027</span>';
+        var roleEl = pInfo.querySelector('.profile-role');
+        if (roleEl && roleEl.nextSibling) pInfo.insertBefore(pBadge, roleEl.nextSibling);
+        else pInfo.appendChild(pBadge);
+      }
+    }
+  }
+  function syncEasterEggs() {
+    var TOTAL_EGGS = 5;
+    var getFound = function() {
+      try {
+        var raw = localStorage.getItem('prpNyEggs');
+        var arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) { return []; }
+    };
+    var saveFound = function(arr) {
+      try { localStorage.setItem('prpNyEggs', JSON.stringify(arr)); } catch (e) {}
+    };
+    var updateTracker = function() {
+      var found = getFound();
+      var tr = document.getElementById('nyEggTracker');
+      if (tr) {
+        var b = tr.querySelector('b');
+        var txt = found.length + ' / ' + TOTAL_EGGS;
+        if (b && b.textContent !== txt) b.textContent = txt;
+      }
+    };
+    var nav = document.querySelector('aside nav, .side nav, #sidebar nav');
+    if (nav && !document.getElementById('nyEggTracker')) {
+      var tr = document.createElement('div');
+      tr.id = 'nyEggTracker';
+      tr.className = 'ny-egg-tracker';
+      tr.innerHTML = '<span>Новогодние пасхалки</span><b>0 / ' + TOTAL_EGGS + '</b>';
+      nav.parentNode.appendChild(tr);
+    }
+    var spots = [
+      { id: 'brand', sel: '.brand, header .logo', ico: 'redeem', title: 'Новогодний подарок!' },
+      { id: 'footer', sel: 'footer .footer-cols, footer', ico: 'star', title: 'Звезда на ёлке!' },
+      { id: 'hero', sel: '#content .hero h1, #content .rules-hero h1', ico: 'ac_unit', title: 'Морозная снежинка!' },
+      { id: 'radio', sel: '#radioNyCountdown .radio-ny-cd-kicker', ico: 'celebration', title: 'Новогодний салют!' },
+      { id: 'team', sel: '#content .panel h1', ico: 'workspace_premium', title: 'Праздничный значок!' }
+    ];
+    var foundList = getFound();
+    for (var s = 0; s < spots.length; s++) {
+      var sp = spots[s];
+      var host = document.querySelector(sp.sel);
+      if (!host || host.querySelector('[data-ny-egg="' + sp.id + '"]')) continue;
+      if (sp.id === 'team' && (location.hash || '').indexOf('#/team') !== 0) continue;
+      if (sp.id === 'hero' && (location.hash || '#/') !== '#/' && (location.hash || '').indexOf('#/rules') !== 0) continue;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ny-egg' + (foundList.indexOf(sp.id) !== -1 ? ' is-found' : '');
+      btn.setAttribute('data-ny-egg', sp.id);
+      btn.setAttribute('aria-label', sp.title);
+      btn.title = sp.title;
+      btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">' + sp.ico + '</span>';
+      btn.addEventListener('click', (function(spot, el) {
+        return function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          var r = el.getBoundingClientRect();
+          launchNyBurst(e.clientX || (r.left + r.width / 2), e.clientY || (r.top + r.height / 2), 24);
+          var list = getFound();
+          var isNew = list.indexOf(spot.id) === -1;
+          if (isNew) {
+            list.push(spot.id);
+            saveFound(list);
+          }
+          el.classList.add('is-found');
+          updateTracker();
+          if (window.toast) {
+            if (list.length >= TOTAL_EGGS) window.toast('Все 5 пасхалок найдены! С Новым 2027 годом!', 'ok');
+            else window.toast(spot.title + ' (' + list.length + '/' + TOTAL_EGGS + ')', 'ok');
+          }
+        };
+      })(sp, btn));
+      host.appendChild(btn);
+    }
+    updateTracker();
+  }
 
 
   function syncAll() {
@@ -9211,7 +9442,10 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
     syncMobTabbar();
     syncRadioNote();
     syncRadioNyCountdown();
+    syncRadioVibe();
     syncTeamPage();
+    syncProfileAndStaffWinter();
+    syncEasterEggs();
     syncComposer();
     syncForumSections();
     syncSupportPage();
