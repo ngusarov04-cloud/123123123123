@@ -858,7 +858,7 @@
     }
 
     /* --- поддержка и тикеты --- */
-    const canSupportReview = u => !!u && !u.banned && (isStaffUser(db, u) || can(db, u, 'close'));
+    const canSupportReview = u => !!u && !u.banned && highestRole(db, u).rank >= 80;
     const pubTicket = t => {
       const assignedUser = t.assignedToId ? db.users[t.assignedToId] : null;
       return {
