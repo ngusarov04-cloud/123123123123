@@ -942,13 +942,13 @@ const RADIO_LISTENER_TTL_MS = 60000;
 const RADIO_TRACK_CROSSFADE_MS = 1500;
 const RADIO_ADVERTISEMENT = {
   id: 'podolsk-radio-advertisement', title: 'Рекламная пауза · Радио Подольска',
-  artist: 'Podolsk RP', fileUrl: '/radio-advertisement.mp3', durationMs: 39000
+  artist: 'Podolsk RP', fileUrl: '/radio-advertisement.mp3', durationMs: 39200
 };
 const RADIO_HOUR_MS = 60 * 60 * 1000;
 const RADIO_IDENT_TRACKS = [
-  { id: 'podolsk-radio-ident-1', title: 'Это Радио Подольск — не переключайся', fileUrl: '/radio-jingle-1.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 4441 },
-  { id: 'podolsk-radio-ident-2', title: 'Слушайте на Радио Подольска', fileUrl: '/radio-jingle-2.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 9169 },
-  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-jingle-3.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 5721 }
+  { id: 'podolsk-radio-ident-1', title: 'До нового года осталось - слушать радио Подольск!', fileUrl: '/radio-jingle-1.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 5150 },
+  { id: 'podolsk-radio-ident-2', title: 'До нового года осталось - слушать радио Подольск!', fileUrl: '/radio-jingle-2.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 5150 },
+  { id: 'podolsk-radio-ident-3', title: 'Переключил? Молодец!', fileUrl: '/radio-jingle-3.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 9200 }
 ];
 const RADIO_WINTER_START_JINGLE = {
   id: 'podolsk-radio-winter-start', title: 'Зимний вайб · Радио Подольска',
@@ -978,7 +978,7 @@ function setWinterVibe(enable, { manual = false, now = Date.now() } = {}) {
   if (radioWinterState.active === nextActive && radioWinterState.manual === (nextActive && manual)) return false;
   radioWinterState.active = nextActive;
   radioWinterState.manual = nextActive && manual;
-  const jingle = nextActive ? RADIO_WINTER_START_JINGLE : RADIO_WINTER_END_JINGLE;
+  const jingle = nextActive 	? RADIO_WINTER_START_JINGLE : RADIO_WINTER_END_JINGLE;
   const nextTrack = chooseRadioTrack(radioPlayerState.lastTrackId || '');
   radioPlayerState.afterIdentTrackId = nextTrack ? nextTrack.id : '';
   radioPlayerState.afterIdentRequestId = '';
@@ -1046,10 +1046,18 @@ function syncApprovedRadioRequest() {
 function chooseRadioTrack(excludeId) {
   const allTracks = (db.radioTracks || []).filter(track => !track.status || track.status === 'approved');
   if (!allTracks.length) return null;
-  const pool = radioWinterState.active
-    ? allTracks.filter(track => track.winterVibe)
-    : allTracks.filter(track => !track.winterVibe);
-  const tracks = pool.length ? pool : allTracks;
+
+  // Проверяем, был ли предыдущий трек зимним
+  const currentTrack = findRadioTrack(excludeId);
+  const isWinterMode = currentTrack && currentTrack.winterVibe;
+
+  // Если мы в зимнем режиме — ищем только зимние. Если нет — только обычные.
+  let tracks = allTracks.filter(t => isWinterMode ? t.winterVibe : !t.winterVibe);
+  
+  // Если нужных треков нет (например, зимних всего 3 и они закончились), 
+  // берем любые, чтобы эфир не остановился.
+  if (!tracks.length) tracks = allTracks;
+
   const recentCount = Math.min(5, Math.max(0, tracks.length - 1));
   const recentIds = new Set((db.radioHistory || []).slice(0, recentCount).map(item => item.trackId));
   const preferred = tracks.filter(track => track.id !== excludeId && !recentIds.has(track.id));
