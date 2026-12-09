@@ -1,14 +1,12 @@
 /* ============================================================
    PODOLSK RP · ЯДРО ФОРУМА (ЗАЩИЩЁННАЯ ВЕРСИЯ)
    Вся логика (роли, префиксы, права, темы, сообщения) в одном месте.
-   Её используют и сервер (server.js), и демо-режим в браузере.
 ============================================================ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ForumCore = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-
 
   /* ---------- наказания и синхронизация с игрой ---------- */
   const PUNISHMENT_TYPES = new Set(['warn', 'mute', 'kick', 'jail', 'ban']);
@@ -96,11 +94,9 @@
   function escapeHtml(v) {
     return String(v == null ? '' : v).replace(/[&<>"'`]/g, c => HTML_ESCAPE[c]);
   }
-  /** Удаляет управляющие символы (кроме \n, \r, \t) и \u0000. */
   function stripControl(v) {
     return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
   }
-  /** Обрезает строку до max символов (не байт), не ломая суррогатные пары. */
   function truncate(v, max) {
     const s = String(v == null ? '' : v);
     if (s.length <= max) return s;
@@ -109,21 +105,14 @@
     if (last >= 0xD800 && last <= 0xDBFF) out = out.slice(0, -1);
     return out;
   }
-  /**
-   * Санитизация пользовательского текста: снимает управляющие символы,
-   * обрезает по длине, затем экранирует HTML-спецсимволы.
-   * Используется при СОХРАНЕНИИ, чтобы stored XSS был невозможен даже при innerHTML на фронте.
-   */
   function sanitize(v, max) {
     return escapeHtml(truncate(stripControl(v), max));
   }
-  /** Санитизация без экранирования — для полей, которые фронт кладёт в textContent. */
   function cleanText(v, max) {
     return truncate(stripControl(v), max);
   }
   const clamp = (v, max) => cleanText(v, max);
   const isColor = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
-  /** Разрешены только http/https. Никаких javascript:, data:, vbscript:. */
   const isUrl = s => {
     try {
       const x = new URL(String(s || '').trim());
@@ -141,10 +130,9 @@
       return x.protocol === 'https:' && !x.username && !x.password && (supportedHost || directVideo);
     } catch { return false; }
   };
-  /** Проверка Discord ID: 15–22 цифры. */
   const isDiscordId = s => /^\d{15,22}$/.test(String(s || ''));
 
-  /** Роли, которым доступен режим технических работ. */
+  /* ---------- роли и константы ---------- */
   const MAINT_ROLES = ['owner', 'webdev'];
   const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify', 'mediaReview'] };
   const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
@@ -315,7 +303,6 @@
   const canManageRadio = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes('webdev');
   const canHostRadio = (db, u) => canManageRadio(db, u) || !!u && !u.banned && roleIdsOf(db, u).includes(RADIO_HOST_ROLE.id);
 
-  /** Публичные поля пользователя. Имя экранируется (защита в глубину). */
   function pubUser(db, u) {
     const role = highestRole(db, u);
     return {
@@ -338,7 +325,6 @@
     };
   }
   const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: escapeHtml(db.site.maintenanceMsg || ''), maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
-  /** Публичные данные участника (краткая карточка). Имя экранируется. */
   function brief(db, id) {
     const u = db.users[id];
     if (!u) { const r = pubRole(roleOf(db, DEFAULT_ROLE)); return { id, name: 'Удалённый аккаунт', avatar: null, role: r, roles: [r] }; }
@@ -470,6 +456,8 @@
     }
     return true;
   }
+
+  /* ---------- медиа и радио ---------- */
   const pubMedia = (db, s) => {
     const f = db.files && db.files[s.fileId];
     const author = db.users[s.userId];
@@ -494,6 +482,7 @@
       discordMessageId: s.discordMessageId || ''
     };
   };
+
   const pubRadioTrack = (db, track) => {
     const uploader = db.users[track.uploaderId];
     return {
@@ -505,19 +494,6 @@
       mime: track.mime,
       size: track.size,
       durationMs: track.durationMs || 0,
-      const track = {
-  id: nextId(db, 'r'), fileId: body.fileId, title, artist, mime: body.mime, size: body.size,
-  durationMs, 
-  winterVibe: body.winterVibe === true || body.winterVibe === 'true', // <--- ДОБАВЬ ВОТ ЭТУ СТРОЧКУ
-  uploaderId: me.id, uploadedAt: Date.now(),
-  status: canReview ? 'approved' : 'pending',
-  reviewedAt: canReview ? Date.now() : null,
-  reviewerId: canReview ? me.id : '',
-  reviewReason: ''
-};
-db.radioTracks.push(track);
-wrote(me);
-return { ok: true, track: pubRadioSubmission(db, track) };
       uploadedAt: track.uploadedAt,
       uploader: uploader ? escapeHtml(nameOf(uploader)) : 'Удалённый аккаунт'
     };
@@ -611,10 +587,6 @@ return { ok: true, track: pubRadioSubmission(db, track) };
     }
   }
   const wrote = u => { u.lastWriteAt = Date.now(); };
-  /**
-   * Валидация и санитизация текста.
-   * Возвращает экранированную строку; длина проверяется по СЫРОЙ строке (до экранирования).
-   */
   function text(v, field, min, max) {
     const raw = stripControl(v);
     if (raw.length > max) throw new HttpError(400, field + ': максимум ' + max + ' симв.');
@@ -835,7 +807,9 @@ return { ok: true, track: pubRadioSubmission(db, track) };
       need(canReview || pendingCount < 3, 429, 'У вас уже есть три трека на рассмотрении');
       const track = {
         id: nextId(db, 'r'), fileId: body.fileId, title, artist, mime: body.mime, size: body.size,
-        durationMs, uploaderId: me.id, uploadedAt: Date.now(),
+        durationMs,
+        winterVibe: body.winterVibe === true || body.winterVibe === 'true',
+        uploaderId: me.id, uploadedAt: Date.now(),
         status: canReview ? 'approved' : 'pending',
         reviewedAt: canReview ? Date.now() : null,
         reviewerId: canReview ? me.id : '',
@@ -1098,7 +1072,7 @@ return { ok: true, track: pubRadioSubmission(db, track) };
       return { ok: true, ticket: pubTicket(ticket) };
     }
 
-    /* --- наказания (Форум <-> Discord <-> Игра) --- */
+    /* --- наказания --- */
     if (GET && p === '/punishments') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы открыть наказания');
       syncPunishmentExpiry(db);
@@ -1557,7 +1531,6 @@ return { ok: true, track: pubRadioSubmission(db, track) };
       const mr = highestRole(db, me);
       let r = body.id && db.roles.find(x => x.id === body.id);
       if (r && r.id === OWNER) {
-        // Роль Владельца можно менять только владельцу.
         need(mr.id === OWNER, 403, 'Менять роль Владельца может только Владелец');
         r.name = name; r.color = body.color; r.color2 = color2; r.anim = anim; r.emoji = emoji;
         return { ok: true };
@@ -1641,7 +1614,6 @@ return { ok: true, track: pubRadioSubmission(db, track) };
     return u;
   }
 
-  /** Применяет данные из Discord. u должен существовать и не быть system. */
   function applyDiscord(u, d) {
     if (!u || u.system || !d) return u;
     const okUrl = s => typeof s === 'string' && /^https:\/\/cdn\.discordapp\.com\//.test(s) ? s : null;
