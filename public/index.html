@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="6f032c6725f10ccf===
+  <style data-stitch-css-vh="042198cabe9c3aec===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -1831,65 +1831,91 @@ button.primary:hover:not(:disabled) {
   position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 1;
   transition: opacity .55s ease;
   background-image:
-    radial-gradient(2px 2px at 12% 20%, rgba(255,255,255,.78), transparent 60%),
-    radial-gradient(2.5px 2.5px at 34% 68%, rgba(186,230,253,.72), transparent 60%),
-    radial-gradient(1.8px 1.8px at 58% 32%, rgba(255,255,255,.7), transparent 60%),
-    radial-gradient(2.4px 2.4px at 78% 76%, rgba(253,224,71,.52), transparent 60%),
-    radial-gradient(2px 2px at 90% 18%, rgba(224,242,254,.8), transparent 60%);
-  background-size: 240px 240px;
+    radial-gradient(3px 3px at 12% 20%, rgba(255,255,255,.92), transparent 65%),
+    radial-gradient(4px 4px at 34% 68%, rgba(186,230,253,.86), transparent 65%),
+    radial-gradient(2.5px 2.5px at 58% 32%, rgba(255,255,255,.88), transparent 65%),
+    radial-gradient(3.5px 3.5px at 78% 76%, rgba(253,224,71,.68), transparent 65%),
+    radial-gradient(3px 3px at 90% 18%, rgba(224,242,254,.92), transparent 65%),
+    radial-gradient(2.5px 2.5px at 22% 86%, rgba(255,255,255,.8), transparent 65%),
+    radial-gradient(3.5px 3.5px at 68% 12%, rgba(125,211,252,.85), transparent 65%);
+  background-size: 220px 220px;
 }
 .radio-page.is-winter-vibe .radio-winter-snow {
   opacity: 1;
-  animation: radioWinterSnowfall 14s linear infinite;
+  animation: radioWinterSnowfall 11s linear infinite;
 }
 @keyframes radioWinterSnowfall {
-  0% { background-position: 0 0, 40px 0, 80px 0, 120px 0, 160px 0; }
-  100% { background-position: 24px 240px, -20px 240px, 50px 240px, 100px 240px, 185px 240px; }
+  0% { background-position: 0 0, 40px 0, 80px 0, 120px 0, 160px 0, 20px 0, 100px 0; }
+  100% { background-position: 24px 220px, -20px 220px, 50px 220px, 100px 220px, 185px 220px, -10px 220px, 130px 220px; }
 }
-.radio-page .radio-intro {
-  transition: background .6s ease, border-color .6s ease, box-shadow .6s ease;
+.radio-page .radio-intro,
+.radio-page .panel {
+  transition: background .55s ease, border-color .55s ease, box-shadow .55s ease;
 }
 .radio-page.is-winter-vibe .radio-intro {
-  border-color: rgba(125,211,252,.45);
+  border-color: rgba(125,211,252,.55);
   background:
-    radial-gradient(ellipse at 14% 14%, rgba(56,189,248,.24), transparent 52%),
-    radial-gradient(ellipse at 86% 18%, rgba(250,204,21,.16), transparent 46%),
-    radial-gradient(ellipse at 52% 96%, rgba(99,102,241,.22), transparent 56%),
-    linear-gradient(145deg, #0b192f 0%, #0f2544 52%, #131d3a 100%);
-  box-shadow: 0 22px 60px rgba(14,116,144,.28), inset 0 1px 0 rgba(224,242,254,.18);
+    radial-gradient(ellipse at 12% 10%, rgba(56,189,248,.34), transparent 50%),
+    radial-gradient(ellipse at 88% 16%, rgba(250,204,21,.22), transparent 44%),
+    radial-gradient(ellipse at 50% 98%, rgba(99,102,241,.28), transparent 56%),
+    linear-gradient(145deg, #071933 0%, #0d2b52 50%, #161f47 100%);
+  box-shadow: 0 24px 64px rgba(14,165,233,.28), inset 0 1px 0 rgba(224,242,254,.28);
+}
+.radio-page.is-winter-vibe .radio-intro::before {
+  content: &#34;&#34;; position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 2;
+  background: linear-gradient(90deg, transparent, #38bdf8, #fde047, #7dd3fc, transparent);
 }
 .radio-page.is-winter-vibe .radio-eyebrow {
-  color: #bae6fd;
-  border-color: rgba(125,211,252,.36);
-  background: rgba(14,165,233,.16);
+  color: #e0f2fe;
+  border-color: rgba(125,211,252,.45);
+  background: linear-gradient(135deg, rgba(14,165,233,.28), rgba(250,204,21,.12));
+  box-shadow: 0 0 18px rgba(56,189,248,.22);
 }
 .radio-page.is-winter-vibe .radio-intro-copy h1 em {
-  background: linear-gradient(110deg, #bae6fd 0%, #7dd3fc 42%, #fde68a 100%);
+  background: linear-gradient(110deg, #e0f2fe 0%, #7dd3fc 42%, #fde047 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 .radio-page.is-winter-vibe .radio-live-pill.is-live {
-  border-color: rgba(125,211,252,.5);
-  background: rgba(56,189,248,.18);
-  color: #e0f2fe;
+  border-color: rgba(125,211,252,.55);
+  background: rgba(14,165,233,.24);
+  color: #f0f9ff;
+  box-shadow: 0 0 20px rgba(56,189,248,.22);
 }
 .radio-page.is-winter-vibe .radio-live-pill.is-live i {
   background: #fde047;
   box-shadow: 0 0 12px #fde047;
 }
 .radio-page.is-winter-vibe .radio-stage-orbit.orbit-one {
-  border-color: rgba(125,211,252,.36);
+  border-color: rgba(125,211,252,.45);
 }
 .radio-page.is-winter-vibe .radio-stage-orbit.orbit-two {
-  border-color: rgba(253,224,71,.28);
+  border-color: rgba(253,224,71,.36);
 }
 .radio-page.is-winter-vibe .radio-vinyl-wrap {
-  box-shadow: 0 0 42px rgba(56,189,248,.3), 0 0 18px rgba(253,224,71,.16);
+  border-radius: 50%;
+  box-shadow: 0 0 46px rgba(56,189,248,.34), 0 0 20px rgba(253,224,71,.18);
 }
 .radio-page.is-winter-vibe .radio-current-card {
-  border-color: rgba(125,211,252,.38);
-  background: linear-gradient(145deg, rgba(15,37,68,.84), rgba(17,24,39,.72));
+  border-color: rgba(125,211,252,.45);
+  background: linear-gradient(145deg, rgba(14,42,78,.86), rgba(17,28,54,.78));
+  box-shadow: 0 10px 28px rgba(14,165,233,.14);
+}
+.radio-page.is-winter-vibe .radio-onair-next {
+  border-color: rgba(253,224,71,.24);
+  background: linear-gradient(145deg, rgba(16,33,62,.82), rgba(24,27,54,.75));
+}
+.radio-page.is-winter-vibe .radio-queue-panel,
+.radio-page.is-winter-vibe .radio-order-panel,
+.radio-page.is-winter-vibe .radio-history-panel,
+.radio-page.is-winter-vibe .radio-volume-panel,
+.radio-page.is-winter-vibe .radio-live-panel {
+  border-color: rgba(125,211,252,.32);
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(56,189,248,.12), transparent 46%),
+    linear-gradient(160deg, rgba(11,29,56,.92), rgba(13,20,38,.96));
+  box-shadow: 0 12px 34px rgba(14,116,144,.14), inset 0 1px 0 rgba(224,242,254,.08);
 }
 .radio-page .radio-library {
   padding: clamp(16px, 2vw, 22px);
@@ -5458,65 +5484,91 @@ button.primary:hover:not(:disabled) {
   position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 1;
   transition: opacity .55s ease;
   background-image:
-    radial-gradient(2px 2px at 12% 20%, rgba(255,255,255,.78), transparent 60%),
-    radial-gradient(2.5px 2.5px at 34% 68%, rgba(186,230,253,.72), transparent 60%),
-    radial-gradient(1.8px 1.8px at 58% 32%, rgba(255,255,255,.7), transparent 60%),
-    radial-gradient(2.4px 2.4px at 78% 76%, rgba(253,224,71,.52), transparent 60%),
-    radial-gradient(2px 2px at 90% 18%, rgba(224,242,254,.8), transparent 60%);
-  background-size: 240px 240px;
+    radial-gradient(3px 3px at 12% 20%, rgba(255,255,255,.92), transparent 65%),
+    radial-gradient(4px 4px at 34% 68%, rgba(186,230,253,.86), transparent 65%),
+    radial-gradient(2.5px 2.5px at 58% 32%, rgba(255,255,255,.88), transparent 65%),
+    radial-gradient(3.5px 3.5px at 78% 76%, rgba(253,224,71,.68), transparent 65%),
+    radial-gradient(3px 3px at 90% 18%, rgba(224,242,254,.92), transparent 65%),
+    radial-gradient(2.5px 2.5px at 22% 86%, rgba(255,255,255,.8), transparent 65%),
+    radial-gradient(3.5px 3.5px at 68% 12%, rgba(125,211,252,.85), transparent 65%);
+  background-size: 220px 220px;
 }
 .radio-page.is-winter-vibe .radio-winter-snow {
   opacity: 1;
-  animation: radioWinterSnowfall 14s linear infinite;
+  animation: radioWinterSnowfall 11s linear infinite;
 }
 @keyframes radioWinterSnowfall {
-  0% { background-position: 0 0, 40px 0, 80px 0, 120px 0, 160px 0; }
-  100% { background-position: 24px 240px, -20px 240px, 50px 240px, 100px 240px, 185px 240px; }
+  0% { background-position: 0 0, 40px 0, 80px 0, 120px 0, 160px 0, 20px 0, 100px 0; }
+  100% { background-position: 24px 220px, -20px 220px, 50px 220px, 100px 220px, 185px 220px, -10px 220px, 130px 220px; }
 }
-.radio-page .radio-intro {
-  transition: background .6s ease, border-color .6s ease, box-shadow .6s ease;
+.radio-page .radio-intro,
+.radio-page .panel {
+  transition: background .55s ease, border-color .55s ease, box-shadow .55s ease;
 }
 .radio-page.is-winter-vibe .radio-intro {
-  border-color: rgba(125,211,252,.45);
+  border-color: rgba(125,211,252,.55);
   background:
-    radial-gradient(ellipse at 14% 14%, rgba(56,189,248,.24), transparent 52%),
-    radial-gradient(ellipse at 86% 18%, rgba(250,204,21,.16), transparent 46%),
-    radial-gradient(ellipse at 52% 96%, rgba(99,102,241,.22), transparent 56%),
-    linear-gradient(145deg, #0b192f 0%, #0f2544 52%, #131d3a 100%);
-  box-shadow: 0 22px 60px rgba(14,116,144,.28), inset 0 1px 0 rgba(224,242,254,.18);
+    radial-gradient(ellipse at 12% 10%, rgba(56,189,248,.34), transparent 50%),
+    radial-gradient(ellipse at 88% 16%, rgba(250,204,21,.22), transparent 44%),
+    radial-gradient(ellipse at 50% 98%, rgba(99,102,241,.28), transparent 56%),
+    linear-gradient(145deg, #071933 0%, #0d2b52 50%, #161f47 100%);
+  box-shadow: 0 24px 64px rgba(14,165,233,.28), inset 0 1px 0 rgba(224,242,254,.28);
+}
+.radio-page.is-winter-vibe .radio-intro::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 2;
+  background: linear-gradient(90deg, transparent, #38bdf8, #fde047, #7dd3fc, transparent);
 }
 .radio-page.is-winter-vibe .radio-eyebrow {
-  color: #bae6fd;
-  border-color: rgba(125,211,252,.36);
-  background: rgba(14,165,233,.16);
+  color: #e0f2fe;
+  border-color: rgba(125,211,252,.45);
+  background: linear-gradient(135deg, rgba(14,165,233,.28), rgba(250,204,21,.12));
+  box-shadow: 0 0 18px rgba(56,189,248,.22);
 }
 .radio-page.is-winter-vibe .radio-intro-copy h1 em {
-  background: linear-gradient(110deg, #bae6fd 0%, #7dd3fc 42%, #fde68a 100%);
+  background: linear-gradient(110deg, #e0f2fe 0%, #7dd3fc 42%, #fde047 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 .radio-page.is-winter-vibe .radio-live-pill.is-live {
-  border-color: rgba(125,211,252,.5);
-  background: rgba(56,189,248,.18);
-  color: #e0f2fe;
+  border-color: rgba(125,211,252,.55);
+  background: rgba(14,165,233,.24);
+  color: #f0f9ff;
+  box-shadow: 0 0 20px rgba(56,189,248,.22);
 }
 .radio-page.is-winter-vibe .radio-live-pill.is-live i {
   background: #fde047;
   box-shadow: 0 0 12px #fde047;
 }
 .radio-page.is-winter-vibe .radio-stage-orbit.orbit-one {
-  border-color: rgba(125,211,252,.36);
+  border-color: rgba(125,211,252,.45);
 }
 .radio-page.is-winter-vibe .radio-stage-orbit.orbit-two {
-  border-color: rgba(253,224,71,.28);
+  border-color: rgba(253,224,71,.36);
 }
 .radio-page.is-winter-vibe .radio-vinyl-wrap {
-  box-shadow: 0 0 42px rgba(56,189,248,.3), 0 0 18px rgba(253,224,71,.16);
+  border-radius: 50%;
+  box-shadow: 0 0 46px rgba(56,189,248,.34), 0 0 20px rgba(253,224,71,.18);
 }
 .radio-page.is-winter-vibe .radio-current-card {
-  border-color: rgba(125,211,252,.38);
-  background: linear-gradient(145deg, rgba(15,37,68,.84), rgba(17,24,39,.72));
+  border-color: rgba(125,211,252,.45);
+  background: linear-gradient(145deg, rgba(14,42,78,.86), rgba(17,28,54,.78));
+  box-shadow: 0 10px 28px rgba(14,165,233,.14);
+}
+.radio-page.is-winter-vibe .radio-onair-next {
+  border-color: rgba(253,224,71,.24);
+  background: linear-gradient(145deg, rgba(16,33,62,.82), rgba(24,27,54,.75));
+}
+.radio-page.is-winter-vibe .radio-queue-panel,
+.radio-page.is-winter-vibe .radio-order-panel,
+.radio-page.is-winter-vibe .radio-history-panel,
+.radio-page.is-winter-vibe .radio-volume-panel,
+.radio-page.is-winter-vibe .radio-live-panel {
+  border-color: rgba(125,211,252,.32);
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(56,189,248,.12), transparent 46%),
+    linear-gradient(160deg, rgba(11,29,56,.92), rgba(13,20,38,.96));
+  box-shadow: 0 12px 34px rgba(14,116,144,.14), inset 0 1px 0 rgba(224,242,254,.08);
 }
 .radio-page .radio-library {
   padding: clamp(16px, 2vw, 22px);
@@ -7567,7 +7619,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 <script src="legal.js"></script>
 <script src="rules.js"></script>
 <script src="core.js"></script>
-<script src="app.js?v=winter-2"></script>
+<script src="app.js?v=winter-3"></script>
 
 <script>
 (function() {

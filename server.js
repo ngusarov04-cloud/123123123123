@@ -824,6 +824,17 @@ async function handleRadioUpload(req, res, ip) {
     try { await delBlob(id); } catch (e) { console.error('Не удалось удалить несохранённый аудиофайл:', e.message); }
     return send(res, result.status, result.data);
   }
+  if (winterVibe && radioWinterState.active && result.data && result.data.track) {
+    const uploadedTrack = findRadioTrack(result.data.track.id);
+    const current = findRadioTrack(radioPlayerState.trackId);
+    radioPlayerState.afterIdentTrackId = '';
+    if (uploadedTrack && (!current || (!isRadioIdent(current) && !isRadioAdvertisement(current) && !current.winterVibe))) {
+      setRadioPlayerTrack(uploadedTrack, 'auto', Date.now());
+    } else if (uploadedTrack && isRadioIdent(current)) {
+      radioPlayerState.nextTrackId = uploadedTrack.id;
+      broadcast('radio');
+    }
+  }
   ensureRadioPlayer();
   scheduleSave(); broadcast('change');
   return send(res, 200, result.data);
@@ -1051,7 +1062,10 @@ function syncRadioNextPreview(currentTrack) {
   if (request) { radioPlayerState.afterIdentTrackId = request.trackId; radioPlayerState.afterIdentRequestId = request.id; return; }
   const previewRequest = (db.radioRequests || []).find(item => item.id === radioPlayerState.afterIdentRequestId);
   const preview = findRadioTrack(radioPlayerState.afterIdentTrackId);
-  if (previewRequest && previewRequest.status !== 'approved' || !preview || preview.id === currentTrack.id) {
+  const allTracks = (db.radioTracks || []).filter(track => !track.status || track.status === 'approved');
+  const hasWinterTracks = allTracks.some(track => track.winterVibe);
+  const wrongPool = preview && (radioWinterState.active ? (hasWinterTracks && !preview.winterVibe) : false);
+  if ((previewRequest && previewRequest.status !== 'approved') || !preview || preview.id === currentTrack.id || wrongPool) {
     const next = chooseRadioTrack(currentTrack.id);
     radioPlayerState.afterIdentTrackId = next ? next.id : '';
     radioPlayerState.afterIdentRequestId = '';
@@ -1111,6 +1125,10 @@ function ensureRadioPlayer(now = Date.now()) {
   }
   let current = findRadioTrack(radioPlayerState.trackId);
   if (!current) { current = chooseRadioTrack(radioPlayerState.lastTrackId || ''); setRadioPlayerTrack(current, 'auto', now); return current; }
+  if (radioWinterState.active && !isRadioIdent(current) && !isRadioAdvertisement(current) && !current.winterVibe && tracks.some(t => t.winterVibe)) {
+    const winterTrack = chooseRadioTrack(current.id);
+    if (winterTrack && winterTrack.winterVibe) { setRadioPlayerTrack(winterTrack, 'auto', now); return winterTrack; }
+  }
   if (isRadioIdent(current)) syncApprovedRadioRequest(); else syncRadioNextPreview(current);
   const durationMs = isRadioIdent(current) ? current.durationMs + 1200 : Number(current.durationMs) || 0;
   const next = findRadioTrack(radioPlayerState.nextTrackId)
