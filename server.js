@@ -942,7 +942,7 @@ const RADIO_LISTENER_TTL_MS = 60000;
 const RADIO_TRACK_CROSSFADE_MS = 1500;
 const RADIO_ADVERTISEMENT = {
   id: 'podolsk-radio-advertisement', title: 'Рекламная пауза · Радио Подольска',
-  artist: 'Podolsk RP', fileUrl: '/radio-advertisement.mp3', durationMs: 24138
+  artist: 'Podolsk RP', fileUrl: '/radio-advertisement.mp3', durationMs: 39000
 };
 const RADIO_HOUR_MS = 60 * 60 * 1000;
 const RADIO_IDENT_TRACKS = [
