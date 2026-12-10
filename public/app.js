@@ -1699,17 +1699,44 @@ const emptyBox = (title, text) => `<div class="empty"><b>${esc(title)}</b>${text
 
 const hasPanel = () => !!me && !me.banned && (me.canMaintenance || can('users') || can('settings') || can('notify'));
 function drawShell() {
-  const links = [me && ['player/' + enc(me.id), '👤 Мой профиль'], me && !me.banned && ['settings/profile', '✏️ Редактировать профиль'], me && ['my', '🗂 Мои темы'],
+  const userLinks = [me && ['player/' + enc(me.id), '👤 Мой профиль'], me && !me.banned && ['settings/profile', '✏️ Редактировать профиль'], me && ['my', '🗂 Мои темы']].filter(Boolean);
+  const adminLinks = [
     hasPanel() && ['admin/panel', '🧭 Панель управления'],
     can('users') && ['admin/users', 'Участники'], can('settings') && ['admin/roles', 'Роли'],
-    can('settings') && ['admin/prefixes', 'Префиксы'], can('settings') && ['admin/sections', 'Разделы']].filter(Boolean);
+    can('settings') && ['admin/prefixes', 'Префиксы'], can('settings') && ['admin/sections', 'Разделы']
+  ].filter(Boolean);
   $('#socialLinks').innerHTML = socialButtons();
   $('#maintBar').classList.toggle('hidden', !(meta.site && meta.site.maintenance && me && me.staff));
   $('#userbar').innerHTML = me
-    ? `<details class="menu"><summary aria-label="Меню аккаунта">${avatar(me.name, me.avatar, 'sm', me.deco)}${nick(me)}</summary>
+    ? `<details class="menu"><summary aria-label="Меню аккаунта">${avatar(me.name, me.avatar, 'sm', me.deco)}${nick(me)}<span class="menu-caret material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
         <div class="menu-list"><div class="menu-head">${nick(me, 'b')}<span class="tags" style="margin:0">${roleTags(me)}</span></div>
-        ${links.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('')}<button type="button" class="ghost" id="logoutBtn">Выход</button></div></details>`
+        ${userLinks.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('')}
+        ${adminLinks.length ? `<hr class="menu-sep">${adminLinks.map(([k, t]) => `<a href="#/${k}">${t}</a>`).join('')}` : ''}
+        <button type="button" class="ghost" id="logoutBtn">Выход</button></div></details>`
     : `<a class="btn discord" href="#/login">${$('#discordIcon').innerHTML}<span>Войти</span></a>`;
+  const menuEl = $('#userbar details.menu');
+  if (menuEl) {
+    menuEl.querySelectorAll('.menu-list a, .menu-list button').forEach(el => {
+      el.addEventListener('click', () => { menuEl.open = false; });
+    });
+  }
+  if (!window.__prpMenuCloseBound) {
+    window.__prpMenuCloseBound = true;
+    document.addEventListener('click', e => {
+      const openMenu = document.querySelector('#userbar details.menu[open]');
+      if (openMenu && !openMenu.contains(e.target)) openMenu.open = false;
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        const openMenu = document.querySelector('#userbar details.menu[open]');
+        if (openMenu) openMenu.open = false;
+      }
+    });
+    window.addEventListener('hashchange', () => {
+      const openMenu = document.querySelector('#userbar details.menu[open]');
+      if (openMenu) openMenu.open = false;
+    });
+  }
   const out = $('#logoutBtn'); if (out) out.onclick = logout;
   const who = me ? me.id : '';
   if (notif.forUser !== who) { notif.forUser = who; notif.ready = false; loadNotifs(); }
@@ -2914,13 +2941,14 @@ async function viewRadio() {
   const canManageRadio = !!(me && me.canManageRadio);
   const canHostRadio = !!(me && me.canHostRadio);
   const canRequestRadio = !!(me && !me.banned);
-  const [trackData, live, player, requestData, reportData, submissionData] = await Promise.all([
+  const [trackData, live, player, requestData, reportData, submissionData, greetingsData] = await Promise.all([
     api('GET', '/radio/tracks'),
     DEMO ? Promise.resolve({ active: false, speaker: '', listenerCount: 0, isBroadcaster: false, broadcasterSessionId: '' }) : api('GET', '/radio/live'),
     DEMO ? Promise.resolve({ active: false, track: null, nextTrack: null, history: [], mode: 'auto', startedAt: 0, serverTime: Date.now(), positionMs: 0 }) : api('GET', '/radio/player'),
     canRequestRadio ? api('GET', '/radio/requests') : Promise.resolve({ items: [], ownItems: [], canReview: false }),
     canRequestRadio ? api('GET', '/radio/reports') : Promise.resolve({ items: [], canReview: false }),
-    canRequestRadio ? api('GET', '/radio/submissions') : Promise.resolve({ items: [], ownItems: [], canReview: false })
+    canRequestRadio ? api('GET', '/radio/submissions') : Promise.resolve({ items: [], ownItems: [], canReview: false }),
+    DEMO ? Promise.resolve({ canReview: false, items: [], ownItems: [], pendingItems: [] }) : api('GET', '/radio/greetings').catch(() => ({ canReview: false, items: [], ownItems: [], pendingItems: [] }))
   ]);
   const { items } = trackData;
   const favorites = getRadioFavorites();
@@ -2967,6 +2995,7 @@ async function viewRadio() {
   const libraryTracks = items.map(track => `<article class="card radio-track ${track.winterVibe ? 'is-winter-track' : ''}" data-radio-track="${esc(track.id)}">
     <div class="radio-track-head"><div class="radio-track-art" aria-hidden="true">${track.coverUrl ? `<img src="${esc(track.coverUrl)}" alt="" loading="lazy">` : '<svg viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-13v8m4-6v4"/></svg>'}</div>
       <div class="radio-track-info"><h3>${esc(track.title)}${track.winterVibe ? ' <span class="radio-winter-tag">❄ Зимний вайб</span>' : ''}</h3><div class="small muted">${track.artist ? esc(track.artist) + ' · ' : ''}Добавил ${esc(track.uploader)} · ${ago(track.uploadedAt)} · ${fmtSize(track.size)}</div></div>
+      ${canHostRadio ? `<label class="radio-winter-check ${track.winterVibe ? 'is-checked' : ''}" title="Отметить трек как новогодний (для режима «Зимний вайб»)"><input type="checkbox" data-radio-winter-track="${esc(track.id)}" ${track.winterVibe ? 'checked' : ''}><span>❄ Новогодний</span></label>` : ''}
       ${me && me.canManageRadio ? `<button type="button" class="sm radio-cover-select" data-radio-cover-select="${esc(track.id)}">${radioIcon('spark')}${track.coverUrl ? 'Сменить обложку' : 'Добавить обложку'}</button><input type="file" class="hidden" accept="image/jpeg,image/png,image/gif,image/webp" data-radio-cover-input="${esc(track.id)}">` : ''}
       ${canHostRadio ? `<button type="button" class="primary radio-play-all" data-radio-play="${esc(track.id)}" title="Сначала прозвучит джингл, затем выбранный трек">${radioIcon('play')} ${canManageRadio ? 'Джингл → трек' : 'В эфир через джингл'}</button>` : '<span class="radio-access">В плейлисте</span>'}
       ${me && me.canManageRadio ? `<button type="button" class="radio-delete" data-radio-delete aria-label="Удалить трек" title="Удалить трек">×</button>` : ''}</div>
@@ -3002,20 +3031,10 @@ async function viewRadio() {
         <span class="radio-upload-drop-copy"><b>Перетащи аудиофайл сюда</b><small>MP3, OGG, WAV, FLAC или M4A · до 25 МБ</small><strong id="radioAudioFileName">Аудиофайл не выбран</strong></span>
         <button type="button" class="radio-upload-pick" data-radio-audio-select>Выбрать файл</button>
         <input id="radioFile" class="radio-upload-file-input" name="file" type="file" accept=".mp3,.ogg,.wav,.flac,.m4a,audio/mpeg,audio/ogg,audio/wav,audio/flac,audio/mp4" aria-required="true" aria-label="Аудиофайл трека">
-</div>
-<div class="wide radio-upload-grid">
-  <div class="radio-upload-field"><label for="radioTitle">Название трека *</label><input id="radioTitle" name="title" maxlength="100" required placeholder="Название композиции"></div>
-  <div class="radio-upload-field"><label for="radioArtist">Исполнитель</label><input id="radioArtist" name="artist" maxlength="80" placeholder="Название группы или артиста"></div> 
-  
-  <!-- ВОТ ЭТА СТРОЧКА: -->
-  <div class="radio-upload-field" style="grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 10px; margin-top: 10px;">
-    <input type="checkbox" id="radioWinterVibe" name="winterVibe" style="width: 18px; height: 18px; cursor: pointer;">
-    <label for="radioWinterVibe" style="margin: 0; cursor: pointer; font-weight: normal; color: var(--text-muted);">Добавить в «Зимний вайб» (Новогодний эфир)</label>
-  </div>
-  <!-- КОНЕЦ ВСТАВКИ -->
-</div> <!-- это закрывающий div, который был у тебя ниже -->
-<div class="wide radio-upload-field">
-  <label for="radioCoverFile">Обложка трека <span class="muted">
+      </div>
+      <div class="wide radio-upload-grid">
+        <div class="radio-upload-field"><label for="radioTitle">Название трека *</label><input id="radioTitle" name="title" maxlength="100" required placeholder="Название композиции"></div>
+        <div class="radio-upload-field"><label for="radioArtist">Исполнитель</label><input id="radioArtist" name="artist" maxlength="80" placeholder="Название группы или артиста"></div>
       </div>
       <div class="wide radio-upload-field">
         <label for="radioCoverFile">Обложка трека <span class="muted">(необязательно)</span></label>
@@ -3031,6 +3050,7 @@ async function viewRadio() {
         <div class="radio-upload-progress-copy"><span id="radioUploadStatus">Подготовка файла…</span><b id="radioUploadPercent">0%</b></div>
         <div class="radio-upload-progress-track"><i></i></div>
       </div>
+      ${canHostRadio && !canManageRadio ? `<div class="wide"><label class="radio-winter-check radio-upload-winter-check"><input type="checkbox" id="radioUploadWinterCheck"><span>❄ Новогодний трек (для режима «Зимний вайб»)</span></label></div>` : ''}
       <div class="wide radio-upload-submit"><span class="radio-upload-note" id="radioUploadNote">${canManageRadio ? 'Название и исполнитель можно поправить до загрузки.' : 'Можно держать до трёх треков одновременно на рассмотрении.'}</span><button class="primary" type="submit" id="radioUploadSubmitBtn">${canManageRadio ? 'Добавить в библиотеку' : 'Отправить на проверку'}</button></div>
     </form>${ownSubmissionRows ? `<div class="radio-submission-list">${ownSubmissionRows}</div>` : ''}</section>` : '';
   const pendingSubmissionRows = (submissionData.items || []).map(submission => `<article class="radio-review-submission">
@@ -3083,6 +3103,49 @@ async function viewRadio() {
   const reportPanel = reportData.canReview ? `<section class="panel radio-reports-panel">
     <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('signal')}<div><span class="radio-mini-label">ОБРАТНАЯ СВЯЗЬ</span><h2>Проблемы с треками</h2><span class="small muted">Жалобы слушателей из каталога</span></div></div><span class="radio-access">WEB DEVELOPER</span></div>
     <div class="radio-report-list">${reportRows || emptyBox('Ошибок нет', 'Новые сообщений о проблемах появятся здесь.')}</div>
+  </section>` : '';
+  const approvedGreetings = greetingsData.items || [];
+  const pendingGreetings = greetingsData.pendingItems || [];
+  const ownGreetings = greetingsData.ownItems || [];
+  const greetingRows = approvedGreetings.map(g => `<article class="radio-greeting-card" data-radio-greeting-id="${esc(g.id)}">
+    <div class="radio-greeting-head">
+      <div class="radio-greeting-who"><strong>${esc(g.authorName)}</strong>${g.to ? `<span class="radio-greeting-arrow">→</span><span class="radio-greeting-to">${esc(g.to)}</span>` : ''}</div>
+      <div class="radio-greeting-meta"><span>${ago(g.reviewedAt || g.createdAt)}</span>${greetingsData.canReview ? `<button type="button" class="radio-greeting-del" data-radio-greeting-delete="${esc(g.id)}" title="Убрать из эфира" aria-label="Убрать из эфира">×</button>` : ''}</div>
+    </div>
+    <p class="radio-greeting-text">${esc(g.text)}</p>
+  </article>`).join('');
+  const ownGreetingRows = ownGreetings.slice(0, 4).map(g => `<div class="radio-greeting-own-row">
+    <span class="radio-greeting-own-msg">${g.to ? `<b>${esc(g.to)}:</b> ` : ''}${esc(g.text)}</span>
+    <span class="radio-submission-status ${g.status === 'approved' ? 'is-approved' : g.status === 'rejected' ? 'is-rejected' : ''}">${g.status === 'approved' ? 'В эфире' : g.status === 'rejected' ? 'Отклонено' : 'На проверке'}</span>
+  </div>`).join('');
+  const greetingsPanel = `<section class="panel radio-greetings-panel">
+    <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('spark')}<div><span class="radio-mini-label">ПРИВЕТЫ И ПОЗДРАВЛЕНИЯ</span><h2>Передать привет в эфир</h2><span class="small muted">${greetingsData.canReview ? 'Одобренные сообщения видны всем слушателям радио' : 'Перед публикацией в эфире сообщение проверяет Web Developer'}</span></div></div><span class="radio-access">${approvedGreetings.length ? `${approvedGreetings.length} В ЭФИРЕ` : 'ЭФИР'}</span></div>
+    <div class="radio-greetings-feed" id="radioGreetingsFeed">${greetingRows || emptyBox('Пока тихо', 'Стань первым, кто передаст привет или поздравление игрокам в эфир.')}</div>
+    ${canRequestRadio ? `<form id="radioGreetingForm" class="radio-greeting-form">
+      <div class="radio-greeting-fields">
+        <input type="text" name="to" maxlength="60" placeholder="Кому (необязательно, например: всем или ник друга)">
+        <input type="text" name="text" maxlength="180" required placeholder="Текст привета или поздравления (до 180 символов)…">
+      </div>
+      <div class="radio-greeting-actions">
+        <span class="small muted">${greetingsData.canReview ? 'Как Web Developer вы публикуете без очереди' : 'Лимит: 1 сообщение в 2 минуты · проверяется модератором'}</span>
+        <button type="submit" class="primary" id="radioGreetingSubmitBtn">${greetingsData.canReview ? 'Опубликовать в эфир' : 'Отправить на проверку'}</button>
+      </div>
+    </form>${ownGreetingRows ? `<div class="radio-greeting-own">${ownGreetingRows}</div>` : ''}` : `<div class="radio-greeting-login"><a class="btn sm" href="#/login">Войдите через Discord</a><span class="small muted">чтобы передать привет или поздравление в эфир</span></div>`}
+  </section>`;
+  const pendingGreetingRows = pendingGreetings.map(g => `<article class="radio-review-submission" data-radio-pending-greeting="${esc(g.id)}">
+    <div class="radio-review-head">
+      <div><strong>${esc(g.authorName)}${g.to ? ` → ${esc(g.to)}` : ''}</strong><span>Отправлено ${ago(g.createdAt)}</span></div>
+      <span class="radio-access">НА ПРОВЕРКЕ</span>
+    </div>
+    <p class="radio-greeting-text">${esc(g.text)}</p>
+    <div class="radio-review-actions">
+      <button type="button" class="primary" data-radio-greeting-review="approved" data-greeting-id="${esc(g.id)}">В эфир</button>
+      <button type="button" class="sm" data-radio-greeting-review="rejected" data-greeting-id="${esc(g.id)}">Отклонить</button>
+    </div>
+  </article>`).join('');
+  const greetingsReviewPanel = greetingsData.canReview ? `<section class="panel radio-greetings-review-panel">
+    <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('spark')}<div><span class="radio-mini-label">МОДЕРАЦИЯ ПРИВЕТОВ</span><h2>Проверка поздравлений в эфир</h2><span class="small muted">Одобренные сообщения сразу появятся на странице радио</span></div></div><span class="radio-access">${pendingGreetings.length} НА ПРОВЕРКЕ</span></div>
+    <div class="radio-review-list">${pendingGreetingRows || emptyBox('Очередь пуста', 'Новых приветов на проверку пока нет.')}</div>
   </section>` : '';
   radioPlayerUi.live = live;
   radioPlayerUi.state = player;
@@ -3139,8 +3202,9 @@ async function viewRadio() {
       </div>
     </section>
     ${queuePanel}
+    ${greetingsPanel}
     <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
-    ${volumeControl}${livePanel}${upload}${submissionReviewPanel}${reportPanel}${playlist}
+    ${volumeControl}${livePanel}${upload}${greetingsReviewPanel}${submissionReviewPanel}${reportPanel}${playlist}
   </div>`);
   const defaultOrderHint = 'Попадёт в очередь автоматически · один заказ в минуту';
   const scheduleRequestCooldown = until => {
@@ -3337,6 +3401,55 @@ async function viewRadio() {
       await viewRadio();
     } catch (error) { toast(error.message, 'err'); button.disabled = false; }
   });
+  const greetingForm = $('#radioGreetingForm');
+  if (greetingForm) {
+    greetingForm.onsubmit = async e => {
+      e.preventDefault();
+      if (DEMO) return toast('В демо-режиме приветы недоступны', 'err');
+      const toInput = $('input[name="to"]', greetingForm);
+      const textInput = $('input[name="text"]', greetingForm);
+      const btn = $('#radioGreetingSubmitBtn');
+      const to = toInput ? toInput.value.trim() : '';
+      const text = textInput ? textInput.value.trim() : '';
+      if (text.length < 3) return toast('Напишите текст привета (от 3 символов)', 'err');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api('POST', '/radio/greetings', { to, text });
+        const autoApproved = res && res.greeting && res.greeting.status === 'approved';
+        toast(autoApproved ? 'Привет опубликован в эфире' : 'Отправлено на проверку Web Developer', 'ok');
+        await viewRadio();
+      } catch (err) {
+        toast(err.message || 'Не удалось отправить привет', 'err');
+        if (btn) btn.disabled = false;
+      }
+    };
+  }
+  $$('[data-radio-greeting-review]', content).forEach(button => button.onclick = async () => {
+    const id = button.dataset.greetingId;
+    const status = button.dataset.radioGreetingReview;
+    const actions = $$(`[data-greeting-id="${id}"]`, content);
+    actions.forEach(a => { a.disabled = true; });
+    try {
+      await api('POST', `/radio/greetings/${enc(id)}/review`, { status });
+      toast(status === 'approved' ? 'Привет опубликован в эфире' : 'Сообщение отклонено', 'ok');
+      await viewRadio();
+    } catch (err) {
+      toast(err.message || 'Не удалось обработать сообщение', 'err');
+      actions.forEach(a => { a.disabled = false; });
+    }
+  });
+  $$('[data-radio-greeting-delete]', content).forEach(button => button.onclick = async () => {
+    const id = button.dataset.radioGreetingDelete;
+    button.disabled = true;
+    try {
+      await api('DELETE', `/radio/greetings/${enc(id)}`);
+      toast('Привет убран из эфира', 'ok');
+      await viewRadio();
+    } catch (err) {
+      toast(err.message || 'Не удалось удалить привет', 'err');
+      button.disabled = false;
+    }
+  });
   $$('[data-radio-submission-review]', content).forEach(button => button.onclick = async () => {
     const submissionId = button.dataset.submissionId;
     const status = button.dataset.radioSubmissionReview;
@@ -3447,6 +3560,43 @@ async function viewRadio() {
       note.textContent = uploadTargetMode === 'winter'
         ? 'Трек будет звучать во время эфира «Зимний вайб».'
         : 'Название и исполнитель можно поправить до загрузки.';
+    }
+  });
+  $$('[data-radio-winter-track]', content).forEach(checkbox => checkbox.onchange = async () => {
+    const trackId = checkbox.dataset.radioWinterTrack;
+    const nextWinter = checkbox.checked;
+    const label = checkbox.closest('.radio-winter-check');
+    const card = checkbox.closest('[data-radio-track]');
+    checkbox.disabled = true;
+    try {
+      const res = await api('POST', `/radio/tracks/${enc(trackId)}/winter`, { winterVibe: nextWinter });
+      const actual = !!(res && res.track ? res.track.winterVibe : nextWinter);
+      checkbox.checked = actual;
+      if (label) label.classList.toggle('is-checked', actual);
+      if (card) {
+        card.classList.toggle('is-winter-track', actual);
+        const h3 = $('h3', card);
+        if (h3) {
+          const existingTag = h3.querySelector('.radio-winter-tag');
+          if (actual && !existingTag) {
+            const tag = document.createElement('span');
+            tag.className = 'radio-winter-tag';
+            tag.textContent = '❄ Зимний вайб';
+            h3.appendChild(document.createTextNode(' '));
+            h3.appendChild(tag);
+          } else if (!actual && existingTag) {
+            existingTag.remove();
+          }
+        }
+      }
+      const track = items.find(item => item.id === trackId);
+      if (track) track.winterVibe = actual;
+      toast(actual ? 'Трек отмечен как новогодний' : 'Снята отметка «Новогодний»', 'ok');
+    } catch (err) {
+      checkbox.checked = !nextWinter;
+      toast(err.message || 'Не удалось обновить статус трека', 'err');
+    } finally {
+      if (checkbox.isConnected) checkbox.disabled = false;
     }
   });
   $$('[data-radio-delete]', content).forEach(button => button.onclick = async () => {
@@ -3588,9 +3738,10 @@ async function viewRadio() {
       if (!title) throw new Error('Укажите название трека');
       const durationMs = inspectedFile === file && inspectedDuration ? inspectedDuration : await readRadioDuration(file);
       setUploadProgress('Загружаем аудио на сервер…', 0);
+      const uploadWinter = (canManageRadio && uploadTargetMode === 'winter') || !!(canHostRadio && $('#radioUploadWinterCheck')?.checked);
       const result = await uploadRadioAudio(file, title, artist, durationMs, percent => {
         setUploadProgress('Загружаем аудио на сервер…', percent);
-      }, canManageRadio && uploadTargetMode === 'winter');
+      }, uploadWinter);
       if (coverFile && result.track) {
         try {
           setUploadProgress('Добавляем обложку…');

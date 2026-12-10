@@ -3,6 +3,7 @@
    PODOLSK RP · СЕРВЕР ФОРУМА (ЗАЩИЩЁННАЯ ВЕРСИЯ)
    Требуется Node.js 18.17+.
    Запуск: node server.js
+   Переменные окружения — см. README в конце файла.
 ============================================================ */
 const http = require('http');
 const fs = require('fs');
@@ -64,12 +65,12 @@ const TRUST_PROXY = ON_RAILWAY || env.TRUST_PROXY === 'true';
 
 /* ---------- жёсткие лимиты ---------- */
 const LIMITS = {
-  apiReadPerMin: 600,
-  apiMutatePerMin: 200,
-  authPerMin: 50,
-  uploadPerMin: 50,
-  jsonBodyBytes: 64 * 1024,
-  textMax: 2000,
+  apiReadPerMin: 600,        // обычные GET /api/*
+  apiMutatePerMin: 200,      // POST/DELETE /api/*
+  authPerMin: 50,            // OAuth start/callback
+  uploadPerMin: 50,         // любые загрузки
+  jsonBodyBytes: 64 * 1024, // JSON тело запроса
+  textMax: 2000,            // длина сообщения/темы
   urlMax: 2048,
   headerCount: 100,
   headerSize: 16 * 1024,
@@ -420,7 +421,7 @@ function securityHeaders(res, { html = false, api = false } = {}) {
   if (html) {
     res.setHeader('Content-Security-Policy',
       "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline'; " +
+      "script-src 'self' 'unsafe-inline'; " + // 'unsafe-inline' нужен из-за инлайн-инициализации темы; после выноса — убрать
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
       "font-src 'self' https://fonts.gstatic.com data:; " +
       "img-src 'self' data: https://cdn.discordapp.com; " +
@@ -815,7 +816,7 @@ async function handleRadioUpload(req, res, ip) {
   if (!Number.isSafeInteger(durationMs) || durationMs < 0 || durationMs > 12 * 60 * 60 * 1000) {
     return send(res, 400, { error: 'Не удалось определить длительность трека' });
   }
-  const winterVibe = search.get('winterVibe') === '1' && Core.canManageRadio(db, me);
+  const winterVibe = search.get('winterVibe') === '1' && Core.canHostRadio(db, me);
   try { await putBlob(id, mime, buf); }
   catch (e) { console.error('Не удалось сохранить аудиофайл:', e.message); return send(res, 500, { error: 'Не удалось сохранить аудиофайл' }); }
   const result = Core.handle(db, me, 'POST', '/radio/tracks', { fileId: id, title, artist, mime, size: buf.length, durationMs, winterVibe });
@@ -927,7 +928,7 @@ async function serveRadioCover(req, res, id) {
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
-/* ---------- радио: плеер и эфир ---------- */
+/* ---------- радио: плеер и эфир (без изменений логики, добавлена валидация длины строк) ---------- */
 const RADIO_PEER_ID = /^[a-f0-9]{24}$/;
 const radioSignalQueues = new Map();
 let radioBroadcast = null;
@@ -941,13 +942,13 @@ const RADIO_LISTENER_TTL_MS = 60000;
 const RADIO_TRACK_CROSSFADE_MS = 1500;
 const RADIO_ADVERTISEMENT = {
   id: 'podolsk-radio-advertisement', title: 'Рекламная пауза · Радио Подольска',
-  artist: 'Podolsk RP', fileUrl: '/radio-advertisement.mp3', durationMs: 39200
+  artist: 'Podolsk RP', fileUrl: '/radio-advertisement.mp3', durationMs: 24138
 };
 const RADIO_HOUR_MS = 60 * 60 * 1000;
 const RADIO_IDENT_TRACKS = [
-  { id: 'podolsk-radio-ident-1', title: 'До нового года осталось - слушать радио Подольск!', fileUrl: '/radio-jingle-1.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 5150 },
-  { id: 'podolsk-radio-ident-2', title: 'До нового года осталось - слушать радио Подольск!', fileUrl: '/radio-jingle-2.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 5150 },
-  { id: 'podolsk-radio-ident-3', title: 'Переключил? Молодец!', fileUrl: '/radio-jingle-3.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 9200 }
+  { id: 'podolsk-radio-ident-1', title: 'Это Радио Подольск — не переключайся', fileUrl: '/radio-jingle-1.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 4441 },
+  { id: 'podolsk-radio-ident-2', title: 'Слушайте на Радио Подольска', fileUrl: '/radio-jingle-2.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 9169 },
+  { id: 'podolsk-radio-ident-3', title: 'Вы слушаете Радио Подольска', fileUrl: '/radio-jingle-3.mp3', coverUrl: '/radio-jingle-night-city.webp', durationMs: 5721 }
 ];
 const RADIO_WINTER_START_JINGLE = {
   id: 'podolsk-radio-winter-start', title: 'Зимний вайб · Радио Подольска',
@@ -1045,18 +1046,10 @@ function syncApprovedRadioRequest() {
 function chooseRadioTrack(excludeId) {
   const allTracks = (db.radioTracks || []).filter(track => !track.status || track.status === 'approved');
   if (!allTracks.length) return null;
-
-  // Проверяем, был ли предыдущий трек зимним
-  const currentTrack = findRadioTrack(excludeId);
-  const isWinterMode = currentTrack && currentTrack.winterVibe;
-
-  // Если мы в зимнем режиме — ищем только зимние. Если нет — только обычные.
-  let tracks = allTracks.filter(t => isWinterMode ? t.winterVibe : !t.winterVibe);
-  
-  // Если нужных треков нет (например, зимних всего 3 и они закончились), 
-  // берем любые, чтобы эфир не остановился.
-  if (!tracks.length) tracks = allTracks;
-
+  const pool = radioWinterState.active
+    ? allTracks.filter(track => track.winterVibe)
+    : allTracks.filter(track => !track.winterVibe);
+  const tracks = pool.length ? pool : allTracks;
   const recentCount = Math.min(5, Math.max(0, tracks.length - 1));
   const recentIds = new Set((db.radioHistory || []).slice(0, recentCount).map(item => item.trackId));
   const preferred = tracks.filter(track => track.id !== excludeId && !recentIds.has(track.id));
@@ -1136,7 +1129,21 @@ function ensureRadioPlayer(now = Date.now()) {
     const winterTrack = chooseRadioTrack(current.id);
     if (winterTrack && winterTrack.winterVibe) { setRadioPlayerTrack(winterTrack, 'auto', now); return winterTrack; }
   }
-  if (isRadioIdent(current)) syncApprovedRadioRequest(); else syncRadioNextPreview(current);
+  if (isRadioIdent(current)) {
+    syncApprovedRadioRequest();
+    if (radioWinterState.active && !radioPlayerState.nextManualTrackId && tracks.some(t => t.winterVibe)) {
+      const queuedNext = findRadioTrack(radioPlayerState.nextTrackId);
+      if (!queuedNext || !queuedNext.winterVibe) {
+        const winterNext = chooseRadioTrack(radioPlayerState.lastTrackId || '');
+        if (winterNext && winterNext.winterVibe) {
+          radioPlayerState.nextTrackId = winterNext.id;
+          radioPlayerState.nextRequestId = '';
+        }
+      }
+    }
+  } else {
+    syncRadioNextPreview(current);
+  }
   const durationMs = isRadioIdent(current) ? current.durationMs + 1200 : Number(current.durationMs) || 0;
   const next = findRadioTrack(radioPlayerState.nextTrackId)
     || (isRadioIdent(current) ? chooseNextRadioTrack(radioPlayerState.lastTrackId).track : peekNextRadioIdent());
@@ -1681,6 +1688,14 @@ const server = http.createServer(async (req, res) => {
         scheduleSave(); broadcast('change');
         return send(res, 200, { ok: true });
       }
+      const radioWinterToggle = p.match(/^\/api\/radio\/tracks\/([\w-]+)\/winter$/);
+      if (radioWinterToggle && req.method === 'POST') {
+        const result = Core.handle(db, me, 'POST', '/radio/tracks/' + radioWinterToggle[1] + '/winter', body);
+        if (result.status >= 400) return send(res, result.status, result.data);
+        ensureRadioPlayer();
+        scheduleSave(); broadcast('change'); broadcast('radio');
+        return send(res, 200, result.data);
+      }
       const radioSubmissionReview = p.match(/^\/api\/radio\/submissions\/([\w-]+)\/review$/);
       if (radioSubmissionReview && req.method === 'POST') {
         const result = Core.handle(db, me, 'POST', '/radio/submissions/' + radioSubmissionReview[1] + '/review', body);
@@ -1801,7 +1816,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== 'GET' && r.status < 400) {
         collectFiles();
         if (p.startsWith('/api/admin/notifications')) broadcast('notify');
-        else if (p.startsWith('/api/radio/requests') || p.startsWith('/api/radio/reports')) broadcast('radio');
+        else if (p.startsWith('/api/radio/requests') || p.startsWith('/api/radio/reports') || p.startsWith('/api/radio/greetings')) broadcast('radio');
         else if (p !== '/api/notifications/read') { broadcast('change'); broadcast('notify'); }
       }
       return send(res, r.status, r.data);

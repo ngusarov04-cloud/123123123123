@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="042198cabe9c3aec===
+  <style data-stitch-css-vh="b8e9170a9e12ae09===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -1277,7 +1277,9 @@ body:has(.radio-page) #snow { display:none; }
 /* Бейджи и рамки «Зима 2027» + снежный отблеск карточек сотрудников */
 .ny-winter-badge { display:inline-flex; align-items:center; gap:5px; width:fit-content; padding:3px 9px; border-radius:999px; border:1px solid rgba(125,211,252,.42); background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(191,219,254,.08)); color:#bae6fd; font:800 10px/1.2 var(--font); letter-spacing:.03em; box-shadow:0 4px 14px -6px rgba(56,189,248,.55); }
 .ny-winter-badge .material-symbols-outlined { font-size:13px; color:#7dd3fc; }
-.profile-hero .profile-avatar.ny-winter-frame,
+.profile-kicker { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.profile-hero .profile-avatar.ny-winter-frame .avatar.xl { box-shadow:0 0 0 2px rgba(186,230,253,.55),0 0 18px -2px rgba(56,189,248,.55); }
+.profile-hero.has-banner .profile-avatar.ny-winter-frame .avatar.xl { box-shadow:0 0 0 6px var(--surface),0 0 0 8px rgba(186,230,253,.55),0 0 20px rgba(56,189,248,.5); }
 .team-card .av-wrap.ny-winter-frame .av,
 .team-card .av-wrap.ny-winter-frame img { border-radius:50%; box-shadow:0 0 0 2px rgba(186,230,253,.52),0 0 16px -2px rgba(56,189,248,.55); }
 .team-card.ny-frost-card::after { content:&#39;&#39;; position:absolute; top:0; left:-60%; width:55%; height:100%; background:linear-gradient(105deg,transparent,rgba(224,242,254,.12) 45%,rgba(255,255,255,.22) 50%,transparent 55%); transform:skewX(-18deg); pointer-events:none; transition:left .75s ease; }
@@ -1519,7 +1521,6 @@ body.ny-off .ny-eq, body.ny-off .ny-sparkle-btn, body.ny-off .ny-winter-badge, b
 }
 .tw-nav a[data-nav]:hover {
   color: var(--text); background: var(--surface-2); border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
-  transform: translateX(4px);
   box-shadow: 0 6px 18px rgba(0,0,0,.16);
 }
 .tw-nav a[data-nav]:hover .material-symbols-outlined {
@@ -1527,7 +1528,7 @@ body.ny-off .ny-eq, body.ny-off .ny-sparkle-btn, body.ny-off .ny-winter-badge, b
   transform: scale(1.16) rotate(-6deg);
 }
 .tw-nav a[data-nav]:active {
-  transform: translateX(2px) scale(.97);
+  transform: scale(.97);
 }
 .tw-nav a[data-nav].active {
   color: var(--accent);
@@ -1547,6 +1548,7 @@ body.ny-off .ny-eq, body.ny-off .ny-sparkle-btn, body.ny-off .ny-winter-badge, b
   .tw-shell { flex-direction: row; padding: 20px 24px 24px 8px; gap: 24px; }
   .tw-sidebar { width: 204px; position: sticky; top: 76px; margin-left: 0; }
   .tw-nav { flex-direction: column; overflow-x: visible; }
+  .tw-nav a[data-nav]:hover { transform: translateX(4px); }
   #siteFooter .foot-in, #siteFooter .foot-bottom { width: min(1180px, calc(100% - 248px)); margin-left: auto; margin-right: auto; }
 }
 html[data-theme=&#34;light&#34;] body { background: var(--bg); color: var(--text); }
@@ -3132,12 +3134,15 @@ button.primary:hover:not(:disabled) {
 
 /* ===== выпадающее меню профиля (#userbar .menu-list) ===== */
 .menu summary {
-  padding: 4px 12px 4px 5px; border-radius: 12px;
+  padding: 4px 10px 4px 5px; border-radius: 12px;
   background: var(--surface-2); border-color: var(--border);
   transition: border-color .18s ease, background .18s ease, transform .18s ease;
 }
 .menu summary:hover { border-color: var(--accent); background: var(--surface-3); }
+.menu-caret { font-size: 16px; color: var(--text-dim); transition: transform .18s ease; flex-shrink: 0; }
+.menu[open] .menu-caret { transform: rotate(180deg); color: var(--accent); }
 .menu-list {
+  z-index: 180; overflow: hidden;
   width: 256px; padding: 10px; gap: 3px; border-radius: 16px;
   background: linear-gradient(165deg, color-mix(in srgb, var(--surface) 97%, var(--accent)), var(--surface));
   border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
@@ -3145,6 +3150,7 @@ button.primary:hover:not(:disabled) {
   animation: popIn .18s cubic-bezier(.16,1,.3,1) both;
 }
 .menu-head { padding: 8px 10px 12px; margin-bottom: 6px; }
+.menu-sep { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
 .menu-list a, .menu-list button {
   display: flex; align-items: center; gap: 10px; width: 100%;
   padding: 9px 11px; border-radius: 10px; font-size: 13px; font-weight: 700;
@@ -3162,6 +3168,45 @@ button.primary:hover:not(:disabled) {
   color: var(--danger); background: var(--danger-bg); border-color: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 .menu-list button.ghost:hover .material-symbols-outlined { color: var(--danger); }
+
+.radio-winter-check {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 11px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text-muted); font-size: 12px; font-weight: 700;
+  cursor: pointer; user-select: none; white-space: nowrap; flex-shrink: 0;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.radio-winter-check:hover { border-color: rgba(125,211,252,.55); color: var(--text); }
+.radio-winter-check input[type=&#34;checkbox&#34;] {
+  width: 15px; height: 15px; margin: 0; accent-color: #38bdf8; cursor: pointer;
+}
+.radio-winter-check.is-checked,
+.radio-winter-check:has(input:checked) {
+  border-color: rgba(125,211,252,.55);
+  background: linear-gradient(135deg, rgba(56,189,248,.18), rgba(96,165,250,.12));
+  color: #bae6fd;
+}
+.radio-upload-winter-check { padding: 9px 13px; }
+.radio-greetings-panel { display: grid; gap: 14px; }
+.radio-greetings-feed { display: grid; gap: 8px; max-height: 290px; overflow-y: auto; padding-right: 3px; }
+.radio-greeting-card { padding: 11px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); display: grid; gap: 6px; }
+.radio-greeting-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.radio-greeting-who { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.radio-greeting-arrow { color: var(--accent); font-weight: 800; }
+.radio-greeting-to { color: #7dd3fc; font-weight: 700; }
+.radio-greeting-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-dim); }
+.radio-greeting-del { width: 22px; height: 22px; padding: 0; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+.radio-greeting-del:hover { color: var(--danger); border-color: var(--danger); }
+.radio-greeting-text { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.radio-greeting-form { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.radio-greeting-fields { display: grid; grid-template-columns: minmax(180px, 1fr) 2fr; gap: 10px; }
+@media (max-width: 680px) { .radio-greeting-fields { grid-template-columns: 1fr; } }
+.radio-greeting-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.radio-greeting-own { display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.radio-greeting-own-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text-muted); }
+.radio-greeting-own-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radio-greeting-login { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); }
 
 /* ===== красивая ПАНЕЛЬ УПРАВЛЕНИЯ (.cp-grid / .cp-tile) ===== */
 .cp-grid {
@@ -4930,7 +4975,9 @@ body:has(.radio-page) #snow { display:none; }
 /* Бейджи и рамки «Зима 2027» + снежный отблеск карточек сотрудников */
 .ny-winter-badge { display:inline-flex; align-items:center; gap:5px; width:fit-content; padding:3px 9px; border-radius:999px; border:1px solid rgba(125,211,252,.42); background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(191,219,254,.08)); color:#bae6fd; font:800 10px/1.2 var(--font); letter-spacing:.03em; box-shadow:0 4px 14px -6px rgba(56,189,248,.55); }
 .ny-winter-badge .material-symbols-outlined { font-size:13px; color:#7dd3fc; }
-.profile-hero .profile-avatar.ny-winter-frame,
+.profile-kicker { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.profile-hero .profile-avatar.ny-winter-frame .avatar.xl { box-shadow:0 0 0 2px rgba(186,230,253,.55),0 0 18px -2px rgba(56,189,248,.55); }
+.profile-hero.has-banner .profile-avatar.ny-winter-frame .avatar.xl { box-shadow:0 0 0 6px var(--surface),0 0 0 8px rgba(186,230,253,.55),0 0 20px rgba(56,189,248,.5); }
 .team-card .av-wrap.ny-winter-frame .av,
 .team-card .av-wrap.ny-winter-frame img { border-radius:50%; box-shadow:0 0 0 2px rgba(186,230,253,.52),0 0 16px -2px rgba(56,189,248,.55); }
 .team-card.ny-frost-card::after { content:''; position:absolute; top:0; left:-60%; width:55%; height:100%; background:linear-gradient(105deg,transparent,rgba(224,242,254,.12) 45%,rgba(255,255,255,.22) 50%,transparent 55%); transform:skewX(-18deg); pointer-events:none; transition:left .75s ease; }
@@ -5172,7 +5219,6 @@ body.ny-off .ny-eq, body.ny-off .ny-sparkle-btn, body.ny-off .ny-winter-badge, b
 }
 .tw-nav a[data-nav]:hover {
   color: var(--text); background: var(--surface-2); border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
-  transform: translateX(4px);
   box-shadow: 0 6px 18px rgba(0,0,0,.16);
 }
 .tw-nav a[data-nav]:hover .material-symbols-outlined {
@@ -5180,7 +5226,7 @@ body.ny-off .ny-eq, body.ny-off .ny-sparkle-btn, body.ny-off .ny-winter-badge, b
   transform: scale(1.16) rotate(-6deg);
 }
 .tw-nav a[data-nav]:active {
-  transform: translateX(2px) scale(.97);
+  transform: scale(.97);
 }
 .tw-nav a[data-nav].active {
   color: var(--accent);
@@ -5200,6 +5246,7 @@ body.ny-off .ny-eq, body.ny-off .ny-sparkle-btn, body.ny-off .ny-winter-badge, b
   .tw-shell { flex-direction: row; padding: 20px 24px 24px 8px; gap: 24px; }
   .tw-sidebar { width: 204px; position: sticky; top: 76px; margin-left: 0; }
   .tw-nav { flex-direction: column; overflow-x: visible; }
+  .tw-nav a[data-nav]:hover { transform: translateX(4px); }
   #siteFooter .foot-in, #siteFooter .foot-bottom { width: min(1180px, calc(100% - 248px)); margin-left: auto; margin-right: auto; }
 }
 html[data-theme="light"] body { background: var(--bg); color: var(--text); }
@@ -6785,12 +6832,15 @@ button.primary:hover:not(:disabled) {
 
 /* ===== выпадающее меню профиля (#userbar .menu-list) ===== */
 .menu summary {
-  padding: 4px 12px 4px 5px; border-radius: 12px;
+  padding: 4px 10px 4px 5px; border-radius: 12px;
   background: var(--surface-2); border-color: var(--border);
   transition: border-color .18s ease, background .18s ease, transform .18s ease;
 }
 .menu summary:hover { border-color: var(--accent); background: var(--surface-3); }
+.menu-caret { font-size: 16px; color: var(--text-dim); transition: transform .18s ease; flex-shrink: 0; }
+.menu[open] .menu-caret { transform: rotate(180deg); color: var(--accent); }
 .menu-list {
+  z-index: 180; overflow: hidden;
   width: 256px; padding: 10px; gap: 3px; border-radius: 16px;
   background: linear-gradient(165deg, color-mix(in srgb, var(--surface) 97%, var(--accent)), var(--surface));
   border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
@@ -6798,6 +6848,7 @@ button.primary:hover:not(:disabled) {
   animation: popIn .18s cubic-bezier(.16,1,.3,1) both;
 }
 .menu-head { padding: 8px 10px 12px; margin-bottom: 6px; }
+.menu-sep { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
 .menu-list a, .menu-list button {
   display: flex; align-items: center; gap: 10px; width: 100%;
   padding: 9px 11px; border-radius: 10px; font-size: 13px; font-weight: 700;
@@ -6815,6 +6866,45 @@ button.primary:hover:not(:disabled) {
   color: var(--danger); background: var(--danger-bg); border-color: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 .menu-list button.ghost:hover .material-symbols-outlined { color: var(--danger); }
+
+.radio-winter-check {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 11px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text-muted); font-size: 12px; font-weight: 700;
+  cursor: pointer; user-select: none; white-space: nowrap; flex-shrink: 0;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.radio-winter-check:hover { border-color: rgba(125,211,252,.55); color: var(--text); }
+.radio-winter-check input[type="checkbox"] {
+  width: 15px; height: 15px; margin: 0; accent-color: #38bdf8; cursor: pointer;
+}
+.radio-winter-check.is-checked,
+.radio-winter-check:has(input:checked) {
+  border-color: rgba(125,211,252,.55);
+  background: linear-gradient(135deg, rgba(56,189,248,.18), rgba(96,165,250,.12));
+  color: #bae6fd;
+}
+.radio-upload-winter-check { padding: 9px 13px; }
+.radio-greetings-panel { display: grid; gap: 14px; }
+.radio-greetings-feed { display: grid; gap: 8px; max-height: 290px; overflow-y: auto; padding-right: 3px; }
+.radio-greeting-card { padding: 11px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); display: grid; gap: 6px; }
+.radio-greeting-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.radio-greeting-who { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.radio-greeting-arrow { color: var(--accent); font-weight: 800; }
+.radio-greeting-to { color: #7dd3fc; font-weight: 700; }
+.radio-greeting-meta { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-dim); }
+.radio-greeting-del { width: 22px; height: 22px; padding: 0; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+.radio-greeting-del:hover { color: var(--danger); border-color: var(--danger); }
+.radio-greeting-text { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.radio-greeting-form { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.radio-greeting-fields { display: grid; grid-template-columns: minmax(180px, 1fr) 2fr; gap: 10px; }
+@media (max-width: 680px) { .radio-greeting-fields { grid-template-columns: 1fr; } }
+.radio-greeting-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.radio-greeting-own { display: grid; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--border); }
+.radio-greeting-own-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text-muted); }
+.radio-greeting-own-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radio-greeting-login { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--border); }
 
 /* ===== красивая ПАНЕЛЬ УПРАВЛЕНИЯ (.cp-grid / .cp-tile) ===== */
 .cp-grid {
@@ -7619,7 +7709,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 <script src="legal.js"></script>
 <script src="rules.js"></script>
 <script src="core.js"></script>
-<script src="app.js?v=winter-3"></script>
+<script src="app.js?v=winter-5"></script>
 
 <script>
 (function() {
@@ -7680,6 +7770,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
     var live = page.querySelector('.radio-live-panel');
     var lib = page.querySelector('.radio-library');
     var up = page.querySelector('.radio-upload-panel');
+    var grev = page.querySelector('.radio-greetings-review-panel');
     var rev = page.querySelector('.radio-submission-review-panel');
     var rep = page.querySelector('.radio-reports-panel');
     if (!live) return;
@@ -7692,7 +7783,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
         { id: 'live', label: '🎙 Эфир и реклама' },
         { id: 'music', label: '🎵 Ставить музыку', show: !!lib },
         { id: 'upload', label: '📤 Загрузить трек', show: !!up },
-        { id: 'mod', label: '📋 Заявки и жалобы', show: !!(rev || rep) },
+        { id: 'mod', label: '📋 Заявки и жалобы', show: !!(grev || rev || rep) },
         { id: 'all', label: 'Все панели' }
       ];
       tabs.forEach(function(t) {
@@ -7717,6 +7808,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       if (live) live.classList.toggle('radio-host-panel-hidden', !showAll && activeTab !== 'live');
       if (lib) lib.classList.toggle('radio-host-panel-hidden', !showAll && activeTab !== 'music');
       if (up) up.classList.toggle('radio-host-panel-hidden', !showAll && activeTab !== 'upload');
+      if (grev) grev.classList.toggle('radio-host-panel-hidden', !showAll && activeTab !== 'mod');
       if (rev) rev.classList.toggle('radio-host-panel-hidden', !showAll && activeTab !== 'mod');
       if (rep) rep.classList.toggle('radio-host-panel-hidden', !showAll && activeTab !== 'mod');
     }
@@ -9658,13 +9750,16 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       if (pAv) pAv.classList.add('ny-winter-frame');
       var pInfo = profHero.querySelector('.profile-info');
       if (pInfo && !pInfo.querySelector('.ny-winter-badge')) {
-        var pBadge = document.createElement('div');
+        var pBadge = document.createElement('span');
         pBadge.className = 'ny-winter-badge';
-        pBadge.style.marginTop = '8px';
         pBadge.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">ac_unit</span><span>Зима 2027</span>';
-        var roleEl = pInfo.querySelector('.profile-role');
-        if (roleEl && roleEl.nextSibling) pInfo.insertBefore(pBadge, roleEl.nextSibling);
-        else pInfo.appendChild(pBadge);
+        var kickerEl = pInfo.querySelector('.profile-kicker');
+        if (kickerEl) {
+          kickerEl.appendChild(pBadge);
+        } else {
+          pBadge.style.marginTop = '8px';
+          pInfo.appendChild(pBadge);
+        }
       }
     }
   }

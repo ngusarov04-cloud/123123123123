@@ -1,12 +1,14 @@
 /* ============================================================
    PODOLSK RP · ЯДРО ФОРУМА (ЗАЩИЩЁННАЯ ВЕРСИЯ)
    Вся логика (роли, префиксы, права, темы, сообщения) в одном месте.
+   Её используют и сервер (server.js), и демо-режим в браузере.
 ============================================================ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ForumCore = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
+
 
   /* ---------- наказания и синхронизация с игрой ---------- */
   const PUNISHMENT_TYPES = new Set(['warn', 'mute', 'kick', 'jail', 'ban']);
@@ -94,9 +96,11 @@
   function escapeHtml(v) {
     return String(v == null ? '' : v).replace(/[&<>"'`]/g, c => HTML_ESCAPE[c]);
   }
+  /** Удаляет управляющие символы (кроме \n, \r, \t) и \u0000. */
   function stripControl(v) {
     return String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
   }
+  /** Обрезает строку до max символов (не байт), не ломая суррогатные пары. */
   function truncate(v, max) {
     const s = String(v == null ? '' : v);
     if (s.length <= max) return s;
@@ -105,14 +109,21 @@
     if (last >= 0xD800 && last <= 0xDBFF) out = out.slice(0, -1);
     return out;
   }
+  /**
+   * Санитизация пользовательского текста: снимает управляющие символы,
+   * обрезает по длине, затем экранирует HTML-спецсимволы.
+   * Используется при СОХРАНЕНИИ, чтобы stored XSS был невозможен даже при innerHTML на фронте.
+   */
   function sanitize(v, max) {
     return escapeHtml(truncate(stripControl(v), max));
   }
+  /** Санитизация без экранирования — для полей, которые фронт кладёт в textContent. */
   function cleanText(v, max) {
     return truncate(stripControl(v), max);
   }
   const clamp = (v, max) => cleanText(v, max);
   const isColor = c => /^#[0-9a-f]{6}$/i.test(String(c || ''));
+  /** Разрешены только http/https. Никаких javascript:, data:, vbscript:. */
   const isUrl = s => {
     try {
       const x = new URL(String(s || '').trim());
@@ -130,9 +141,10 @@
       return x.protocol === 'https:' && !x.username && !x.password && (supportedHost || directVideo);
     } catch { return false; }
   };
+  /** Проверка Discord ID: 15–22 цифры. */
   const isDiscordId = s => /^\d{15,22}$/.test(String(s || ''));
 
-  /* ---------- роли и константы ---------- */
+  /** Роли, которым доступен режим технических работ. */
   const MAINT_ROLES = ['owner', 'webdev'];
   const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify', 'mediaReview'] };
   const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
@@ -303,6 +315,7 @@
   const canManageRadio = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes('webdev');
   const canHostRadio = (db, u) => canManageRadio(db, u) || !!u && !u.banned && roleIdsOf(db, u).includes(RADIO_HOST_ROLE.id);
 
+  /** Публичные поля пользователя. Имя экранируется (защита в глубину). */
   function pubUser(db, u) {
     const role = highestRole(db, u);
     return {
@@ -325,6 +338,7 @@
     };
   }
   const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: escapeHtml(db.site.maintenanceMsg || ''), maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
+  /** Публичные данные участника (краткая карточка). Имя экранируется. */
   function brief(db, id) {
     const u = db.users[id];
     if (!u) { const r = pubRole(roleOf(db, DEFAULT_ROLE)); return { id, name: 'Удалённый аккаунт', avatar: null, role: r, roles: [r] }; }
@@ -456,8 +470,6 @@
     }
     return true;
   }
-
-  /* ---------- медиа и радио ---------- */
   const pubMedia = (db, s) => {
     const f = db.files && db.files[s.fileId];
     const author = db.users[s.userId];
@@ -482,7 +494,6 @@
       discordMessageId: s.discordMessageId || ''
     };
   };
-
   const pubRadioTrack = (db, track) => {
     const uploader = db.users[track.uploaderId];
     return {
@@ -495,7 +506,8 @@
       size: track.size,
       durationMs: track.durationMs || 0,
       uploadedAt: track.uploadedAt,
-      uploader: uploader ? escapeHtml(nameOf(uploader)) : 'Удалённый аккаунт'
+      uploader: uploader ? escapeHtml(nameOf(uploader)) : 'Удалённый аккаунт',
+      winterVibe: !!track.winterVibe
     };
   };
   const pubRadioSubmission = (db, track) => {
@@ -520,6 +532,19 @@
       createdAt: request.createdAt,
       reviewedAt: request.reviewedAt || null,
       playedAt: request.playedAt || null
+    };
+  };
+  const pubRadioGreeting = (db, g) => {
+    const user = db.users[g.userId];
+    return {
+      id: g.id,
+      userId: g.userId,
+      authorName: user ? escapeHtml(nameOf(user)) : escapeHtml(g.authorName || 'Игрок'),
+      to: escapeHtml(g.to || ''),
+      text: escapeHtml(g.text || ''),
+      status: g.status || 'pending',
+      createdAt: g.createdAt,
+      reviewedAt: g.reviewedAt || null
     };
   };
   const pubRadioReport = (db, report) => {
@@ -587,6 +612,10 @@
     }
   }
   const wrote = u => { u.lastWriteAt = Date.now(); };
+  /**
+   * Валидация и санитизация текста.
+   * Возвращает экранированную строку; длина проверяется по СЫРОЙ строке (до экранирования).
+   */
   function text(v, field, min, max) {
     const raw = stripControl(v);
     if (raw.length > max) throw new HttpError(400, field + ': максимум ' + max + ' симв.');
@@ -735,6 +764,69 @@
       wrote(me);
       return { ok: true };
     }
+    if (GET && p === '/radio/greetings') {
+      const canReview = canManageRadio(db, me);
+      const list = db.radioGreetings || [];
+      const items = list.filter(g => g.status === 'approved').slice().sort((a, b) => (b.reviewedAt || b.createdAt) - (a.reviewedAt || a.createdAt)).slice(0, 20).map(g => pubRadioGreeting(db, g));
+      const ownItems = me ? list.filter(g => g.userId === me.id).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 10).map(g => pubRadioGreeting(db, g)) : [];
+      const pendingItems = canReview ? list.filter(g => g.status === 'pending').slice().sort((a, b) => a.createdAt - b.createdAt).slice(0, 50).map(g => pubRadioGreeting(db, g)) : [];
+      return { canReview, items, ownItems, pendingItems };
+    }
+    if (method === 'POST' && p === '/radio/greetings') {
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы передать привет в эфир');
+      const canReview = canManageRadio(db, me);
+      const to = sanitize(body.to, 60);
+      const text = sanitize(body.text, 180);
+      need(text.length >= 3, 400, 'Напишите текст привета или поздравления (от 3 символов)');
+      if (String(body.text || '').trim().length > 180) throw new HttpError(400, 'Текст привета: максимум 180 символов');
+      db.radioGreetings = db.radioGreetings || [];
+      if (!canReview) {
+        const pendingCount = db.radioGreetings.filter(g => g.userId === me.id && g.status === 'pending').length;
+        need(pendingCount < 3, 429, 'У вас уже три сообщения на проверке — дождитесь модерации');
+        const lastOwn = db.radioGreetings.filter(g => g.userId === me.id).sort((a, b) => b.createdAt - a.createdAt)[0];
+        if (lastOwn && Date.now() - lastOwn.createdAt < 120000) {
+          const waitSec = Math.ceil((120000 - (Date.now() - lastOwn.createdAt)) / 1000);
+          throw new HttpError(429, `Следующий привет можно отправить через ${waitSec} сек`);
+        }
+      }
+      checkWrite(db, me);
+      const now = Date.now();
+      const greeting = {
+        id: 'rg' + (db.seq++),
+        userId: me.id,
+        authorName: nameOf(me),
+        to,
+        text,
+        status: canReview ? 'approved' : 'pending',
+        createdAt: now,
+        reviewedAt: canReview ? now : null,
+        reviewerId: canReview ? me.id : ''
+      };
+      db.radioGreetings.push(greeting);
+      if (db.radioGreetings.length > 300) db.radioGreetings = db.radioGreetings.slice(-300);
+      wrote(me);
+      return { ok: true, greeting: pubRadioGreeting(db, greeting) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/radio\/greetings\/([\w-]+)\/review$/))) {
+      need(canManageRadio(db, me), 403, 'Проверять приветы может только Web Developer');
+      const greeting = (db.radioGreetings || []).find(item => item.id === m[1]);
+      need(greeting, 404, 'Сообщение не найдено');
+      const status = body.status === 'approved' || body.status === 'rejected' ? body.status : '';
+      need(status, 400, 'Укажите решение: approved или rejected');
+      greeting.status = status;
+      greeting.reviewedAt = Date.now();
+      greeting.reviewerId = me.id;
+      wrote(me);
+      return { ok: true, greeting: pubRadioGreeting(db, greeting) };
+    }
+    if (method === 'DELETE' && (m = p.match(/^\/radio\/greetings\/([\w-]+)$/))) {
+      need(canManageRadio(db, me), 403, 'Удалять приветы может только Web Developer');
+      const idx = (db.radioGreetings || []).findIndex(item => item.id === m[1]);
+      need(idx !== -1, 404, 'Сообщение не найдено');
+      db.radioGreetings.splice(idx, 1);
+      wrote(me);
+      return { ok: true };
+    }
     if (GET && p === '/radio/requests') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы заказывать композиции');
       const canReview = canManageRadio(db, me);
@@ -807,17 +899,24 @@
       need(canReview || pendingCount < 3, 429, 'У вас уже есть три трека на рассмотрении');
       const track = {
         id: nextId(db, 'r'), fileId: body.fileId, title, artist, mime: body.mime, size: body.size,
-        durationMs,
-        winterVibe: body.winterVibe === true || body.winterVibe === 'true',
-        uploaderId: me.id, uploadedAt: Date.now(),
+        durationMs, uploaderId: me.id, uploadedAt: Date.now(),
         status: canReview ? 'approved' : 'pending',
         reviewedAt: canReview ? Date.now() : null,
         reviewerId: canReview ? me.id : '',
-        reviewReason: ''
+        reviewReason: '',
+        winterVibe: (canReview || canHostRadio(db, me)) && !!body.winterVibe
       };
       db.radioTracks.push(track);
       wrote(me);
       return { ok: true, track: pubRadioSubmission(db, track) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/radio\/tracks\/([\w-]+)\/winter$/))) {
+      need(canHostRadio(db, me), 403, 'Отмечать новогодние треки может только ведущий радио');
+      const track = (db.radioTracks || []).find(item => item.id === m[1] && (!item.status || item.status === 'approved'));
+      need(track, 404, 'Трек не найден');
+      track.winterVibe = typeof body.winterVibe === 'boolean' ? body.winterVibe : !track.winterVibe;
+      wrote(me);
+      return { ok: true, track: pubRadioTrack(db, track) };
     }
     if (method === 'POST' && (m = p.match(/^\/radio\/tracks\/([\w-]+)\/cover$/))) {
       const track = (db.radioTracks || []).find(item => item.id === m[1]);
@@ -1072,7 +1171,7 @@
       return { ok: true, ticket: pubTicket(ticket) };
     }
 
-    /* --- наказания --- */
+    /* --- наказания (Форум <-> Discord <-> Игра) --- */
     if (GET && p === '/punishments') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы открыть наказания');
       syncPunishmentExpiry(db);
@@ -1531,6 +1630,7 @@
       const mr = highestRole(db, me);
       let r = body.id && db.roles.find(x => x.id === body.id);
       if (r && r.id === OWNER) {
+        // Роль Владельца можно менять только владельцу.
         need(mr.id === OWNER, 403, 'Менять роль Владельца может только Владелец');
         r.name = name; r.color = body.color; r.color2 = color2; r.anim = anim; r.emoji = emoji;
         return { ok: true };
@@ -1614,6 +1714,7 @@
     return u;
   }
 
+  /** Применяет данные из Discord. u должен существовать и не быть system. */
   function applyDiscord(u, d) {
     if (!u || u.system || !d) return u;
     const okUrl = s => typeof s === 'string' && /^https:\/\/cdn\.discordapp\.com\//.test(s) ? s : null;
