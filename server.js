@@ -1261,8 +1261,11 @@ function radioPlayerRoute(method, pathname, me, body) {
       etaMs += (Number(queuedTrack.durationMs) || 180000) + averageIdentDurationMs;
       return item;
     });
+    const latestGreetingRaw = (db.radioGreetings || []).filter(g => g && g.status === 'approved').sort((a, b) => (b.reviewedAt || b.createdAt || 0) - (a.reviewedAt || a.createdAt || 0))[0] || null;
+    const latestGreeting = latestGreetingRaw && (now - (latestGreetingRaw.reviewedAt || latestGreetingRaw.createdAt || 0) < 300000) ? pubRadioGreeting(latestGreetingRaw) : null;
     return { status: 200, data: { active: !!track, track: track || null,
       winterVibe: radioWinterState.active,
+      latestGreeting,
       mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
       serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0,
       nextTrack: nextTrack && (RADIO_ALL_JINGLES.find(item => item.id === nextTrack.id) || allowed.data.items.find(item => item.id === nextTrack.id)) || null,

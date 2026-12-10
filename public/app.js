@@ -832,11 +832,52 @@ function renderRadioHistory(history) {
     </article>`;
   }).join('') : emptyBox('Эфир только начинается', 'Здесь появятся уже прозвучавшие композиции.');
 }
+let radioGreetingToastTimer = 0, lastSeenGreetingId = '';
+try { lastSeenGreetingId = sessionStorage.getItem('prpLastGreetingId') || ''; } catch {}
+function showRadioGreetingToast(g) {
+  if (!g || !g.id) return;
+  lastSeenGreetingId = g.id;
+  try { sessionStorage.setItem('prpLastGreetingId', g.id); } catch {}
+  let box = document.getElementById('radioGreetingToast');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'radioGreetingToast';
+    box.className = 'radio-greeting-toast hidden';
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
+    document.body.appendChild(box);
+  }
+  const toHtml = g.to ? ` <span class="rgt-arrow">→</span> <span class="rgt-to">${esc(g.to)}</span>` : '';
+  box.innerHTML = `<div class="rgt-glow" aria-hidden="true"></div>
+    <div class="rgt-ico" aria-hidden="true"><span class="material-symbols-outlined">celebration</span></div>
+    <div class="rgt-body">
+      <div class="rgt-top"><span class="rgt-badge">ПРИВЕТ В ЭФИРЕ</span><span class="rgt-who"><b>${esc(g.authorName || 'Слушатель')}</b>${toHtml}</span></div>
+      <p class="rgt-text">${esc(g.text || '')}</p>
+    </div>
+    <button type="button" class="rgt-close" aria-label="Закрыть">×</button>
+    <div class="rgt-bar" aria-hidden="true"></div>`;
+  const closeBtn = box.querySelector('.rgt-close');
+  const hide = () => {
+    clearTimeout(radioGreetingToastTimer);
+    box.classList.remove('show');
+    setTimeout(() => { if (!box.classList.contains('show')) box.classList.add('hidden'); }, 260);
+  };
+  if (closeBtn) closeBtn.onclick = hide;
+  box.classList.remove('hidden', 'show');
+  void box.offsetWidth;
+  box.classList.add('show');
+  clearTimeout(radioGreetingToastTimer);
+  radioGreetingToastTimer = setTimeout(hide, 3500);
+}
 function applyRadioPlayerState(state) {
   const audio = $('#radioSharedAudio');
   const title = $('#radioNowPlaying');
   const cover = $('#radioNowPlayingCover');
   const enable = $('#radioEnableSound');
+  if (state && state.latestGreeting && state.latestGreeting.id && state.latestGreeting.id !== lastSeenGreetingId) {
+    const ts = Number(state.latestGreeting.reviewedAt || state.latestGreeting.createdAt || 0);
+    if (!ts || Date.now() - ts < 180000) showRadioGreetingToast(state.latestGreeting);
+  }
   if (!audio || !title) return;
   const previousTrack = radioPlayerUi.state && radioPlayerUi.state.track;
   radioPlayerUi.state = state;
@@ -1453,7 +1494,7 @@ function renderPop() {
   const pop = $('#notifPop'), fresh = notif.shown.size;
   pop.innerHTML = `<div class="np-head"><h3>🔔 Уведомления ${fresh ? `<em>${fresh} нов.</em>` : ''}</h3></div>
     <div class="np-list">${notif.items.length ? notif.items.map(n => noteHtml(n, notif.shown.has(n.id))).join('') : '<div class="np-empty"><span>🔕</span>Пока уведомлений нет.<br>Новости и обновления проекта появятся здесь.</div>'}</div>
-    ${notif.canSend ? '<div class="np-foot"><span>У вас есть право отправлять</span><a class="btn sm" href="#/admin/panel">＋ Создать</a></div>' : ''}`;
+    ${notif.canSend ? '<div class="np-foot"><span>Рассылка уведомлений</span><a class="btn sm" href="#/admin/panel">＋ Создать</a></div>' : ''}`;
 }
 async function markNotifsRead() {
   const top = notif.items.reduce((m, n) => Math.max(m, n.createdAt), 0);
@@ -2584,15 +2625,28 @@ async function syncTopic(scrollToEnd) {
 
 /* ---------- живые обновления: сервер присылает событие, страница обновляется сама ---------- */
 let liveTimer = 0, liveConnected = false, livePending = false;
-function liveRefresh() { clearTimeout(liveTimer); liveTimer = setTimeout(doLiveRefresh, 250); }
+function isUserComposing() {
+  const ae = document.activeElement;
+  if (ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return true;
+  if ($('details[open]') || $('.lb:not(.hidden)') || $('.term-modal:not(.hidden)')) return true;
+  const view = $('#view');
+  if (!view) return false;
+  for (const el of $$('textarea, input[type="text"], input[type="url"], input[type="email"], [contenteditable="true"]', view)) {
+    const val = el.isContentEditable ? (el.textContent || '') : (el.value || '');
+    if (val.trim().length > 0) return true;
+  }
+  return false;
+}
+function liveRefresh() { clearTimeout(liveTimer); liveTimer = setTimeout(doLiveRefresh, 300); }
 async function doLiveRefresh() {
   if (document.hidden) { livePending = true; return; }
-  livePending = false;
   const { page, id } = parseHash();
-  if (page === 'topic' && id && topicState && topicState.id === id) return syncTopic();
-  // Списки (главная, разделы, обсуждаемое…) обновляем, только если человек ничего не печатает и не открыл меню.
-  const busy = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || $('details[open]');
-  if (busy) { livePending = true; return; }
+  if (page === 'topic' && id && topicState && topicState.id === id) {
+    livePending = false;
+    return syncTopic();
+  }
+  if (isUserComposing()) { livePending = true; return; }
+  livePending = false;
   if (['', 'section', 'hot', 'my', 'members', 'team', 'player', 'media', 'radio'].includes(page || '')) route(true);
 }
 function startLive() {
@@ -2607,7 +2661,7 @@ function startLive() {
       if (type === 'notify') loadNotifs();
       else if (type === 'radio') {
         refreshRadioPlayer();
-        if (parseHash().page === 'radio') liveRefresh();
+        if (parseHash().page === 'radio' && !isUserComposing()) liveRefresh();
       }
       else liveRefresh();
     };
@@ -2615,9 +2669,8 @@ function startLive() {
   }
   // Запасной вариант, если соединение с сервером событий недоступно.
   setInterval(() => { if (!DEMO && !liveConnected && !document.hidden) liveRefresh(); }, 8000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && livePending) liveRefresh(); if (!document.hidden) loadNotifs(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && livePending && !isUserComposing()) liveRefresh(); if (!document.hidden) loadNotifs(); });
   setInterval(() => { if (!document.hidden) loadNotifs(); }, 60000);   // запасной вариант, если живое соединение оборвалось
-  document.addEventListener('focusout', () => { if (livePending) setTimeout(() => { if (livePending) liveRefresh(); }, 300); });
 }
 
 /* ---------- управление: участники ---------- */
@@ -3416,6 +3469,7 @@ async function viewRadio() {
       try {
         const res = await api('POST', '/radio/greetings', { to, text });
         const autoApproved = res && res.greeting && res.greeting.status === 'approved';
+        if (autoApproved) showRadioGreetingToast(res.greeting);
         toast(autoApproved ? 'Привет опубликован в эфире' : 'Отправлено на проверку Web Developer', 'ok');
         await viewRadio();
       } catch (err) {
@@ -3430,7 +3484,8 @@ async function viewRadio() {
     const actions = $$(`[data-greeting-id="${id}"]`, content);
     actions.forEach(a => { a.disabled = true; });
     try {
-      await api('POST', `/radio/greetings/${enc(id)}/review`, { status });
+      const res = await api('POST', `/radio/greetings/${enc(id)}/review`, { status });
+      if (status === 'approved' && res && res.greeting) showRadioGreetingToast(res.greeting);
       toast(status === 'approved' ? 'Привет опубликован в эфире' : 'Сообщение отклонено', 'ok');
       await viewRadio();
     } catch (err) {

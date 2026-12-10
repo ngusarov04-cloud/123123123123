@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="b8e9170a9e12ae09===
+  <style data-stitch-css-vh="e98cf13c70ee9274===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -1696,7 +1696,8 @@ button.primary:hover:not(:disabled) {
 }
 #themeBtn { transition: transform .3s cubic-bezier(.2,1.5,.4,1), background .18s ease, border-color .18s ease; }
 #themeBtn:hover:not(:disabled) { transform: rotate(28deg) scale(1.1); }
-.bell-btn { transition: transform .2s ease, background .18s ease, border-color .18s ease; }
+.bell-btn { overflow: visible !important; transition: transform .2s ease, background .18s ease, border-color .18s ease; }
+.bell-btn::after { display: none; }
 .bell-btn:hover:not(:disabled) .bell-ico { animation: bellRing .8s ease-in-out; }
 .chip, .tag, .pfx { transition: transform .2s cubic-bezier(.2,1.5,.4,1), border-color .18s ease, box-shadow .18s ease; }
 .chip:hover, .tag:hover, .pfx:hover { transform: translateY(-2px) scale(1.04); }
@@ -3302,7 +3303,14 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
   margin: 0; font-size: 13.5px; font-weight: 800;
 }
 .np-head h3 .material-symbols-outlined { font-size: 18px; color: var(--accent); }
-.np-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.np-list {
+  max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;
+  scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 40%, transparent) transparent;
+}
+.np-list::-webkit-scrollbar { width: 5px; }
+.np-list::-webkit-scrollbar-track { background: transparent; }
+.np-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 34%, var(--border)); border-radius: 999px; }
+.np-list::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--accent) 60%, var(--border)); }
 .np-item {
   border-radius: 11px; padding: 10px 11px;
   border: 1px solid transparent;
@@ -3316,7 +3324,9 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 .np-foot {
   margin-top: 8px; padding: 8px 6px 2px; border-top: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12px; color: var(--text-muted);
 }
+.np-foot .btn { white-space: nowrap; flex-shrink: 0; }
 
 /* ===== 3. Индикатор команды онлайн ===== */
 .player-chip {
@@ -3532,11 +3542,81 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 }
 .ts-all:hover { background: var(--accent-bg); }
 
+/* ===== Живой 3.5с экранный тост для приветов и поздравлений в эфире ===== */
+.radio-greeting-toast {
+  position: fixed; left: 50%; top: 76px; z-index: 210;
+  width: min(460px, calc(100vw - 24px));
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: start; gap: 12px;
+  padding: 14px 16px 16px; border-radius: 18px; overflow: hidden; isolation: isolate;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--surface) 94%, var(--accent)), color-mix(in srgb, var(--surface-2) 96%, #0b1324));
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, rgba(125,211,252,.4));
+  box-shadow: 0 24px 60px rgba(0,0,0,.58), 0 0 28px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 1px 0 rgba(255,255,255,.1);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  opacity: 0; transform: translate(-50%, -18px) scale(.95); pointer-events: none;
+  transition: opacity .26s cubic-bezier(.16,1,.3,1), transform .32s cubic-bezier(.2,1.45,.4,1);
+}
+.radio-greeting-toast.hidden { display: none !important; }
+.radio-greeting-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
+.radio-greeting-toast .rgt-glow {
+  position: absolute; inset: -40% -20%; z-index: -1; pointer-events: none;
+  background: radial-gradient(45% 60% at 15% 20%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+              radial-gradient(40% 50% at 85% 80%, rgba(250,204,21,.16), transparent 70%);
+}
+.radio-greeting-toast .rgt-ico {
+  width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #38bdf8));
+  color: #fff; box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: rgtPulse 1.6s ease-in-out infinite;
+}
+.radio-greeting-toast .rgt-ico .material-symbols-outlined { font-size: 22px; }
+.radio-greeting-toast .rgt-body { min-width: 0; display: grid; gap: 4px; }
+.radio-greeting-toast .rgt-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.radio-greeting-toast .rgt-badge {
+  padding: 2px 8px; border-radius: 999px; font-size: 9.5px; font-weight: 900; letter-spacing: .07em;
+  background: color-mix(in srgb, var(--accent) 20%, transparent); color: #7dd3fc;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.radio-greeting-toast .rgt-who { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.radio-greeting-toast .rgt-arrow { color: var(--accent); font-weight: 900; }
+.radio-greeting-toast .rgt-to { color: #7dd3fc; font-weight: 800; }
+.radio-greeting-toast .rgt-text { margin: 0; font-size: 13.5px; line-height: 1.42; color: var(--text); overflow-wrap: anywhere; }
+.radio-greeting-toast .rgt-close {
+  width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--text-muted); font-size: 17px; line-height: 1; cursor: pointer;
+}
+.radio-greeting-toast .rgt-close:hover { background: var(--surface-2); color: var(--text); transform: none; box-shadow: none; }
+.radio-greeting-toast .rgt-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent), #38bdf8, #fbbf24);
+  transform-origin: 0 50%;
+}
+.radio-greeting-toast.show .rgt-bar { animation: rgtBar 3.5s linear forwards; }
+@keyframes rgtBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes rgtPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06) rotate(-4deg); } }
+
+/* ===== Плавные GPU-анимации и оптимизация рендеринга ===== */
+.panel, .board, .post, .row { contain: layout style; }
+.post, .row { content-visibility: auto; contain-intrinsic-size: 110px; }
+.panel, .board, .forum, .row, .card, .post, .sup-ticket, .radio-greeting-card, .radio-order-row, .radio-queue-row {
+  transition: transform .2s cubic-bezier(.2,1.35,.4,1), border-color .2s ease, box-shadow .22s ease, background .2s ease;
+}
+.forum:hover, .row:hover, .sup-ticket:hover, .radio-greeting-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+}
+button:active:not(:disabled), .btn:active:not(:disabled), .auth-primary-btn:active:not(:disabled), .radio-host-tab:active {
+  transform: scale(.97) !important;
+}
+input, textarea, select {
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.radio-greeting-card { animation: wowRise .26s cubic-bezier(.16,1,.3,1) both; }
+
 @media (prefers-reduced-motion: reduce) {
-  .tw-sidebar, .tw-nav a[data-nav], #content &gt; *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before, .notif-pop { animation: none !important; }
+  .tw-sidebar, .tw-nav a[data-nav], #content &gt; *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before, .notif-pop, .radio-greeting-card, .radio-greeting-toast .rgt-ico, .radio-greeting-toast.show .rgt-bar { animation: none !important; }
   .tw-nav a[data-nav], .tw-nav a[data-nav]::after, .tw-nav a[data-nav] .material-symbols-outlined,
-  .panel, .board, .forum, .forum .ico, .row, .card, .home-gallery-shot, .home-gallery-shot img,
-  button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab, .np-item, .player-chip, .mob-tab { transition: none !important; }
+  .panel, .board, .forum, .forum .ico, .row, .card, .post, .sup-ticket, .radio-greeting-card, .home-gallery-shot, .home-gallery-shot img,
+  button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab, .np-item, .player-chip, .mob-tab, .radio-greeting-toast { transition: none !important; }
 }
 
 .sup-pun-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:18px 22px; border-bottom:1px solid var(--border); margin-bottom:0; }
@@ -3591,7 +3671,7 @@ body.ny-off .ny-pill, body.ny-off .ny-garland, body.ny-off .ny-snow-layer, body.
 .ny-bg-skyline { position:absolute; left:0; right:0; bottom:0; height:190px; opacity:.34; }
 .ny-bg-skyline svg { width:100%; height:100%; display:block; }
 :root[data-theme=&#34;light&#34;] .ny-bg-skyline { opacity:.14; }
-.tw-shell, .tw-footer { position:relative; z-index:1; }
+.tw-shell, .tw-footer, .site-footer, #auth, .auth-shell, #maint, .maint { position:relative; z-index:1; }
 
 /* Выбор новогоднего фона */
 .ny-bg-wrap { position:relative; display:inline-flex; }
@@ -5394,7 +5474,8 @@ button.primary:hover:not(:disabled) {
 }
 #themeBtn { transition: transform .3s cubic-bezier(.2,1.5,.4,1), background .18s ease, border-color .18s ease; }
 #themeBtn:hover:not(:disabled) { transform: rotate(28deg) scale(1.1); }
-.bell-btn { transition: transform .2s ease, background .18s ease, border-color .18s ease; }
+.bell-btn { overflow: visible !important; transition: transform .2s ease, background .18s ease, border-color .18s ease; }
+.bell-btn::after { display: none; }
 .bell-btn:hover:not(:disabled) .bell-ico { animation: bellRing .8s ease-in-out; }
 .chip, .tag, .pfx { transition: transform .2s cubic-bezier(.2,1.5,.4,1), border-color .18s ease, box-shadow .18s ease; }
 .chip:hover, .tag:hover, .pfx:hover { transform: translateY(-2px) scale(1.04); }
@@ -7000,7 +7081,14 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
   margin: 0; font-size: 13.5px; font-weight: 800;
 }
 .np-head h3 .material-symbols-outlined { font-size: 18px; color: var(--accent); }
-.np-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.np-list {
+  max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;
+  scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 40%, transparent) transparent;
+}
+.np-list::-webkit-scrollbar { width: 5px; }
+.np-list::-webkit-scrollbar-track { background: transparent; }
+.np-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 34%, var(--border)); border-radius: 999px; }
+.np-list::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--accent) 60%, var(--border)); }
 .np-item {
   border-radius: 11px; padding: 10px 11px;
   border: 1px solid transparent;
@@ -7014,7 +7102,9 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 .np-foot {
   margin-top: 8px; padding: 8px 6px 2px; border-top: 1px solid var(--border);
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 12px; color: var(--text-muted);
 }
+.np-foot .btn { white-space: nowrap; flex-shrink: 0; }
 
 /* ===== 3. Индикатор команды онлайн ===== */
 .player-chip {
@@ -7230,11 +7320,81 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 }
 .ts-all:hover { background: var(--accent-bg); }
 
+/* ===== Живой 3.5с экранный тост для приветов и поздравлений в эфире ===== */
+.radio-greeting-toast {
+  position: fixed; left: 50%; top: 76px; z-index: 210;
+  width: min(460px, calc(100vw - 24px));
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: start; gap: 12px;
+  padding: 14px 16px 16px; border-radius: 18px; overflow: hidden; isolation: isolate;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--surface) 94%, var(--accent)), color-mix(in srgb, var(--surface-2) 96%, #0b1324));
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, rgba(125,211,252,.4));
+  box-shadow: 0 24px 60px rgba(0,0,0,.58), 0 0 28px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 1px 0 rgba(255,255,255,.1);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  opacity: 0; transform: translate(-50%, -18px) scale(.95); pointer-events: none;
+  transition: opacity .26s cubic-bezier(.16,1,.3,1), transform .32s cubic-bezier(.2,1.45,.4,1);
+}
+.radio-greeting-toast.hidden { display: none !important; }
+.radio-greeting-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
+.radio-greeting-toast .rgt-glow {
+  position: absolute; inset: -40% -20%; z-index: -1; pointer-events: none;
+  background: radial-gradient(45% 60% at 15% 20%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+              radial-gradient(40% 50% at 85% 80%, rgba(250,204,21,.16), transparent 70%);
+}
+.radio-greeting-toast .rgt-ico {
+  width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center;
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #38bdf8));
+  color: #fff; box-shadow: 0 8px 20px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+  animation: rgtPulse 1.6s ease-in-out infinite;
+}
+.radio-greeting-toast .rgt-ico .material-symbols-outlined { font-size: 22px; }
+.radio-greeting-toast .rgt-body { min-width: 0; display: grid; gap: 4px; }
+.radio-greeting-toast .rgt-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.radio-greeting-toast .rgt-badge {
+  padding: 2px 8px; border-radius: 999px; font-size: 9.5px; font-weight: 900; letter-spacing: .07em;
+  background: color-mix(in srgb, var(--accent) 20%, transparent); color: #7dd3fc;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.radio-greeting-toast .rgt-who { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.radio-greeting-toast .rgt-arrow { color: var(--accent); font-weight: 900; }
+.radio-greeting-toast .rgt-to { color: #7dd3fc; font-weight: 800; }
+.radio-greeting-toast .rgt-text { margin: 0; font-size: 13.5px; line-height: 1.42; color: var(--text); overflow-wrap: anywhere; }
+.radio-greeting-toast .rgt-close {
+  width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--text-muted); font-size: 17px; line-height: 1; cursor: pointer;
+}
+.radio-greeting-toast .rgt-close:hover { background: var(--surface-2); color: var(--text); transform: none; box-shadow: none; }
+.radio-greeting-toast .rgt-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+  background: linear-gradient(90deg, var(--accent), #38bdf8, #fbbf24);
+  transform-origin: 0 50%;
+}
+.radio-greeting-toast.show .rgt-bar { animation: rgtBar 3.5s linear forwards; }
+@keyframes rgtBar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes rgtPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06) rotate(-4deg); } }
+
+/* ===== Плавные GPU-анимации и оптимизация рендеринга ===== */
+.panel, .board, .post, .row { contain: layout style; }
+.post, .row { content-visibility: auto; contain-intrinsic-size: 110px; }
+.panel, .board, .forum, .row, .card, .post, .sup-ticket, .radio-greeting-card, .radio-order-row, .radio-queue-row {
+  transition: transform .2s cubic-bezier(.2,1.35,.4,1), border-color .2s ease, box-shadow .22s ease, background .2s ease;
+}
+.forum:hover, .row:hover, .sup-ticket:hover, .radio-greeting-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+}
+button:active:not(:disabled), .btn:active:not(:disabled), .auth-primary-btn:active:not(:disabled), .radio-host-tab:active {
+  transform: scale(.97) !important;
+}
+input, textarea, select {
+  transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.radio-greeting-card { animation: wowRise .26s cubic-bezier(.16,1,.3,1) both; }
+
 @media (prefers-reduced-motion: reduce) {
-  .tw-sidebar, .tw-nav a[data-nav], #content > *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before, .notif-pop { animation: none !important; }
+  .tw-sidebar, .tw-nav a[data-nav], #content > *, .radio-host-tabs, .radio-page .radio-live-panel.radio-host-console::before, .notif-pop, .radio-greeting-card, .radio-greeting-toast .rgt-ico, .radio-greeting-toast.show .rgt-bar { animation: none !important; }
   .tw-nav a[data-nav], .tw-nav a[data-nav]::after, .tw-nav a[data-nav] .material-symbols-outlined,
-  .panel, .board, .forum, .forum .ico, .row, .card, .home-gallery-shot, .home-gallery-shot img,
-  button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab, .np-item, .player-chip, .mob-tab { transition: none !important; }
+  .panel, .board, .forum, .forum .ico, .row, .card, .post, .sup-ticket, .radio-greeting-card, .home-gallery-shot, .home-gallery-shot img,
+  button, .btn, #themeBtn, .chip, .tag, .pfx, .avatar, .radio-host-tab, .np-item, .player-chip, .mob-tab, .radio-greeting-toast { transition: none !important; }
 }
 
 .sup-pun-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:18px 22px; border-bottom:1px solid var(--border); margin-bottom:0; }
@@ -7289,7 +7449,7 @@ body.ny-off .ny-pill, body.ny-off .ny-garland, body.ny-off .ny-snow-layer, body.
 .ny-bg-skyline { position:absolute; left:0; right:0; bottom:0; height:190px; opacity:.34; }
 .ny-bg-skyline svg { width:100%; height:100%; display:block; }
 :root[data-theme="light"] .ny-bg-skyline { opacity:.14; }
-.tw-shell, .tw-footer { position:relative; z-index:1; }
+.tw-shell, .tw-footer, .site-footer, #auth, .auth-shell, #maint, .maint { position:relative; z-index:1; }
 
 /* Выбор новогоднего фона */
 .ny-bg-wrap { position:relative; display:inline-flex; }
@@ -7709,7 +7869,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 <script src="legal.js"></script>
 <script src="rules.js"></script>
 <script src="core.js"></script>
-<script src="app.js?v=winter-5"></script>
+<script src="app.js?v=winter-6"></script>
 
 <script>
 (function() {
