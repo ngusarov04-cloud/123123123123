@@ -444,6 +444,77 @@
     db.notifications.push(n);
     if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
   }
+  const MENTION_COOLDOWN_MS = 60 * 60 * 1000;
+  const MENTION_MAX_REGULAR = 2;
+  function extractMentionTokens(rawText) {
+    const tokens = [];
+    const src = String(rawText || '');
+    const re = /(?:^|[\s(\[«"'.,:;!?])@([a-zA-Zа-яА-ЯёЁ0-9_.-]{2,32})/g;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const tok = m[1].replace(/[.,:;!?]+$/, '').toLowerCase();
+      if (tok && !tokens.includes(tok)) tokens.push(tok);
+    }
+    return tokens;
+  }
+  function findUserByMentionToken(db, token) {
+    if (!token) return null;
+    const users = Object.values(db.users || {});
+    return users.find(u => {
+      if (!u || u.system || u.banned) return false;
+      const candidates = [u.id, u.username, u.displayName, u.forumName, u.robloxNick]
+        .filter(Boolean).map(v => String(v).trim().toLowerCase());
+      return candidates.includes(token);
+    }) || null;
+  }
+  function processMentions(db, me, opts) {
+    const content = String(opts && opts.content || '');
+    const prevContent = String(opts && opts.prevContent || '');
+    const topic = opts && opts.topic;
+    if (!me || !topic) return { mentionDispatch: null, mentionInfo: null };
+    const prevTokens = prevContent ? new Set(extractMentionTokens(prevContent)) : new Set();
+    const tokens = extractMentionTokens(content).filter(t => !prevTokens.has(t));
+    if (!tokens.length) return { mentionDispatch: null, mentionInfo: null };
+    const matched = [];
+    const seenIds = new Set();
+    for (const tok of tokens) {
+      const u = findUserByMentionToken(db, tok);
+      if (!u || u.id === me.id || seenIds.has(u.id)) continue;
+      if (!canSee(db, u, topic)) continue;
+      seenIds.add(u.id);
+      matched.push(u);
+    }
+    if (!matched.length) return { mentionDispatch: null, mentionInfo: null };
+    const now = Date.now();
+    const isAdmin = isStaffUser(db, me);
+    if (!isAdmin) {
+      const lastAt = Number(me.lastMentionAt || 0);
+      if (lastAt && (now - lastAt) < MENTION_COOLDOWN_MS) {
+        const retryAfterMin = Math.max(1, Math.ceil((MENTION_COOLDOWN_MS - (now - lastAt)) / 60000));
+        return { mentionDispatch: null, mentionInfo: { skippedCooldown: true, retryAfterMin, sentCount: 0 } };
+      }
+    }
+    const targets = isAdmin ? matched : matched.slice(0, MENTION_MAX_REGULAR);
+    const limitedCount = isAdmin ? 0 : Math.max(0, matched.length - MENTION_MAX_REGULAR);
+    if (!isAdmin) me.lastMentionAt = now;
+    for (const u of targets) {
+      notifyUser(db, u.id, 'info', 'Вас упомянули на форуме', `${nameOf(me)} упомянул(а) вас в теме «${topic.title}».`, '#/topic/' + topic.id);
+    }
+    const mentionDispatch = {
+      topicId: topic.id,
+      topicTitle: topic.title,
+      authorName: nameOf(me),
+      authorId: me.id,
+      snippet: content.replace(/\s+/g, ' ').trim().slice(0, 220),
+      targets: targets.map(u => ({
+        id: u.id,
+        name: nameOf(u),
+        isDiscordId: /^\d{15,22}$/.test(String(u.id || ''))
+      }))
+    };
+    const mentionInfo = { sentCount: targets.length, limitedCount, skippedCooldown: false };
+    return { mentionDispatch, mentionInfo };
+  }
   function createSystemNotification(db, title, message) {
     const noticeTitle = text(title, 'Заголовок', 3, 80);
     const noticeText = sanitize(message, 500);
@@ -1481,7 +1552,8 @@
       attachFiles(files, post, topic);
       db.topics.push(topic); db.posts.push(post);
       wrote(me);
-      return { id };
+      const { mentionDispatch, mentionInfo } = processMentions(db, me, { content, topic });
+      return { id, mentionDispatch, mentionInfo };
     }
 
     if (method === 'POST' && (m = p.match(/^\/forum\/topics\/([\w-]+)\/posts$/))) {
@@ -1498,7 +1570,8 @@
       recalc(db, t); wrote(me);
       if (t.authorId !== me.id) notifyUser(db, t.authorId, 'reply_topic', 'Ответили на вашу тему', `${nameOf(me)} ответил(а) в теме «${t.title}».`, '#/topic/' + t.id);
       if (previous && previous.authorId !== me.id && previous.authorId !== t.authorId) notifyUser(db, previous.authorId, 'reply_post', 'Ответили на ваше сообщение', `${nameOf(me)} ответил(а) в теме «${t.title}».`, '#/topic/' + t.id);
-      return { id };
+      const { mentionDispatch, mentionInfo } = processMentions(db, me, { content, topic: t });
+      return { id, mentionDispatch, mentionInfo };
     }
 
     if (method === 'PATCH' && (m = p.match(/^\/forum\/topics\/([\w-]+)$/))) {
@@ -1541,11 +1614,13 @@
       need(can(db, me, 'delete') || (x.authorId === me.id && (!t.locked || can(db, me, 'close'))), 403, 'Нельзя изменить это сообщение');
       const drop = Array.isArray(body.removeAttachments) ? body.removeAttachments.map(String) : [];
       const keep = (x.attachments || []).filter(id => !drop.includes(id));
+      const prevContent = x.content || '';
       x.content = text(body.content, 'Сообщение', keep.length ? 0 : 1, 8000);
       x.editedAt = Date.now();
       (x.attachments || []).forEach(id => { if (drop.includes(id) && db.files[id]) db.files[id].dead = true; });
       x.attachments = keep;
-      return { ok: true };
+      const { mentionDispatch, mentionInfo } = processMentions(db, me, { content: x.content, prevContent, topic: t });
+      return { ok: true, mentionDispatch, mentionInfo };
     }
 
     if (method === 'DELETE' && (m = p.match(/^\/forum\/posts\/([\w-]+)$/))) {

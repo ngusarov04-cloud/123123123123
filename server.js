@@ -32,6 +32,8 @@ const CLIENT_SECRET = env.DISCORD_CLIENT_SECRET || '';
 const OWNER_ID = env.OWNER_DISCORD_ID || '';
 const MEDIA_WEBHOOK_URL = env.MEDIA_WEBHOOK_URL || '';
 const PUNISHMENTS_WEBHOOK_URL = String(env.PUNISHMENTS_WEBHOOK_URL || '').trim();
+const MENTIONS_WEBHOOK_URL = String(env.DISCORD_MENTIONS_WEBHOOK_URL || env.MENTIONS_WEBHOOK_URL || '').trim();
+const MENTIONS_CHANNEL_ID = String(env.DISCORD_MENTIONS_CHANNEL_ID || env.MENTIONS_CHANNEL_ID || '').trim();
 const GAME_SYNC_TOKEN = String(env.GAME_SYNC_TOKEN || env.RESTART_NOTICE_TOKEN || '').trim();
 const RESTART_NOTICE_TOKEN = String(env.RESTART_NOTICE_TOKEN || '').trim();
 const DISCORD_ROLE_MAP = (() => {
@@ -326,6 +328,57 @@ async function sendPunishmentWebhook(item, action) {
     console.error('Punishments webhook error:', e.message);
     return { ok: false, reason: e.message };
   }
+}
+
+async function sendMentionDiscord(dispatch) {
+  if (!dispatch || !Array.isArray(dispatch.targets) || !dispatch.targets.length) return { ok: false, reason: 'no_targets' };
+  const topicUrl = `${BASE_URL}/#/topic/${encodeURIComponent(dispatch.topicId)}`;
+  const discordIds = dispatch.targets.filter(t => t.isDiscordId).map(t => String(t.id));
+  const pings = dispatch.targets.map(t => t.isDiscordId ? `<@${t.id}>` : `**@${t.name}**`).join(' ');
+  const payload = {
+    content: `${pings} — вас упомянули на форуме: ${topicUrl}`,
+    allowed_mentions: { parse: [], users: discordIds },
+    embeds: [{
+      color: 0x3b82f6,
+      title: String(dispatch.topicTitle || 'Сообщение на форуме').slice(0, 200),
+      url: topicUrl,
+      description: dispatch.snippet ? `${dispatch.snippet}${dispatch.snippet.length >= 220 ? '…' : ''}` : 'Перейдите по ссылке, чтобы прочитать сообщение.',
+      footer: { text: `Упомянул: ${dispatch.authorName || 'Участник'}` },
+      timestamp: new Date().toISOString()
+    }]
+  };
+  if (MENTIONS_WEBHOOK_URL) {
+    try {
+      const res = await fetch(MENTIONS_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const errTxt = await res.text().catch(() => '');
+        console.error('Mentions webhook HTTP', res.status, errTxt);
+        return { ok: false, reason: 'Discord HTTP ' + res.status };
+      }
+      return { ok: true };
+    } catch (e) {
+      console.error('Mentions webhook error:', e.message);
+      return { ok: false, reason: e.message };
+    }
+  }
+  if (MENTIONS_CHANNEL_ID && BOT_TOKEN) {
+    try {
+      await discord(`/channels/${encodeURIComponent(MENTIONS_CHANNEL_ID)}/messages`, {
+        method: 'POST',
+        headers: { Authorization: 'Bot ' + BOT_TOKEN, 'content-type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      return { ok: true };
+    } catch (e) {
+      console.error('Mentions channel error:', e.message);
+      return { ok: false, reason: e.message };
+    }
+  }
+  return { ok: false, reason: 'Не задан DISCORD_MENTIONS_WEBHOOK_URL или DISCORD_MENTIONS_CHANNEL_ID' };
 }
 
 function collectFiles() {
@@ -1815,6 +1868,12 @@ const server = http.createServer(async (req, res) => {
         const wh = await sendPunishmentWebhook(r.data.punishment, p.endsWith('/revoke') ? 'revoked' : 'issued');
         r.data.webhookSent = !!(wh && wh.ok);
         if (wh && !wh.ok) r.data.webhookError = wh.reason || '';
+      }
+      if (r.status < 400 && r.data && r.data.mentionDispatch) {
+        const md = r.data.mentionDispatch;
+        delete r.data.mentionDispatch;
+        const mRes = await sendMentionDiscord(md);
+        if (r.data.mentionInfo) r.data.mentionInfo.discordSent = !!(mRes && mRes.ok);
       }
       if (req.method !== 'GET' && r.status < 400) {
         collectFiles();

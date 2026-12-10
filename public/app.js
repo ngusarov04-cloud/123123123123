@@ -2439,9 +2439,19 @@ async function viewNew(sectionId) {
     if (att && att.busy()) return toast('Дождитесь окончания загрузки файлов', 'err');
     act(e.submitter, async () => {
       const r = await api('POST', '/forum/topics', { sectionId: s.id, prefixId: chosen, title: $('#nt').value, content: text, attachments: att ? att.ids() : [] });
-      location.hash = '#/topic/' + r.id; toast('Тема опубликована', 'ok');
+      location.hash = '#/topic/' + r.id; toast('Тема опубликована', 'ok'); notifyMentionResult(r);
     });
   };
+}
+
+function notifyMentionResult(res) {
+  const info = res && res.mentionInfo;
+  if (!info) return;
+  if (info.skippedCooldown) {
+    toast(`Пинг в Discord не отправлен: КД 1 час (осталось ~${info.retryAfterMin || 1} мин.)`, 'info');
+  } else if (info.limitedCount > 0) {
+    toast('В Discord отправлены пинги только для первых 2 человек (лимит)', 'info');
+  }
 }
 
 /* ---------- тема ---------- */
@@ -2506,7 +2516,9 @@ async function viewTopic(id, keepScroll, query = {}) {
       e.preventDefault();
       const btn = e.submitter || $('button[type=submit]', rf);
       if (att && att.busy()) return toast('Дождитесь окончания загрузки файлов', 'err');
-      if (await act(btn, () => api('POST', url + '/posts', { content: $('#rc').value, attachments: att ? att.ids() : [] }), 'Ответ опубликован')) {
+      const res = await act(btn, () => api('POST', url + '/posts', { content: $('#rc').value, attachments: att ? att.ids() : [] }), 'Ответ опубликован');
+      if (res) {
+        notifyMentionResult(res);
         $('#rc').value = ''; $('#rcc').textContent = '0'; if (att) att.reset();
         await syncTopic(true);
       }
@@ -2569,7 +2581,7 @@ async function viewTopic(id, keepScroll, query = {}) {
       const f = $('form', body);
       const restore = () => { const cur = topicState.posts.find(x => x.id === p.id), i = topicState.posts.indexOf(cur); if (cur) post.outerHTML = postHtml(cur, i); else post.remove(); };
       $('button[type=button]', f).onclick = () => { restore(); syncTopic(); };
-      f.onsubmit = async e => { e.preventDefault(); if (await act(e.submitter, () => api('PATCH', '/forum/posts/' + enc(p.id), { content: $('textarea', f).value, removeAttachments: $$('.edit-media input:checked', f).map(i => i.value) }), 'Сообщение изменено')) { post.classList.remove('editing'); await syncTopic(); if (post.isConnected) restore(); } };
+      f.onsubmit = async e => { e.preventDefault(); const res = await act(e.submitter, () => api('PATCH', '/forum/posts/' + enc(p.id), { content: $('textarea', f).value, removeAttachments: $$('.edit-media input:checked', f).map(i => i.value) }), 'Сообщение изменено'); if (res) { notifyMentionResult(res); post.classList.remove('editing'); await syncTopic(); if (post.isConnected) restore(); } };
     }
   };
 }
