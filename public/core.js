@@ -151,7 +151,7 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 14;
+  const MIG = 15;
   const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Ведущий радио', emoji: '🎙️', color: '#bc8cff', rank: 55, perms: [] };
   const LEADER_RECRUITMENT_SECTION = {
     id: 'leader-recruitment', cat: 'Организации', order: 65, icon: '👑', title: 'Набор на лидера',
@@ -221,9 +221,12 @@
     db.radioRequests.forEach(request => { if (request.status === 'pending') request.status = 'approved'; });
     if (!Array.isArray(db.radioHistory)) db.radioHistory = [];
     if (!Array.isArray(db.radioReports)) db.radioReports = [];
+    if (!Array.isArray(db.radioSchedule)) db.radioSchedule = [];
+    if (!db.radioAnnouncement || typeof db.radioAnnouncement !== 'object') db.radioAnnouncement = null;
     if (!db.radioSettings || typeof db.radioSettings !== 'object' || Array.isArray(db.radioSettings)) db.radioSettings = {};
     const radioVolume = Number(db.radioSettings.volume);
     db.radioSettings.volume = Number.isFinite(radioVolume) ? Math.min(1, Math.max(0, radioVolume)) : 0.7;
+    if (!db.radioSettings.mood) db.radioSettings.mood = 'auto';
     if (!db.files) db.files = {};
     if (!db.notifications) {
       const now = Date.now();
@@ -241,7 +244,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSettings: { volume: 0.7 },
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSchedule: [], radioAnnouncement: null, radioSettings: { volume: 0.7, mood: 'auto' },
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },

@@ -987,7 +987,8 @@ const radioSignalQueues = new Map();
 let radioBroadcast = null;
 let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '',
   nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null };
-let radioLastSkip = null, radioAutoSkipAt = 0;
+let radioLastSkip = null, radioAutoSkipAt = 0, radioLastSoundboard = null;
+const RADIO_MOODS = new Set(['auto', 'drive', 'lofi', 'party', 'chill', 'holiday']);
 const radioAutoSkipListeners = new Map();
 const radioListeners = new Map();
 const radioRecentListeners = new Map();
@@ -1316,9 +1317,19 @@ function radioPlayerRoute(method, pathname, me, body) {
     });
     const latestGreetingRaw = (db.radioGreetings || []).filter(g => g && g.status === 'approved').sort((a, b) => (b.reviewedAt || b.createdAt || 0) - (a.reviewedAt || a.createdAt || 0))[0] || null;
     const latestGreeting = latestGreetingRaw && (now - (latestGreetingRaw.reviewedAt || latestGreetingRaw.createdAt || 0) < 300000) ? pubRadioGreeting(latestGreetingRaw) : null;
+    const allSchedule = (db.radioSchedule || []).filter(s => s && (s.startAt + (Number(s.durationMin) || 60) * 60000) > now - 300000).sort((a, b) => a.startAt - b.startAt);
+    const activeShow = allSchedule.find(s => now >= s.startAt && now < s.startAt + (Number(s.durationMin) || 60) * 60000) || null;
+    const activeMood = radioWinterState.active ? 'holiday' : (activeShow && activeShow.mood) || (db.radioSettings && db.radioSettings.mood) || 'auto';
+    const latestAnnouncement = db.radioAnnouncement && (now - (db.radioAnnouncement.createdAt || 0) < 20000) ? db.radioAnnouncement : null;
+    const latestSoundboard = radioLastSoundboard && (now - (radioLastSoundboard.at || 0) < 8000) ? radioLastSoundboard : null;
     return { status: 200, data: { active: !!track, track: track || null,
       winterVibe: radioWinterState.active,
+      mood: activeMood,
+      activeShow,
+      schedule: allSchedule.slice(0, 12),
       latestGreeting,
+      latestAnnouncement,
+      latestSoundboard,
       mode: current ? radioPlayerState.mode : 'auto', startedAt: current ? radioPlayerState.startedAt : 0,
       serverTime: now, positionMs: current ? Math.max(0, now - radioPlayerState.startedAt) : 0,
       nextTrack: nextTrack && (RADIO_ALL_JINGLES.find(item => item.id === nextTrack.id) || allowed.data.items.find(item => item.id === nextTrack.id)) || null,
@@ -1414,6 +1425,142 @@ function radioPlayerRoute(method, pathname, me, body) {
     const nextActive = typeof (body && body.active) === 'boolean' ? body.active : !radioWinterState.active;
     setWinterVibe(nextActive, { manual: nextActive, now: Date.now() });
     return { status: 200, data: { ok: true, winterVibe: radioWinterState.active } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/next') {
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Переключать треки может только ведущий радио');
+    const now = Date.now();
+    const current = findRadioTrack(radioPlayerState.trackId);
+    if (current && !isRadioIdent(current) && !isRadioAdvertisement(current)) radioPlayerState.lastTrackId = current.id;
+    const picked = chooseNextRadioTrack(radioPlayerState.lastTrackId);
+    if (!picked || !picked.track) return fail(404, 'В библиотеке нет доступных треков');
+    setRadioPlayerTrack(picked.track, picked.request ? 'request' : 'auto', now);
+    scheduleSave(); broadcast('radio');
+    return { status: 200, data: { ok: true, track: picked.track.title } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/queue/move') {
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Управлять очередью может только ведущий радио');
+    const reqId = String(body.requestId || '');
+    const dir = Number(body.dir) < 0 ? -1 : 1;
+    const queue = (db.radioRequests || []).filter(item => item.status === 'approved' && findRadioTrack(item.trackId))
+      .sort((a, b) => a.createdAt - b.createdAt);
+    const idx = queue.findIndex(item => item.id === reqId);
+    const swapIdx = idx + dir;
+    if (idx < 0) return fail(404, 'Заявка не найдена в очереди');
+    if (swapIdx < 0 || swapIdx >= queue.length) return { status: 200, data: { ok: true } };
+    const a = queue[idx], b = queue[swapIdx];
+    const tmp = a.createdAt;
+    a.createdAt = b.createdAt;
+    b.createdAt = tmp === b.createdAt ? tmp + dir : tmp;
+    scheduleSave(); broadcast('radio');
+    return { status: 200, data: { ok: true } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/queue/random') {
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Управлять очередью может только ведущий радио');
+    const approvedTracks = (db.radioTracks || []).filter(t => !t.status || t.status === 'approved');
+    if (!approvedTracks.length) return fail(404, 'Нет доступных треков');
+    const queuedIds = new Set((db.radioRequests || []).filter(r => r.status === 'approved').map(r => r.trackId));
+    const pool = approvedTracks.filter(t => t.id !== radioPlayerState.trackId && !queuedIds.has(t.id));
+    const pickFrom = pool.length ? pool : approvedTracks;
+    const track = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+    const now = Date.now();
+    db.radioRequests = db.radioRequests || [];
+    db.radioRequests.push({
+      id: 'rr' + (db.seq = (db.seq || 1000) + 1),
+      trackId: track.id,
+      userId: me.id,
+      status: 'approved',
+      createdAt: now,
+      reviewedAt: now,
+      reviewedBy: me.id
+    });
+    scheduleSave(); broadcast('radio');
+    return { status: 200, data: { ok: true, title: track.title } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/mood') {
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Менять атмосферу плеера может только ведущий радио');
+    const mood = String(body.mood || 'auto').trim();
+    if (!RADIO_MOODS.has(mood)) return fail(400, 'Неизвестный режим атмосферы');
+    db.radioSettings = db.radioSettings || {};
+    db.radioSettings.mood = mood;
+    scheduleSave(); broadcast('radio');
+    return { status: 200, data: { ok: true, mood } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/announcement') {
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Выпускать важные объявления может только ведущий радио');
+    const text = String(body.text || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+    if (!text) return fail(400, 'Введите текст объявления');
+    const now = Date.now();
+    db.radioAnnouncement = {
+      id: 'ra' + (db.seq = (db.seq || 1000) + 1),
+      text,
+      authorName: me.forumName || me.displayName || me.username || 'Ведущий',
+      createdAt: now
+    };
+    scheduleSave(); broadcast('radio');
+    return { status: 200, data: { ok: true, announcement: db.radioAnnouncement } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/player/soundboard') {
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Использовать саундборд может только ведущий радио');
+    const effect = String(body.effect || '').trim().slice(0, 40);
+    if (!effect) return fail(400, 'Выберите эффект');
+    radioLastSoundboard = {
+      id: 'sb' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      effect,
+      by: me.forumName || me.displayName || me.username || 'Ведущий',
+      at: Date.now()
+    };
+    broadcast('radio');
+    return { status: 200, data: { ok: true, soundboard: radioLastSoundboard } };
+  }
+  return fail(404, 'Не найдено');
+}
+function radioScheduleRoute(method, pathname, me, body) {
+  body = body || {};
+  const fail = (status, error) => ({ status, data: { error } });
+  const allowed = Core.handle(db, me, 'GET', '/radio/tracks');
+  if (allowed.status >= 400) return { status: allowed.status, data: allowed.data };
+  const now = Date.now();
+  db.radioSchedule = (db.radioSchedule || []).filter(s => s && (s.startAt + (Number(s.durationMin) || 60) * 60000) > now - 3600000);
+  if (method === 'GET' && pathname === '/api/radio/schedule') {
+    return { status: 200, data: { items: db.radioSchedule.slice().sort((a, b) => a.startAt - b.startAt) } };
+  }
+  if (method === 'POST' && pathname === '/api/radio/schedule') {
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Бронировать эфиры может только ведущий радио');
+    const title = String(body.title || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const startAt = Number(body.startAt);
+    const durationMin = Math.max(15, Math.min(240, Number(body.durationMin) || 60));
+    const mood = RADIO_MOODS.has(String(body.mood || '')) ? String(body.mood) : 'auto';
+    if (!title) return fail(400, 'Укажите название эфира');
+    if (!Number.isFinite(startAt) || startAt < now - 10 * 60000 || startAt > now + 14 * 86400000) {
+      return fail(400, 'Выберите корректную дату и время в ближайшие 14 дней');
+    }
+    const endAt = startAt + durationMin * 60000;
+    const conflict = db.radioSchedule.find(s => startAt < (s.startAt + (Number(s.durationMin) || 60) * 60000) && endAt > s.startAt);
+    if (conflict) return fail(409, `Это время уже забронировал ${conflict.hostName} («${conflict.title}»)`);
+    const slot = {
+      id: 'rs' + (db.seq = (db.seq || 1000) + 1),
+      hostId: me.id,
+      hostName: me.forumName || me.displayName || me.username || 'Ведущий',
+      title,
+      startAt,
+      durationMin,
+      mood,
+      createdAt: now
+    };
+    db.radioSchedule.push(slot);
+    db.radioSchedule.sort((a, b) => a.startAt - b.startAt);
+    scheduleSave(); broadcast('radio');
+    return { status: 200, data: { ok: true, slot } };
+  }
+  const delMatch = pathname.match(/^\/api\/radio\/schedule\/([\w-]+)$/);
+  if (method === 'DELETE' && delMatch) {
+    if (!Core.canHostRadio(db, me)) return fail(403, 'Удалять бронь может только ведущий радио');
+    const idx = db.radioSchedule.findIndex(s => s.id === delMatch[1]);
+    if (idx < 0) return fail(404, 'Бронь не найдена');
+    if (db.radioSchedule[idx].hostId !== me.id && !Core.canManageRadio(db, me)) return fail(403, 'Можно отменять только свою бронь');
+    db.radioSchedule.splice(idx, 1);
+    scheduleSave(); broadcast('radio');
+    return { status: 200, data: { ok: true } };
   }
   return fail(404, 'Не найдено');
 }
@@ -1730,6 +1877,10 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/api/radio/live' || p.startsWith('/api/radio/live/')) {
         const result = radioLiveRoute(req.method, p, u.searchParams, me, body);
+        return send(res, result.status, result.data);
+      }
+      if (p === '/api/radio/schedule' || p.startsWith('/api/radio/schedule/')) {
+        const result = radioScheduleRoute(req.method, p, me, body);
         return send(res, result.status, result.data);
       }
       if (p === '/api/radio/requests' && req.method === 'POST' && radioWinterState.active) {
