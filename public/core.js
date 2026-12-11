@@ -151,7 +151,7 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 13;
+  const MIG = 14;
   const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Ведущий радио', emoji: '🎙️', color: '#bc8cff', rank: 55, perms: [] };
   const LEADER_RECRUITMENT_SECTION = {
     id: 'leader-recruitment', cat: 'Организации', order: 65, icon: '👑', title: 'Набор на лидера',
@@ -159,6 +159,24 @@
     staffOnly: false, private: false, defaultPrefixId: '',
     template: '## Информация о наборе\n**Организация:**\n**Должность:**\n**Срок подачи заявок:**\n\n## Требования\n- Возраст:\n- Исправный микрофон:\n- Знание правил проекта и организации:\n- Опыт игры на проекте:\n\n## Как подать заявку\nУкажите, куда и в каком формате отправлять заявку.'
   };
+  const LEADERS_SECTION = {
+    id: 'leaders', cat: 'Организации', order: 62, icon: '🏅', title: 'Лидеры',
+    desc: 'Действующие руководители государственных структур и организаций г. о. Подольск',
+    staffOnly: true, private: false, defaultPrefixId: '',
+    template: '## Руководитель организации\n**Организация:**\n**Должность:**\n**ФИО / Игровой ник:**\n**Discord для связи:** ``\n\n## Официальные ресурсы\n- Официальный Discord-сервер:\n\n## Приём граждан и вступление\nУкажите, по каким вопросам можно обращаться и как подать заявку в организацию.'
+  };
+  const LEADER_TOPICS = [
+    {
+      match: 'старозубов',
+      title: '🚓 УМВД по г. о. Подольск — Начальник Старозубов В.В.',
+      content: '## Руководство УМВД\n**Должность:** Начальник УМВД по г. о. Подольск\n**Руководитель:** Старозубов В.В.\n**Личный Discord:** `consultantplus.ru`\n\n---\n\n## Официальный Discord-канал УМВД\nПрисоединяйтесь к официальному серверу ведомства для связи с руководством, подачи рапортов и отслеживания новостей службы:\nhttps://discord.gg/RNgxqfuSaj\n\n> По вопросам трудоустройства, переводов и приёма граждан обращайтесь через официальный Discord-канал УМВД или в личные сообщения руководителю.'
+    },
+    {
+      match: 'резникова',
+      title: '🏛 Администрация г. о. Подольск — Лидер Резникова А.А.',
+      content: '## Руководство Администрации\n**Должность:** Лидер Администрации г. о. Подольск\n**Руководитель:** Резникова А.А.\n**Личный Discord:** `pristlii`\n\n---\n\n## Официальный Discord-канал Администрации\nОфициальный сервер городской администрации для обращений, предложений и взаимодействия с ведомствами:\nhttps://discord.gg/Gsb4q7BGbF\n\n> По вопросам записи на приём, инициатив и межведомственного взаимодействия обращайтесь в официальный Discord-канал Администрации или к руководителю.'
+    }
+  ];
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /* ---------- миграция ---------- */
@@ -176,6 +194,24 @@
     if (!db.sections.some(section => section.id === LEADER_RECRUITMENT_SECTION.id)) {
       db.sections.push(JSON.parse(JSON.stringify(LEADER_RECRUITMENT_SECTION)));
     }
+    let leadersSection = db.sections.find(s => s.id === LEADERS_SECTION.id || String(s.title || '').trim().toLowerCase() === 'лидеры');
+    if (!leadersSection) {
+      leadersSection = JSON.parse(JSON.stringify(LEADERS_SECTION));
+      db.sections.push(leadersSection);
+    }
+    db.topics = db.topics || [];
+    db.posts = db.posts || [];
+    const nowLeaders = Date.now();
+    LEADER_TOPICS.forEach((lt, idx) => {
+      const exists = db.topics.some(t => t.sectionId === leadersSection.id && String(t.title || '').toLowerCase().includes(lt.match));
+      if (!exists) {
+        const tid = 't' + (db.seq = (db.seq || 1000) + 1);
+        const pid = 'p' + (db.seq = (db.seq || 1000) + 1);
+        const ts = nowLeaders - (LEADER_TOPICS.length - idx) * 1000;
+        db.topics.push({ id: tid, sectionId: leadersSection.id, title: lt.title, authorId: '0', createdAt: ts, pinned: false, locked: false, views: 0, prefixId: '', postCount: 1, lastPostAt: ts, lastAuthorId: '0' });
+        db.posts.push({ id: pid, topicId: tid, authorId: '0', content: lt.content, createdAt: ts, editedAt: null });
+      }
+    });
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
     if (!Array.isArray(db.supportTickets)) db.supportTickets = [];
     if (!Array.isArray(db.punishments)) db.punishments = [];
@@ -238,6 +274,7 @@
         { id: 'ideas', cat: 'Игровой мир', order: 46, icon: '💡', title: 'Предложения', desc: 'Идеи по развитию проекта', staffOnly: false, private: false, template: '', defaultPrefixId: 'idea' },
         { id: 'help', cat: 'Игровой мир', order: 50, icon: '❓', title: 'Вопросы и помощь', desc: 'Не получается разобраться — спросите здесь', staffOnly: false, private: false, template: '', defaultPrefixId: 'question' },
         { id: 'gov', cat: 'Организации', order: 60, icon: '🏛', title: 'Государственные структуры', desc: 'Набор, отчёты и объявления фракций', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        JSON.parse(JSON.stringify(LEADERS_SECTION)),
         JSON.parse(JSON.stringify(LEADER_RECRUITMENT_SECTION)),
         { id: 'biz', cat: 'Организации', order: 70, icon: '🏪', title: 'Бизнес и сообщества', desc: 'Магазины, СТО, клубы и банды', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
         { id: 'media', cat: 'Организации', order: 80, icon: '📷', title: 'Медиа и контент', desc: 'Видео, стримы и скриншоты с проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
@@ -260,6 +297,7 @@
     };
     mk('news', 'Добро пожаловать в Podolsk RP — начни свою историю', 'Рады видеть тебя на форуме Podolsk RP! Здесь рождаются игровые истории, собираются команды, обсуждаются события и публикуются важные новости проекта.\n\nС чего начать: загляни в правила, представься в игровом разделе и найди тех, с кем захочется разделить свою историю.\n\nОфициальные объявления публикует команда проекта. По личным обращениям используй профильные разделы — их содержимое доступно автору и администрации.', { pinned: true, prefixId: 'important' });
     mk('rules', 'Важное обновление правил — ознакомьтесь с актуальной редакцией', 'Мы обновили формулировки и уточнили отдельные положения правил. Перед следующей игровой сессией загляните на страницу «Правила» и проверьте актуальную редакцию.\n\nЕсли заметили противоречие или хотите уточнить пункт — задайте вопрос в соответствующем разделе форума.', { pinned: true });
+    LEADER_TOPICS.forEach((lt, idx) => mk(LEADERS_SECTION.id, lt.title, lt.content, { createdAt: t - (2 - idx * 0.1) * H, lastPostAt: t - (2 - idx * 0.1) * H }));
     if (opts.demo) {
       const demo = [['owner', 'Владелец'], ['webdev', 'Web Developer'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['radiohost', 'Ведущий радио'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок']];
       demo.forEach(([r, n]) => { db.users['demo-' + r] = { id: 'demo-' + r, username: 'demo_' + r, displayName: n + ' (демо)', avatar: null, roleId: r, createdAt: t - 5 * 24 * H }; });
