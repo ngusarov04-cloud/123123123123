@@ -1265,11 +1265,12 @@ function startRadioBackgroundSync() {
   refreshRadioPlayer();
   reportRadioListening();
   radioLiveUi.timer = setInterval(() => {
+    if (document.hidden && !radioPlaybackEnabled) return;
     refreshRadioLiveCard();
     refreshRadioPlayer();
     monitorRadioPlayback($('#radioSharedAudio'));
     monitorRadioPlayback($('#radioNextAudio'));
-  }, 3500);
+  }, 5000);
   radioListeningUi.timer = setInterval(reportRadioListening, 15000);
   window.addEventListener('pagehide', () => {
     if (DEMO || !radioListeningUi.listenerId) return;
@@ -1314,11 +1315,21 @@ function enableRadioSound() {
     toast('Не удалось включить звук: ' + error.message, 'err');
   });
 }
+let radioActiveTab = 'air';
 function updateRadioPlaybackToggle() {
   const button = $('#radioLocalPlaybackToggle');
-  if (!button) return;
-  button.textContent = radioPlaybackEnabled ? 'Выключить радио у меня' : 'Включить радио';
-  button.setAttribute('aria-pressed', String(radioPlaybackEnabled));
+  if (button) {
+    button.textContent = radioPlaybackEnabled ? 'Выключить радио у меня' : 'Включить радио';
+    button.setAttribute('aria-pressed', String(radioPlaybackEnabled));
+  }
+  const heroBtn = $('#radioHeroPlayBtn');
+  if (heroBtn) {
+    heroBtn.classList.toggle('is-playing', radioPlaybackEnabled);
+    heroBtn.setAttribute('aria-pressed', String(radioPlaybackEnabled));
+    heroBtn.innerHTML = radioPlaybackEnabled
+      ? `${radioIcon('signal')} <span>Эфир играет · Пауза</span>`
+      : `${radioIcon('play')} <span>Включить эфир</span>`;
+  }
 }
 function toggleRadioLocalPlayback() {
   radioPlaybackEnabled = !radioPlaybackEnabled;
@@ -2199,7 +2210,7 @@ async function viewPlayer(id, keepScroll = false) {
     </section>
     ${roleEditor}
     ${u.about ? `<section class="panel profile-activity"><h2>О себе</h2><p class="profile-about">${formatMessage(u.about)}</p></section>` : u.isMe ? `<section class="panel profile-activity">${emptyBox('Расскажите о себе', '<a href="#/settings/profile">Заполните профиль</a> — добавьте статус, игровой ник и пару слов о себе.')}</section>` : ''}
-    <section class="panel profile-activity"><div class="toolbar"><h2>Последние темы игрока</h2><span class="tag">${u.topics} всего</span></div>
+    <section class="panel profile-activity"><div class="toolbar"><h2>Последние темы игрока</h2><div class="btnrow flush"><span class="tag">${u.topics} всего</span>${u.canDeleteTopics && u.topics > 0 ? `<button type="button" class="sm danger" id="deleteAllUserTopics">🗑 Удалить все темы</button>` : ''}</div></div>
       ${u.recentTopics.length ? u.recentTopics.map(t => `<a class="recent profile-topic" href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.sectionTitle)} · ${ago(t.createdAt)} · ${t.replies} ответов</span></a>`).join('') : emptyBox('Пока без тем', 'Когда игрок создаст свою первую тему, она появится здесь.')}
     </section>`, keepScroll);
   const roleForm = $('#profileRolesForm');
@@ -2207,8 +2218,14 @@ async function viewPlayer(id, keepScroll = false) {
     e.preventDefault();
     const roleIds = $$('input[name="roleIds"]:checked', roleForm).map(input => input.value);
     let res = null;
-    if (await act(e.submitter, async () => { res = await api('POST', '/admin/users/' + enc(u.id) + '/roles', { roleIds }); }, 'Роли обновлены')) {
-      if (res && res.discordSync && res.discordSync.reason) toast('Discord: ' + res.discordSync.reason, 'info');
+    if (await act(e.submitter, async () => { res = await api('POST', '/admin/users/' + enc(u.id) + '/roles', { roleIds }); }, '')) {
+      if (res && res.discordSync && !res.discordSync.ok && res.discordSync.reason) {
+        toast('На форуме сохранено, но в Discord не выдано: ' + res.discordSync.reason, 'err');
+      } else if (res && res.discordSync && res.discordSync.pushed > 0) {
+        toast('Роли обновлены на форуме и в Discord', 'ok');
+      } else {
+        toast('Роли обновлены', 'ok');
+      }
       await viewPlayer(id, true);
     }
   };
@@ -2217,6 +2234,15 @@ async function viewPlayer(id, keepScroll = false) {
     let res = null;
     if (await act(syncUserBtn, async () => { res = await api('POST', '/admin/users/' + enc(u.id) + '/sync-discord', {}); }, '')) {
       toast(res && res.changed ? 'Роли и профиль обновлены из Discord' : 'Роли уже актуальны', 'ok');
+      await viewPlayer(id, true);
+    }
+  };
+  const delTopicsBtn = $('#deleteAllUserTopics');
+  if (delTopicsBtn) delTopicsBtn.onclick = async () => {
+    if (!confirm(`Удалить ВСЕ темы игрока ${u.name} (${u.topics} шт.)? Это действие нельзя отменить.`)) return;
+    let res = null;
+    if (await act(delTopicsBtn, async () => { res = await api('POST', '/admin/users/' + enc(u.id) + '/delete-topics', {}); }, '')) {
+      toast(`Удалено тем: ${res ? res.deletedTopics : 0}`, 'ok');
       await viewPlayer(id, true);
     }
   };
@@ -2831,7 +2857,7 @@ async function doLiveRefresh() {
   }
   if (isUserComposing()) { livePending = true; return; }
   livePending = false;
-  if (['', 'section', 'hot', 'my', 'members', 'team', 'player', 'media', 'radio'].includes(page || '')) route(true);
+  if (['', 'section', 'hot', 'my', 'members', 'team', 'player', 'media'].includes(page || '')) route(true);
 }
 function startLive() {
   if (DEMO) {
@@ -2845,15 +2871,25 @@ function startLive() {
       if (type === 'notify') loadNotifs();
       else if (type === 'radio') {
         refreshRadioPlayer();
-        if (parseHash().page === 'radio' && !isUserComposing()) liveRefresh();
+        refreshRadioLiveCard();
       }
       else liveRefresh();
     };
     es.onerror = () => { liveConnected = false; };   // браузер переподключится сам
   }
   // Запасной вариант, если соединение с сервером событий недоступно.
-  setInterval(() => { if (!DEMO && !liveConnected && !document.hidden) liveRefresh(); }, 8000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && livePending && !isUserComposing()) liveRefresh(); if (!document.hidden) loadNotifs(); });
+  setInterval(() => {
+    if (DEMO || liveConnected || document.hidden) return;
+    if (parseHash().page === 'radio') { refreshRadioPlayer(); refreshRadioLiveCard(); return; }
+    liveRefresh();
+  }, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && livePending && !isUserComposing()) {
+      if (parseHash().page === 'radio') { livePending = false; refreshRadioPlayer(); }
+      else liveRefresh();
+    }
+    if (!document.hidden) loadNotifs();
+  });
   setInterval(() => { if (!document.hidden) loadNotifs(); }, 60000);   // запасной вариант, если живое соединение оборвалось
 }
 
@@ -2891,7 +2927,7 @@ async function viewUsers(query = '') {
           <div class="grow">${nick(u, 'b')} ${u.banned ? '<span class="tag p-ban">Заблокирован</span>' : ''} ${u.pending ? '<span class="tag pin">Ждёт входа</span>' : ''}<div class="small muted">${esc(u.username)} · ${esc(u.id)}${u.lastLogin ? ' · вход ' + ago(u.lastLogin) : ''}</div>
             <div class="tags">${ids.map(id => colorTag(roleById(id))).join('')}</div></div>
           ${editable ? `<details class="role-pop"><summary class="btn sm">🎖 Роли</summary><form class="role-pop-body">${roleChecks(ids, 'r', u.discordRoleIds || [])}<div class="btnrow flush"><button type="submit" class="primary sm">Сохранить роли</button></div></form></details>` : ''}
-          ${editable && u.id !== me.id ? `<button class="sm ${u.banned ? '' : 'danger'}" data-ban="${u.banned ? '' : '1'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
+          ${editable && u.id !== me.id ? `<button class="sm danger" data-delete-topics="${esc(u.id)}" title="Удалить все темы игрока">🗑 Темы</button><button class="sm ${u.banned ? '' : 'danger'}" data-ban="${u.banned ? '' : '1'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
         </div>`; }).join('') : emptyBox('Никого не нашлось', 'Измените запрос.')}
     </div>
     <div class="panel">
@@ -2920,22 +2956,42 @@ async function viewUsers(query = '') {
     const roleIds = checked(e.target, 'ar').filter(id => grantable(roleById(id)));
     if (!roleIds.length) return toast('Отметьте хотя бы одну роль', 'err');
     let res = null;
-    if (await act(e.submitter, async () => { res = await api('POST', '/admin/users', { discordId: $('#aid').value.trim(), roleIds }); }, 'Роли назначены')) {
-      if (res && res.discordSync && res.discordSync.reason) toast('Discord: ' + res.discordSync.reason, 'info');
+    if (await act(e.submitter, async () => { res = await api('POST', '/admin/users', { discordId: $('#aid').value.trim(), roleIds }); }, '')) {
+      if (res && res.discordSync && !res.discordSync.ok && res.discordSync.reason) {
+        toast('На форуме назначено, но в Discord не выдано: ' + res.discordSync.reason, 'err');
+      } else if (res && res.discordSync && res.discordSync.pushed > 0) {
+        toast('Роли назначены на форуме и в Discord', 'ok');
+      } else {
+        toast('Роли назначены', 'ok');
+      }
       again();
     }
   };
   $$('.user-row', content).forEach(row => {
     const url = '/admin/users/' + enc(row.dataset.id);
-    const pop = $('.role-pop form', row), ban = $('[data-ban]', row);
+    const pop = $('.role-pop form', row), ban = $('[data-ban]', row), delTopics = $('[data-delete-topics]', row);
     if (pop) pop.onsubmit = async e => {
       e.preventDefault();
       // Отправляем только роли, которыми вы управляете; более высокие сервер сохранит сам.
       const roleIds = checked(pop, 'r').filter(id => grantable(roleById(id)));
       let res = null;
-      if (await act(e.submitter, async () => { res = await api('POST', url + '/roles', { roleIds }); }, 'Роли обновлены')) {
-        if (res && res.discordSync && res.discordSync.reason) toast('Discord: ' + res.discordSync.reason, 'info');
+      if (await act(e.submitter, async () => { res = await api('POST', url + '/roles', { roleIds }); }, '')) {
+        if (res && res.discordSync && !res.discordSync.ok && res.discordSync.reason) {
+          toast('На форуме сохранено, но в Discord не выдано: ' + res.discordSync.reason, 'err');
+        } else if (res && res.discordSync && res.discordSync.pushed > 0) {
+          toast('Роли обновлены на форуме и в Discord', 'ok');
+        } else {
+          toast('Роли обновлены', 'ok');
+        }
         route(true);
+      }
+    };
+    if (delTopics) delTopics.onclick = async () => {
+      if (!confirm('Удалить ВСЕ темы этого игрока? Это действие нельзя отменить.')) return;
+      let res = null;
+      if (await act(delTopics, async () => { res = await api('POST', url + '/delete-topics', {}); }, '')) {
+        toast(`Удалено тем: ${res ? res.deletedTopics : 0}`, 'ok');
+        again();
       }
     };
     if (ban) ban.onclick = async () => { if (await act(ban, () => api('POST', url + '/ban', { banned: !!ban.dataset.ban }), 'Сохранено')) again(); };
@@ -3552,16 +3608,27 @@ async function viewRadio() {
     <div class="radio-section-title"><div class="radio-heading-lockup">${radioIcon('history')}<div><span class="radio-mini-label">ПРОЗВУЧАЛО</span><h2>Недавно в эфире</h2><span class="small muted">Треки, которые уже играли</span></div></div><span class="radio-access">ПОСЛЕДНИЕ 20</span></div>
     <div class="radio-history-list" id="radioHistoryList">${historyRows || emptyBox('Эфир только начинается', 'Здесь появятся уже прозвучавшие композиции.')}</div>
   </section>`;
-  render(`<div class="radio-page ${winterActive ? 'is-winter-vibe' : ''}" data-radio-mood="${esc(activeMood)}">
+  const hasStudioTab = canHostRadio || canManageRadio || reportData.canReview || submissionData.canReview || greetingsData.canReview;
+  if (radioActiveTab === 'studio' && !hasStudioTab) radioActiveTab = 'air';
+  const localVolPct = Math.round(radioPlayerUi.localVolume * 100);
+  render(`<div class="radio-page radio-page-v2 ${winterActive ? 'is-winter-vibe' : ''}" data-radio-mood="${esc(activeMood)}">
     <section class="panel radio-intro">
       <div class="radio-cover-backdrop" id="radioCoverBackdrop" aria-hidden="true"><img id="radioCoverBackdropImage" alt=""></div>
       <div class="radio-winter-snow" aria-hidden="true"></div>
       <div class="radio-intro-copy">
         <span class="radio-eyebrow" id="radioHeroEyebrow">${radioIcon('signal')} ${winterActive ? 'PODOLSK RP <i></i> ❄ ЗИМНИЙ ВАЙБ' : player.activeShow ? `PODOLSK RP <i></i> ${esc(player.activeShow.title)}` : 'PODOLSK RP <i></i> RADIO'}</span>
         <h1 id="radioHeroTitle">${winterActive ? 'Зимний вайб.<br><em>Новогодний эфир.</em>' : 'Твоя волна.<br><em>Твой Подольск.</em>'}</h1>
-        <p id="radioHeroSubtitle">${winterActive ? 'Праздничный музыкальный блок с особыми джинглами и зимней атмосферой города.' : 'Выбирай трек, добавляй в избранное и лови настроение города — музыка сама попадёт в эфир.'}</p>
+        <p id="radioHeroSubtitle">${winterActive ? 'Праздничный музыкальный блок с особыми джинглами и зимней атмосферой города.' : 'Выбирай трек, передавай приветы и лови настроение города — музыка звучит без перезагрузок.'}</p>
         <div class="radio-hero-meta"><span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : winterActive && player.track ? '❄ ЗИМНИЙ ВАЙБ В ЭФИРЕ' : player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span><span class="radio-listener-stat"><i></i><b id="radioListenerCountHome">${radioListenerLabel(player.listenerCount)}</b></span></div>
-        <canvas id="radioVisualizerCanvas" width="280" height="44" class="radio-visualizer" aria-hidden="true"></canvas>
+        <div class="radio-hero-controls">
+          <button type="button" class="primary radio-hero-play-btn ${radioPlaybackEnabled ? 'is-playing' : ''}" id="radioHeroPlayBtn" aria-pressed="${radioPlaybackEnabled}">${radioPlaybackEnabled ? `${radioIcon('signal')} <span>Эфир играет · Пауза</span>` : `${radioIcon('play')} <span>Включить эфир</span>`}</button>
+          <label class="radio-hero-vol" for="radioHeroLocalVolume" title="Личная громкость">
+            ${radioIcon('volume')}
+            <input id="radioHeroLocalVolume" type="range" min="0" max="100" step="1" value="${localVolPct}" aria-label="Громкость радио">
+            <b id="radioHeroLocalVolumeValue">${localVolPct}%</b>
+          </label>
+        </div>
+        <canvas id="radioVisualizerCanvas" width="420" height="52" class="radio-visualizer" aria-hidden="true"></canvas>
       </div>
       <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
         <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
@@ -3573,11 +3640,23 @@ async function viewRadio() {
         <article class="radio-onair-item radio-onair-next"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioNextSymbol">${radioIcon(currentIsAdvertisement ? 'history' : 'playlist')}</span><span class="radio-onair-label" id="radioNextLabel">${currentIsAdvertisement ? 'ПОСЛЕ РЕКЛАМЫ' : 'ПОСЛЕ ДЖИНГЛА'}</span></div><strong id="radioNextTitle">${esc(upNextTrack ? upNextTrack.title : currentIsAdvertisement ? 'Очередь продолжится после ролика' : 'Пока нет трека в очереди')}</strong><span class="radio-onair-detail" id="radioNextDetail">${esc(upNextTrack ? upNextBy : currentIsAdvertisement ? 'Эфир автоматически вернётся к музыке' : 'Следующая композиция появится здесь')}</span></article>
       </div>
     </section>
-    ${queuePanel}
-    ${schedulePanel}
-    ${greetingsPanel}
-    <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
-    ${volumeControl}${livePanel}${upload}${greetingsReviewPanel}${submissionReviewPanel}${reportPanel}${playlist}
+    <nav class="radio-tabs" role="tablist" aria-label="Разделы радио">
+      <button type="button" role="tab" class="radio-tab-btn ${radioActiveTab === 'air' ? 'active' : ''}" data-radio-tab="air" aria-selected="${radioActiveTab === 'air'}">${radioIcon('queue')} <span>Эфир и заказы</span><em class="radio-tab-badge">${radioQueue.length}</em></button>
+      <button type="button" role="tab" class="radio-tab-btn ${radioActiveTab === 'community' ? 'active' : ''}" data-radio-tab="community" aria-selected="${radioActiveTab === 'community'}">${radioIcon('spark')} <span>Приветы и сетка</span><em class="radio-tab-badge">${approvedGreetings.length + scheduleItems.length}</em></button>
+      ${hasStudioTab ? `<button type="button" role="tab" class="radio-tab-btn ${radioActiveTab === 'studio' ? 'active' : ''}" data-radio-tab="studio" aria-selected="${radioActiveTab === 'studio'}">${radioIcon('signal')} <span>Студия ведущего</span>${live.active ? '<i class="radio-tab-live-dot" title="Ведущий в эфире"></i>' : ''}</button>` : ''}
+    </nav>
+    <div class="radio-tab-panel ${radioActiveTab === 'air' ? '' : 'hidden'}" data-radio-panel="air">
+      ${queuePanel}
+      <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
+      ${volumeControl}
+    </div>
+    <div class="radio-tab-panel ${radioActiveTab === 'community' ? '' : 'hidden'}" data-radio-panel="community">
+      <div class="radio-community-grid">${greetingsPanel}${schedulePanel}</div>
+      ${!hasStudioTab ? upload : ''}
+    </div>
+    ${hasStudioTab ? `<div class="radio-tab-panel ${radioActiveTab === 'studio' ? '' : 'hidden'}" data-radio-panel="studio">
+      ${livePanel}${upload}${greetingsReviewPanel}${submissionReviewPanel}${reportPanel}${playlist}
+    </div>` : ''}
   </div>`);
   const defaultOrderHint = 'Попадёт в очередь автоматически · один заказ в минуту';
   const scheduleRequestCooldown = until => {
@@ -3891,22 +3970,41 @@ async function viewRadio() {
       refreshRadioPlayer();
     };
   }
-  const localVolumeSlider = $('#radioLocalVolume');
-  if (localVolumeSlider) {
-    localVolumeSlider.oninput = () => {
-      radioPlayerUi.localVolume = Number(localVolumeSlider.value) / 100;
-      $('#radioLocalVolumeValue').textContent = localVolumeSlider.value + '%';
-      store.set(radioPreferenceKey('volume'), String(radioPlayerUi.localVolume));
-      applyRadioMusicVolume();
-    };
-    localVolumeSlider.onchange = () => {
-      radioPlayerUi.localVolume = Number(localVolumeSlider.value) / 100;
-      store.set(radioPreferenceKey('volume'), String(radioPlayerUi.localVolume));
-      applyRadioMusicVolume();
-    };
+  const syncLocalVolumeUi = val => {
+    const pct = Math.max(0, Math.min(100, Number(val) || 0));
+    radioPlayerUi.localVolume = pct / 100;
+    store.set(radioPreferenceKey('volume'), String(radioPlayerUi.localVolume));
+    const s1 = $('#radioLocalVolume'), v1 = $('#radioLocalVolumeValue');
+    const s2 = $('#radioHeroLocalVolume'), v2 = $('#radioHeroLocalVolumeValue');
+    if (s1 && Number(s1.value) !== pct) s1.value = String(pct);
+    if (v1) v1.textContent = pct + '%';
+    if (s2 && Number(s2.value) !== pct) s2.value = String(pct);
+    if (v2) v2.textContent = pct + '%';
+    applyRadioMusicVolume();
+  };
+  for (const slider of [$('#radioLocalVolume'), $('#radioHeroLocalVolume')].filter(Boolean)) {
+    slider.oninput = () => syncLocalVolumeUi(slider.value);
+    slider.onchange = () => syncLocalVolumeUi(slider.value);
   }
   const playbackToggle = $('#radioLocalPlaybackToggle');
   if (playbackToggle) playbackToggle.onclick = toggleRadioLocalPlayback;
+  const heroPlayBtn = $('#radioHeroPlayBtn');
+  if (heroPlayBtn) heroPlayBtn.onclick = toggleRadioLocalPlayback;
+  $$('[data-radio-tab]', content).forEach(tabBtn => {
+    tabBtn.onclick = () => {
+      const nextTab = tabBtn.dataset.radioTab;
+      if (!nextTab) return;
+      radioActiveTab = nextTab;
+      $$('[data-radio-tab]', content).forEach(b => {
+        const active = b.dataset.radioTab === nextTab;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      $$('[data-radio-panel]', content).forEach(panel => {
+        panel.classList.toggle('hidden', panel.dataset.radioPanel !== nextTab);
+      });
+    };
+  });
   bindRadioLiveControls(live);
   $$('[data-radio-play]', content).forEach(button => button.onclick = () => {
     const track = items.find(item => item.id === button.dataset.radioPlay);

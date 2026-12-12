@@ -76,7 +76,7 @@ const LIMITS = {
   urlMax: 2048,
   headerCount: 100,
   headerSize: 16 * 1024,
-  ssePerIp: 8,
+  ssePerIp: 32,
   rateMapMaxEntries: 50_000
 };
 
@@ -280,6 +280,57 @@ async function publishMediaSubmission(submission) {
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error('Discord вернул HTTP ' + response.status + (result.message ? ': ' + result.message : ''));
   return result;
+}
+
+const DISCORD_SPAM_LOG_CHANNEL_ID = (env.DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
+const DISCORD_SPAM_LOG_WEBHOOK = (env.DISCORD_SPAM_LOG_WEBHOOK || '').trim();
+
+async function sendDiscordSpamLog({ title, description, color = 0xf85149, fields = [] }) {
+  const payload = {
+    embeds: [{
+      title: String(title || 'Антиспам-лог форума').slice(0, 256),
+      description: String(description || '').slice(0, 2000),
+      color,
+      fields: fields.slice(0, 10).map(f => ({
+        name: String(f.name || '—').slice(0, 256),
+        value: String(f.value || '—').slice(0, 1024),
+        inline: !!f.inline
+      })),
+      timestamp: new Date().toISOString(),
+      footer: { text: 'Podolsk RP · Антиспам форума' }
+    }]
+  };
+  try {
+    if (DISCORD_SPAM_LOG_CHANNEL_ID && BOT_TOKEN) {
+      const r = await fetch(`https://discord.com/api/v10/channels/${encodeURIComponent(DISCORD_SPAM_LOG_CHANNEL_ID)}/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bot ${BOT_TOKEN}` },
+        body: JSON.stringify(payload)
+      });
+      if (!r.ok) {
+        const txt = await r.text().catch(() => '');
+        console.warn('Ошибка отправки лога антиспама в Discord-канал:', r.status, txt);
+        return { ok: false, reason: 'HTTP ' + r.status };
+      }
+      return { ok: true };
+    }
+    if (DISCORD_SPAM_LOG_WEBHOOK) {
+      const r = await fetch(DISCORD_SPAM_LOG_WEBHOOK, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!r.ok) {
+        console.warn('Ошибка отправки вебхука антиспама:', r.status);
+        return { ok: false, reason: 'HTTP ' + r.status };
+      }
+      return { ok: true };
+    }
+    return { ok: false, reason: 'DISCORD_SPAM_LOG_CHANNEL_ID не задан' };
+  } catch (e) {
+    console.warn('Не удалось отправить лог антиспама в Discord:', e.message);
+    return { ok: false, reason: e.message };
+  }
 }
 
 async function sendPunishmentWebhook(item, action) {
@@ -672,21 +723,38 @@ async function botSetMemberRole(guildId, userId, discordRoleId, add) {
         await sleep(Math.ceil(e.data.retry_after * 1000) + 250);
         continue;
       }
+      if (e.message === 'Discord 403') {
+        throw new Error('У бота нет прав на эту роль — поднимите роль бота выше неё в настройках Discord-сервера и проверьте право «Управлять ролями»');
+      }
+      if (e.message === 'Discord 401') {
+        throw new Error('Неверный токен бота (DISCORD_BOT_TOKEN)');
+      }
+      if (e.message === 'Discord 404') {
+        throw new Error('Привязанная роль или участник не найдены на сервере Discord');
+      }
       throw e;
     }
   }
   throw new Error('Discord: превышен лимит запросов');
 }
 async function pushForumRolesToDiscord(userId, prevRoleIds, nextRoleIds) {
-  const forumToDiscord = getForumToDiscordRoles();
-  if (!BOT_TOKEN || !Object.keys(forumToDiscord).length || !/^\d{15,22}$/.test(String(userId || ''))) {
-    return { ok: false, skipped: true };
+  if (!/^\d{15,22}$/.test(String(userId || ''))) {
+    return { ok: false, skipped: true, reason: 'Некорректный Discord ID участника' };
   }
   const prev = new Set(Array.isArray(prevRoleIds) ? prevRoleIds : []);
   const next = new Set(Array.isArray(nextRoleIds) ? nextRoleIds : []);
+  const anyChanged = [...next].some(r => !prev.has(r)) || [...prev].some(r => !next.has(r));
+  if (!anyChanged) return { ok: true, changed: false };
+  if (!BOT_TOKEN) return { ok: false, skipped: true, reason: 'Не задан DISCORD_BOT_TOKEN на сервере' };
+  const forumToDiscord = getForumToDiscordRoles();
+  if (!Object.keys(forumToDiscord).length) {
+    return { ok: false, skipped: true, reason: 'Роли ещё не привязаны к Discord в «Настройки → Роли»' };
+  }
   const addedForum = [...next].filter(r => !prev.has(r) && forumToDiscord[r]);
   const removedForum = [...prev].filter(r => !next.has(r) && forumToDiscord[r]);
-  if (!addedForum.length && !removedForum.length) return { ok: true, changed: false };
+  if (!addedForum.length && !removedForum.length) {
+    return { ok: false, skipped: true, reason: 'Изменённые роли не привязаны к Discord в «Настройки → Роли»' };
+  }
   const guildId = await resolveGuild();
   if (!guildId) return { ok: false, reason: 'Не задан GUILD_ID' };
   const member = await botFetchGuildMember(userId);
@@ -1806,35 +1874,8 @@ const server = http.createServer(async (req, res) => {
       setCookie(res, 'sid', '', 0);
       return send(res, 200, { ok: true });
     }
-    if (p === '/auth/register' && req.method === 'POST') {
-      if (rateLimit(ip, 'auth', LIMITS.authPerMin)) return send(res, 429, { error: 'Слишком много попыток' });
-      let body;
-      try { body = await readBody(req, LIMITS.jsonBodyBytes); } catch (e) { return send(res, 400, { error: e.message || 'Неверный формат данных' }); }
-      const password = String(body.password || '');
-      if (password.length < 6 || password.length > 128) return send(res, 400, { error: 'Пароль должен быть от 6 до 128 символов' });
-      try {
-        const user = Core.registerLocalUser(db, { username: body.username, email: body.email, passwordHash: hashPassword(password) });
-        createSession(res, user.id);
-        scheduleSave(); broadcast('change');
-        return send(res, 200, { ok: true, user: { id: user.id, username: user.username, displayName: user.displayName } });
-      } catch (e) {
-        return send(res, e.status || 400, { error: e.message || 'Ошибка регистрации' });
-      }
-    }
-    if (p === '/auth/login' && req.method === 'POST') {
-      if (rateLimit(ip, 'auth', LIMITS.authPerMin)) return send(res, 429, { error: 'Слишком много попыток' });
-      let body;
-      try { body = await readBody(req, LIMITS.jsonBodyBytes); } catch (e) { return send(res, 400, { error: e.message || 'Неверный формат данных' }); }
-      const ident = String(body.identifier || body.email || body.username || '').trim();
-      const password = String(body.password || '');
-      if (!ident || !password) return send(res, 400, { error: 'Введите логин/email и пароль' });
-      const user = Core.findLocalUser(db, ident);
-      if (!user || !verifyPassword(password, user.passwordHash)) return send(res, 401, { error: 'Неверный email, логин или пароль' });
-      if (user.banned) return send(res, 403, { error: 'Аккаунт заблокирован' });
-      user.lastLogin = Date.now();
-      createSession(res, user.id);
-      scheduleSave();
-      return send(res, 200, { ok: true, user: { id: user.id, username: user.username, displayName: user.displayName } });
+    if ((p === '/auth/register' || p === '/auth/login') && req.method === 'POST') {
+      return send(res, 410, { error: 'Регистрация и вход по почте отключены. Используйте вход через Discord.' });
     }
 
     /* ── API ── */
@@ -2183,6 +2224,37 @@ const server = http.createServer(async (req, res) => {
         delete r.data.mentionDispatch;
         const mRes = await sendMentionDiscord(md);
         if (r.data.mentionInfo) r.data.mentionInfo.discordSent = !!(mRes && mRes.ok);
+      }
+      if (r.data && r.data.spamAutoBan) {
+        const sb = r.data.spamAutoBan;
+        delete r.data.spamAutoBan;
+        scheduleSave();
+        broadcast('change');
+        sendDiscordSpamLog({
+          title: '🚨 Автоблокировка на 24 часа за спам темами',
+          description: `Игрок **${sb.name}** (<@${sb.userId}>) заблокирован системой антиспама на 1 день.`,
+          color: 0xf85149,
+          fields: [
+            { name: 'Игрок', value: `${sb.name}${sb.username ? ` (@${sb.username})` : ''}`, inline: true },
+            { name: 'Discord ID', value: sb.userId, inline: true },
+            { name: 'Раздел', value: sb.sectionTitle || '—', inline: true },
+            { name: 'Попыток / тем за 5 мин', value: `${sb.attemptsIn5m || 0} / ${sb.createdIn5m || 0}`, inline: true },
+            { name: 'Разбан', value: `<t:${Math.floor((sb.bannedUntil || Date.now() + 86400000) / 1000)}:F>`, inline: true }
+          ]
+        }).catch(() => {});
+      }
+      if (req.method === 'POST' && r.status < 400 && /^\/api\/admin\/users\/[\w-]+\/delete-topics$/.test(p)) {
+        const d = r.data || {};
+        sendDiscordSpamLog({
+          title: '🗑 Массовое удаление тем игрока',
+          description: `Модератор **${me ? (me.displayName || me.username || me.id) : 'Система'}** удалил все темы игрока **${d.targetName || d.targetId}**.`,
+          color: 0xd29922,
+          fields: [
+            { name: 'Нарушитель', value: `${d.targetName || '—'} (<@${d.targetId || ''}>)`, inline: true },
+            { name: 'Удалено тем', value: String(d.deletedTopics || 0), inline: true },
+            { name: 'Удалено сообщений', value: String(d.deletedPosts || 0), inline: true }
+          ]
+        }).catch(() => {});
       }
       if (req.method !== 'GET' && r.status < 400) {
         collectFiles();

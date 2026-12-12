@@ -724,8 +724,22 @@
       canCreate: canCreate(db, me, s)
     };
   }
+  function refreshBanExpiry(u) {
+    if (u && u.banned && u.bannedUntil && Date.now() >= Number(u.bannedUntil)) {
+      u.banned = false;
+      delete u.bannedUntil;
+      delete u.banReason;
+    }
+    return u;
+  }
   function checkWrite(db, me) {
     need(me, 401, 'Войдите через Discord, чтобы писать на форуме');
+    refreshBanExpiry(me);
+    if (me.banned && me.bannedUntil && me.bannedUntil > Date.now()) {
+      const leftMin = Math.max(1, Math.ceil((me.bannedUntil - Date.now()) / 60000));
+      const leftTxt = leftMin >= 60 ? `${Math.ceil(leftMin / 60)} ч.` : `${leftMin} мин.`;
+      throw new HttpError(403, `${me.banReason || 'Ваш аккаунт временно заблокирован'} (осталось ~${leftTxt})`);
+    }
     need(!me.banned, 403, 'Доступ к форуму для вашего аккаунта ограничен');
     if (!can(db, me, 'delete')) {
       need(Date.now() - (me.lastWriteAt || 0) > 3000, 429, 'Слишком часто. Подождите пару секунд');
@@ -764,13 +778,14 @@
     const parts = String(url).split('?');
     const q = Object.fromEntries(new URLSearchParams(parts[1] || ''));
     migrate(db);
+    if (me) refreshBanExpiry(me);
     if (me && !me.banned) me.lastSeenAt = Date.now();
     if (db.site.maintenance && parts[0] !== '/meta' && parts[0] !== '/me') {
       const staff = !!me && !me.banned && isStaffUser(db, me);
       if (!staff) return { status: 503, data: { error: 'На форуме идут технические работы. Пожалуйста, подождите.', maintenance: true } };
     }
     try { return { status: 200, data: route(db, me, method, parts[0], body, q) }; }
-    catch (e) { if (e instanceof HttpError) return { status: e.status, data: { error: e.message } }; throw e; }
+    catch (e) { if (e instanceof HttpError) return { status: e.status, data: e.extra ? Object.assign({ error: e.message }, e.extra) : { error: e.message } }; throw e; }
   }
 
   function route(db, me, method, p, body, q) {
@@ -1508,6 +1523,7 @@
           discordName: escapeHtml(u.username || ''),
           isMe: !!me && me.id === u.id,
           canManageRoles: !!me && can(db, me, 'users') && (highestRole(db, me).id === OWNER || highestRole(db, u).rank < highestRole(db, me).rank),
+          canDeleteTopics: !!me && (can(db, me, 'delete') || can(db, me, 'users')) && me.id !== u.id && (highestRole(db, me).id === OWNER || highestRole(db, u).rank < highestRole(db, me).rank),
           roleIds: roleIdsOf(db, u),
           discordRoleIds: discordRoleIdsOf(db, u),
           style: styleOf(db, u),
@@ -1583,6 +1599,39 @@
     }
 
     if (method === 'POST' && p === '/forum/topics') {
+      need(me, 401, 'Войдите через Discord, чтобы писать на форуме');
+      refreshBanExpiry(me);
+      const now = Date.now();
+      if (!me.banned && !isStaffUser(db, me) && !can(db, me, 'delete')) {
+        const TOPIC_COOLDOWN_MS = 60000;
+        const recentAttempts = (Array.isArray(me.topicAttemptLog) ? me.topicAttemptLog : []).filter(ts => now - ts <= 300000);
+        recentAttempts.push(now);
+        me.topicAttemptLog = recentAttempts.slice(-20);
+        const burst2m = recentAttempts.filter(ts => now - ts <= 120000).length;
+        const created5m = db.topics.filter(t => t.authorId === me.id && now - t.createdAt <= 300000).length;
+        if (burst2m >= 6 || created5m >= 5) {
+          me.banned = true;
+          me.bannedUntil = now + 86400000;
+          me.banReason = 'Автоблокировка на 24 часа за подозрительный спам темами';
+          const err = new HttpError(403, 'Обнаружен подозрительный спам темами. Ваш аккаунт заблокирован на 24 часа.');
+          err.extra = {
+            spamAutoBan: {
+              userId: me.id,
+              name: nameOf(me),
+              username: me.username || '',
+              sectionTitle: (secOf(db, body.sectionId) || {}).title || '—',
+              bannedUntil: me.bannedUntil,
+              attemptsIn5m: recentAttempts.length,
+              createdIn5m: created5m
+            }
+          };
+          throw err;
+        }
+        if (now - (me.lastTopicAt || 0) < TOPIC_COOLDOWN_MS) {
+          const leftSec = Math.max(1, Math.ceil((TOPIC_COOLDOWN_MS - (now - me.lastTopicAt)) / 1000));
+          throw new HttpError(429, `Подождите ${leftSec} сек. перед созданием следующей темы`);
+        }
+      }
       checkWrite(db, me);
       const s = secOf(db, body.sectionId); need(s, 404, 'Раздел не найден');
       need(canCreate(db, me, s), 403, 'В этом разделе темы создаёт только команда проекта');
@@ -1595,11 +1644,12 @@
         need(!pr.staffOnly || can(db, me, 'prefix'), 403, 'Этот префикс ставит только команда проекта');
         prefixId = pr.id;
       }
-      const now = Date.now(), id = nextId(db, 't');
+      const id = nextId(db, 't');
       const topic = { id, sectionId: s.id, title, authorId: me.id, createdAt: now, pinned: false, locked: false, views: 0, prefixId, postCount: 1, lastPostAt: now, lastAuthorId: me.id };
       const post = { id: nextId(db, 'p'), topicId: id, authorId: me.id, content, createdAt: now, editedAt: null };
       attachFiles(files, post, topic);
       db.topics.push(topic); db.posts.push(post);
+      me.lastTopicAt = now;
       wrote(me);
       const { mentionDispatch, mentionInfo } = processMentions(db, me, { content, topic });
       return { id, mentionDispatch, mentionInfo };
@@ -1744,7 +1794,30 @@
       const mr = highestRole(db, me);
       need(mr.id === OWNER || highestRole(db, t).rank < mr.rank, 403, 'Нельзя заблокировать участника с рангом не ниже вашего');
       t.banned = !!body.banned;
+      if (!t.banned) { delete t.bannedUntil; delete t.banReason; }
       return { ok: true };
+    }
+
+    if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/delete-topics$/))) {
+      need(can(db, me, 'delete') || can(db, me, 'users'), 403, 'Нет доступа');
+      const t = db.users[m[1]]; need(t && !t.system, 404, 'Участник не найден');
+      const mr = highestRole(db, me);
+      if (t.id !== me.id) need(mr.id === OWNER || highestRole(db, t).rank < mr.rank, 403, 'Нельзя удалить темы участника с рангом не ниже вашего');
+      const targetTopics = db.topics.filter(x => x.authorId === t.id);
+      const topicIds = new Set(targetTopics.map(x => x.id));
+      const deletedTopics = targetTopics.length;
+      const deletedPosts = db.posts.filter(x => topicIds.has(x.topicId)).length;
+      if (deletedTopics) {
+        db.topics = db.topics.filter(x => !topicIds.has(x.id));
+        db.posts = db.posts.filter(x => !topicIds.has(x.topicId));
+        for (const f of Object.values(db.files || {})) {
+          if (f && topicIds.has(f.topicId)) f.dead = true;
+        }
+        if (Array.isArray(db.notifications)) {
+          db.notifications = db.notifications.filter(n => !topicIds.has(n.topicId));
+        }
+      }
+      return { ok: true, targetId: t.id, targetName: nameOf(t), targetUsername: t.username || '', deletedTopics, deletedPosts };
     }
 
     /* --- управление: настройки --- */
@@ -1882,6 +1955,7 @@
   }
 
   function registerLocalUser(db, opts) {
+    throw new HttpError(410, 'Регистрация по почте отключена. Войдите через Discord.');
     const username = cleanText(opts && opts.username, 32);
     const email = String(opts && opts.email || '').trim().toLowerCase();
     const passwordHash = String(opts && opts.passwordHash || '');
