@@ -566,15 +566,22 @@
     if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
     return n;
   }
-  function syncDiscordRoles(db, userId, ids) {
+  function syncDiscordRoles(db, userId, ids, managedForumIds = []) {
     const user = db.users[userId];
     if (!user || user.system || user.pending) return false;
     const next = [...new Set((Array.isArray(ids) ? ids : []).map(String))]
       .filter(id => id !== OWNER && db.roles.some(role => role.id === id)).sort();
+    const managed = new Set((Array.isArray(managedForumIds) ? managedForumIds : []).map(String));
+    const currentManual = manualRoleIdsOf(db, user);
+    const nextManual = managed.size
+      ? currentManual.filter(r => !managed.has(r) || next.includes(r))
+      : currentManual;
     const previous = [...new Set(Array.isArray(user.discordRoleIds) ? user.discordRoleIds : [])].sort();
-    if (previous.join(',') === next.join(',')) return false;
+    const manualChanged = nextManual.slice().sort().join(',') !== currentManual.slice().sort().join(',');
+    if (previous.join(',') === next.join(',') && !manualChanged) return false;
     const before = roleIdsOf(db, user).slice().sort().join(',');
     user.discordRoleIds = next;
+    if (manualChanged) setRoles(user, nextManual, db);
     const after = roleIdsOf(db, user).slice().sort().join(',');
     if (before !== after) {
       const names = rolesOf(db, user).map(role => role.name).join(', ') || 'без дополнительных ролей';
@@ -1690,32 +1697,43 @@
       need(/^[\w-]{3,32}$/.test(id), 400, 'Неверный Discord ID');
       let target = db.users[id];
       if (target) need(!target.system, 403, 'Системный аккаунт');
-      const wanted = Array.isArray(body.roleIds) ? body.roleIds.map(String) : [String(body.roleId || '')];
+      const wanted = [...new Set((Array.isArray(body.roleIds) ? body.roleIds : [body.roleId || '']).map(String).filter(Boolean))];
       need(wanted.length <= 20, 400, 'Слишком много ролей');
-      const syncedIds = target ? discordRoleIdsOf(db, target) : [];
-      const requestedManual = wanted.filter(id => !syncedIds.includes(id));
-      const roles = requestedManual.map(x => db.roles.find(r => r.id === x));
+      const roles = wanted.map(x => db.roles.find(r => r.id === x));
       need(roles.every(Boolean), 400, 'Такой роли нет');
       const mr = highestRole(db, me), isOwner = mr.id === OWNER;
       const manageable = r => isOwner || r.rank < mr.rank;
-      need(roles.every(manageable), 403, 'Нельзя выдать роль не ниже вашей');
+      const previousRoleIds = target ? roleIdsOf(db, target) : [];
       if (target) {
         need(isOwner || highestRole(db, target).rank < mr.rank, 403, 'Нельзя менять роли участника с рангом не ниже вашего');
-        const current = roleIdsOf(db, target);
-        const currentManual = manualRoleIdsOf(db, target);
-        const kept = currentManual.filter(x => syncedIds.includes(x) || !manageable(roleOf(db, x)));
-        const next = p === '/admin/users' ? currentManual.concat(requestedManual) : kept.concat(requestedManual);
-        if (current.includes(OWNER) && !next.includes(OWNER)) need(Object.values(db.users).filter(u => u.roleId === OWNER && !u.system).length > 1, 400, 'Нельзя снять роль с последнего владельца. Сначала назначьте другого');
-        setRoles(target, next, db);
+        if (p === '/admin/users') {
+          need(roles.every(manageable), 403, 'Нельзя выдать роль не ниже вашей');
+          const currentManual = manualRoleIdsOf(db, target);
+          setRoles(target, currentManual.concat(wanted), db);
+        } else {
+          const changedIds = wanted.filter(x => !previousRoleIds.includes(x)).concat(previousRoleIds.filter(x => !wanted.includes(x)));
+          need(changedIds.every(x => manageable(roleOf(db, x))), 403, 'Нельзя менять роль не ниже вашей');
+          if (Array.isArray(target.discordRoleIds)) {
+            target.discordRoleIds = target.discordRoleIds.filter(x => wanted.includes(x) || !manageable(roleOf(db, x)));
+          }
+          const currentManual = manualRoleIdsOf(db, target);
+          const kept = currentManual.filter(x => !manageable(roleOf(db, x)));
+          const next = kept.concat(wanted.filter(x => manageable(roleOf(db, x))));
+          if (previousRoleIds.includes(OWNER) && !next.includes(OWNER) && !(target.discordRoleIds || []).includes(OWNER)) {
+            need(Object.values(db.users).filter(u => u.roleId === OWNER && !u.system).length > 1, 400, 'Нельзя снять роль с последнего владельца. Сначала назначьте другого');
+          }
+          setRoles(target, next, db);
+        }
         const updated = roleIdsOf(db, target);
-        if (current.slice().sort().join(',') !== updated.slice().sort().join(',')) {
+        if (previousRoleIds.slice().sort().join(',') !== updated.slice().sort().join(',')) {
           notifyUser(db, target.id, 'role_changed', 'Вам изменили роли', `${nameOf(me)} обновил(а) ваши роли: ${rolesOf(db, target).map(r => r.name).join(', ')}.`, '#/player/' + target.id);
         }
       } else {
+        need(roles.every(manageable), 403, 'Нельзя выдать роль не ниже вашей');
         target = db.users[id] = { id, username: id, displayName: 'Ожидает первого входа', avatar: null, roleId: DEFAULT_ROLE, extraRoles: [], pending: true, createdAt: Date.now() };
         setRoles(target, wanted, db);
       }
-      return { ok: true, roleIds: roleIdsOf(db, target) };
+      return { ok: true, userId: target.id, previousRoleIds, roleIds: roleIdsOf(db, target) };
     }
 
     if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/ban$/))) {

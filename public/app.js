@@ -2159,14 +2159,14 @@ async function viewPlayer(id, keepScroll = false) {
   const roleIcons = ROLE_ICONS;
   const canGrant = r => me && (me.role.id === 'owner' || r.rank < me.role.rank);
   const roleEditor = u.canManageRoles ? `<section class="panel profile-activity role-editor">
-      <div class="toolbar"><div><h2>Роли участника</h2><div class="muted small">Изменения сохраняются сразу. Роли с пометкой Discord синхронизируются автоматически.</div></div></div>
+      <div class="toolbar"><div><h2>Роли участника</h2><div class="muted small">Изменения синхронизируются с Discord в обе стороны. Роли с пометкой Discord ↔ сейчас привязаны к серверу.</div></div></div>
       <form id="profileRolesForm"><div class="role-checks">${meta.roles.slice().sort((a, b) => b.rank - a.rank).map(r => {
         const synced = (u.discordRoleIds || []).includes(r.id);
-        return `<label class="role-check ${canGrant(r) && !synced ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Роль управляется Discord"' : ''}>
-        <input type="checkbox" name="roleIds" value="${esc(r.id)}" ${u.roleIds.includes(r.id) ? 'checked' : ''} ${canGrant(r) && !synced ? '' : 'disabled'}>
-        <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord</small>' : ''}</span></label>`;
+        return `<label class="role-check ${canGrant(r) ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Синхронизировано с Discord (можно менять)"' : ''}>
+        <input type="checkbox" name="roleIds" value="${esc(r.id)}" ${u.roleIds.includes(r.id) ? 'checked' : ''} ${canGrant(r) ? '' : 'disabled'}>
+        <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord ↔</small>' : ''}</span></label>`;
       }).join('')}</div>
-        <div class="btnrow"><button type="submit" class="primary sm">Сохранить роли</button></div></form>
+        <div class="btnrow"><button type="submit" class="primary sm">Сохранить роли</button>${DEMO ? '' : '<button type="button" class="sm" id="syncUserDiscordRoles">🔄 Синхронизировать с Discord</button>'}</div></form>
     </section>` : '';
   const roleNames = { owner: 'Команда проекта', webdev: 'Разработка сайта', admin: 'Администрация', moderator: 'Модерация', helper: 'Поддержка', leader: 'Лидер организации', media: 'Медиа-команда', player: 'Игрок проекта' };
   const d = u.discord || {};
@@ -2206,7 +2206,19 @@ async function viewPlayer(id, keepScroll = false) {
   if (roleForm) roleForm.onsubmit = async e => {
     e.preventDefault();
     const roleIds = $$('input[name="roleIds"]:checked', roleForm).map(input => input.value);
-    if (await act(e.submitter, () => api('POST', '/admin/users/' + enc(u.id) + '/roles', { roleIds }), 'Роли обновлены')) await viewPlayer(id, true);
+    let res = null;
+    if (await act(e.submitter, async () => { res = await api('POST', '/admin/users/' + enc(u.id) + '/roles', { roleIds }); }, 'Роли обновлены')) {
+      if (res && res.discordSync && res.discordSync.reason) toast('Discord: ' + res.discordSync.reason, 'info');
+      await viewPlayer(id, true);
+    }
+  };
+  const syncUserBtn = $('#syncUserDiscordRoles');
+  if (syncUserBtn) syncUserBtn.onclick = async () => {
+    let res = null;
+    if (await act(syncUserBtn, async () => { res = await api('POST', '/admin/users/' + enc(u.id) + '/sync-discord', {}); }, '')) {
+      toast(res && res.changed ? 'Роли и профиль обновлены из Discord' : 'Роли уже актуальны', 'ok');
+      await viewPlayer(id, true);
+    }
   };
   const sync = $('#dSync');
   if (sync) sync.onclick = async () => {
@@ -2857,14 +2869,19 @@ async function viewUsers(query = '') {
   // Галочки ролей: роли выше вашего ранга видны, но недоступны для изменения.
   const roleChecks = (selected, name, syncedIds = []) => `<div class="role-checks">${byRankDesc.map(r => {
     const synced = syncedIds.includes(r.id);
-    return `<label class="role-check ${grantable(r) && !synced ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Роль управляется Discord"' : ''}>
-      <input type="checkbox" name="${name}" value="${esc(r.id)}" ${selected.includes(r.id) ? 'checked' : ''} ${grantable(r) && !synced ? '' : 'disabled'}>
-      <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord</small>' : ''}</span></label>`;
+    return `<label class="role-check ${grantable(r) ? '' : 'locked'}" style="--rc:${esc(r.color)}" ${synced ? 'title="Синхронизировано с Discord (можно менять)"' : ''}>
+      <input type="checkbox" name="${name}" value="${esc(r.id)}" ${selected.includes(r.id) ? 'checked' : ''} ${grantable(r) ? '' : 'disabled'}>
+      <span>${esc(r.emoji || ROLE_ICONS[r.id] || '')} ${esc(r.name)}${synced ? '<small class="role-sync-source">Discord ↔</small>' : ''}</span></label>`;
   }).join('')}</div>`;
   render(`
     <div class="panel">
-      <h1>Участники</h1>
-      <div class="muted small">Одному участнику можно выдать несколько ролей — права складываются. Основной (первой) показывается самая высокая роль.</div>
+      <div class="toolbar">
+        <div>
+          <h1>Участники</h1>
+          <div class="muted small">Одному участнику можно выдать несколько ролей — права складываются. Связанные роли синхронизируются с Discord в обе стороны.</div>
+        </div>
+        ${DEMO ? '' : '<button type="button" class="sm" id="syncAllDiscordRoles">🔄 Синхронизировать роли с Discord</button>'}
+      </div>
       <form id="search" class="grid-form field"><div class="wide"><label for="uq">Поиск по имени или Discord ID (Enter)</label><input id="uq" type="search" value="${esc(query)}"></div></form>
       ${users.length ? users.map(u => {
         const ids = u.roleIds || [u.roleId];
@@ -2879,7 +2896,7 @@ async function viewUsers(query = '') {
     </div>
     <div class="panel">
       <h2>Выдать роли по Discord ID</h2>
-      <div class="muted small">Если участник уже есть на форуме, выбранные роли добавятся к его текущим.</div>
+      <div class="muted small">Если участник уже есть на форуме, выбранные роли добавятся к его текущим и отправятся в Discord.</div>
       <form id="addUser" class="grid-form field">
         <div class="wide"><label for="aid">Discord ID</label><input id="aid" required pattern="\\d{15,22}" inputmode="numeric" placeholder="Например, 123456789012345678"></div>
         <div class="wide"><label>Роли</label>${roleChecks([], 'ar')}</div>
@@ -2888,12 +2905,25 @@ async function viewUsers(query = '') {
     </div>`);
   const again = () => viewUsers(query).catch(() => {});
   const checked = (form, name) => $$(`input[name="${name}"]:checked`, form).map(i => i.value);
+  const syncAllBtn = $('#syncAllDiscordRoles');
+  if (syncAllBtn) syncAllBtn.onclick = async () => {
+    let res = null;
+    if (await act(syncAllBtn, async () => { res = await api('POST', '/admin/discord/sync', {}); }, '')) {
+      const msg = res ? `Проверено: ${res.total || 0}, обновлено: ${res.changed || 0}${res.failed ? `, ошибок: ${res.failed}` : ''}` : 'Синхронизация завершена';
+      toast(msg, res && res.failed ? 'info' : 'ok');
+      again();
+    }
+  };
   $('#search').onsubmit = e => { e.preventDefault(); viewUsers($('#uq').value.trim()).catch(err => { if (err !== STALE) toast(err.message, 'err'); }); };
   $('#addUser').onsubmit = async e => {
     e.preventDefault();
     const roleIds = checked(e.target, 'ar').filter(id => grantable(roleById(id)));
     if (!roleIds.length) return toast('Отметьте хотя бы одну роль', 'err');
-    if (await act(e.submitter, () => api('POST', '/admin/users', { discordId: $('#aid').value.trim(), roleIds }), 'Роли назначены')) again();
+    let res = null;
+    if (await act(e.submitter, async () => { res = await api('POST', '/admin/users', { discordId: $('#aid').value.trim(), roleIds }); }, 'Роли назначены')) {
+      if (res && res.discordSync && res.discordSync.reason) toast('Discord: ' + res.discordSync.reason, 'info');
+      again();
+    }
   };
   $$('.user-row', content).forEach(row => {
     const url = '/admin/users/' + enc(row.dataset.id);
@@ -2902,7 +2932,11 @@ async function viewUsers(query = '') {
       e.preventDefault();
       // Отправляем только роли, которыми вы управляете; более высокие сервер сохранит сам.
       const roleIds = checked(pop, 'r').filter(id => grantable(roleById(id)));
-      if (await act(e.submitter, () => api('POST', url + '/roles', { roleIds }), 'Роли обновлены')) route(true);
+      let res = null;
+      if (await act(e.submitter, async () => { res = await api('POST', url + '/roles', { roleIds }); }, 'Роли обновлены')) {
+        if (res && res.discordSync && res.discordSync.reason) toast('Discord: ' + res.discordSync.reason, 'info');
+        route(true);
+      }
     };
     if (ban) ban.onclick = async () => { if (await act(ban, () => api('POST', url + '/ban', { banned: !!ban.dataset.ban }), 'Сохранено')) again(); };
   });
@@ -3579,12 +3613,29 @@ async function viewRadio() {
       }
     });
     const queueList = $('#radioQueueList');
-    if (queueList) queueList.innerHTML = queue.length ? queue.map(item => `<article class="radio-queue-row ${item.id === newRequestId ? 'is-new' : ''}">
+    if (queueList) {
+      queueList.innerHTML = queue.length ? queue.map((item, qIdx) => `<article class="radio-queue-row ${item.id === newRequestId ? 'is-new' : ''}">
       <span class="radio-queue-position">${item.position}</span>
       <div class="radio-queue-art" aria-hidden="true">${item.coverUrl ? `<img src="${esc(item.coverUrl)}" alt="" loading="lazy">` : radioIcon('playlist')}</div>
       <div class="radio-queue-info"><strong>${esc(item.title)}</strong><span>${esc(item.artist || 'Радио Подольска')}</span></div>
+      ${canHostRadio && !DEMO ? `<div class="radio-queue-host-btns">
+        <button type="button" class="sm" data-radio-queue-move="${esc(item.id)}" data-dir="-1" ${qIdx === 0 ? 'disabled' : ''} title="Поднять выше" aria-label="Поднять выше">▲</button>
+        <button type="button" class="sm" data-radio-queue-move="${esc(item.id)}" data-dir="1" ${qIdx === queue.length - 1 ? 'disabled' : ''} title="Опустить ниже" aria-label="Опустить ниже">▼</button>
+      </div>` : ''}
       <span class="radio-queue-eta" data-radio-eta-until="${Date.now() + Math.max(0, Number(item.etaMs) || 0)}">${formatRadioEta(item.etaMs)}</span>
     </article>`).join('') : emptyBox('Очередь свободна', 'Закажи композицию в каталоге — она автоматически попадёт в эфир.');
+      $$('[data-radio-queue-move]', queueList).forEach(btn => btn.onclick = async () => {
+        if (DEMO) return;
+        btn.disabled = true;
+        try {
+          await api('POST', '/radio/player/queue/move', { requestId: btn.dataset.radioQueueMove, dir: Number(btn.dataset.dir) || 1 });
+          await viewRadio();
+        } catch (err) {
+          toast(err.message || 'Не удалось изменить порядок', 'err');
+          btn.disabled = false;
+        }
+      });
+    }
     const count = $('#radioQueueCount');
     if (count) count.textContent = `${queue.length} ${queue.length === 1 ? 'ЗАЯВКА' : 'ЗАЯВОК'}`;
     const hint = $('#radioRequestCooldownHint');

@@ -603,13 +603,23 @@ function discordProfile(du) {
 const BOT_TOKEN = env.DISCORD_BOT_TOKEN || '';
 const SYNC_MINUTES = Math.max(2, +env.DISCORD_SYNC_MINUTES || 5);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const FORUM_TO_DISCORD_ROLES = (() => {
+  const rev = {};
+  for (const [dId, fId] of Object.entries(DISCORD_ROLE_MAP)) {
+    if (!rev[fId]) rev[fId] = [];
+    rev[fId].push(dId);
+  }
+  return rev;
+})();
+const MANAGED_FORUM_ROLES = Object.keys(FORUM_TO_DISCORD_ROLES);
+const discordRolePushMuteUntil = new Map();
 function mapDiscordRoles(roleIds) {
   return [...new Set((Array.isArray(roleIds) ? roleIds : [])
     .map(id => String(id) === GUILD_ID ? null : DISCORD_ROLE_MAP[String(id)])
     .filter(id => id && id !== 'owner' && db.roles.some(role => role.id === id)))];
 }
 function applyDiscordMemberRoles(userId, roleIds) {
-  return Core.syncDiscordRoles(db, userId, mapDiscordRoles(roleIds));
+  return Core.syncDiscordRoles(db, userId, mapDiscordRoles(roleIds), MANAGED_FORUM_ROLES);
 }
 async function botFetchGuildMember(id) {
   const guildId = await resolveGuild();
@@ -624,10 +634,84 @@ async function botFetchGuildMember(id) {
   }
   throw new Error('Discord: превышен лимит запросов');
 }
+async function botSetMemberRole(guildId, userId, discordRoleId, add) {
+  const pathUrl = `/guilds/${encodeURIComponent(guildId)}/members/${encodeURIComponent(userId)}/roles/${encodeURIComponent(discordRoleId)}`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await discord(pathUrl, {
+        method: add ? 'PUT' : 'DELETE',
+        headers: {
+          Authorization: 'Bot ' + BOT_TOKEN,
+          'X-Audit-Log-Reason': encodeURIComponent('Podolsk RP Forum: role sync')
+        }
+      });
+      return true;
+    } catch (e) {
+      if (e.message === 'Discord 429' && e.data && e.data.retry_after) {
+        await sleep(Math.ceil(e.data.retry_after * 1000) + 250);
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw new Error('Discord: превышен лимит запросов');
+}
+async function pushForumRolesToDiscord(userId, prevRoleIds, nextRoleIds) {
+  if (!BOT_TOKEN || !Object.keys(DISCORD_ROLE_MAP).length || !/^\d{15,22}$/.test(String(userId || ''))) {
+    return { ok: false, skipped: true };
+  }
+  const prev = new Set(Array.isArray(prevRoleIds) ? prevRoleIds : []);
+  const next = new Set(Array.isArray(nextRoleIds) ? nextRoleIds : []);
+  const addedForum = [...next].filter(r => !prev.has(r) && FORUM_TO_DISCORD_ROLES[r]);
+  const removedForum = [...prev].filter(r => !next.has(r) && FORUM_TO_DISCORD_ROLES[r]);
+  if (!addedForum.length && !removedForum.length) return { ok: true, changed: false };
+  const guildId = await resolveGuild();
+  if (!guildId) return { ok: false, reason: 'Не задан GUILD_ID' };
+  const member = await botFetchGuildMember(userId);
+  if (!member) return { ok: false, reason: 'Участник не найден на Discord-сервере' };
+  const memberRoles = new Set((member.roles || []).map(String));
+  discordRolePushMuteUntil.set(userId, Date.now() + 7000);
+  let pushed = 0;
+  for (const fId of addedForum) {
+    const dIds = FORUM_TO_DISCORD_ROLES[fId] || [];
+    if (!dIds.length || dIds.some(dId => memberRoles.has(dId))) continue;
+    await botSetMemberRole(guildId, userId, dIds[0], true);
+    memberRoles.add(dIds[0]);
+    pushed++;
+  }
+  for (const fId of removedForum) {
+    for (const dId of (FORUM_TO_DISCORD_ROLES[fId] || [])) {
+      if (!memberRoles.has(dId)) continue;
+      await botSetMemberRole(guildId, userId, dId, false);
+      memberRoles.delete(dId);
+      pushed++;
+    }
+  }
+  const u = db.users[userId];
+  if (u) u.discordRoleIds = mapDiscordRoles([...memberRoles]);
+  return { ok: true, changed: pushed > 0, pushed };
+}
 async function syncDiscordRolesFromApi(userId) {
   if (!Object.keys(DISCORD_ROLE_MAP).length || !BOT_TOKEN) return false;
   const member = await botFetchGuildMember(userId);
   return applyDiscordMemberRoles(userId, member ? member.roles : []);
+}
+async function syncAllDiscordRolesNow() {
+  if (!BOT_TOKEN) throw new Error('Бот Discord не подключён (DISCORD_BOT_TOKEN)');
+  if (!Object.keys(DISCORD_ROLE_MAP).length) throw new Error('Не задана карта ролей DISCORD_ROLE_MAP');
+  const users = Object.values(db.users).filter(u => !u.system && !u.pending && /^\d{15,22}$/.test(u.id) && !u.banned);
+  let changed = 0, failed = 0, firstError = '';
+  for (const u of users) {
+    try {
+      if (await syncDiscordRolesFromApi(u.id)) changed++;
+    } catch (e) {
+      if (e.message === 'Discord 401' || e.message === 'Discord 403') throw new Error('Проверьте права бота и Server Members Intent (' + e.message + ')');
+      failed++;
+      if (!firstError) firstError = e.message;
+    }
+    await sleep(300);
+  }
+  return { total: users.length, changed, failed, firstError };
 }
 let discordRoleClient = null;
 function startDiscordRoleGateway() {
@@ -637,7 +721,9 @@ function startDiscordRoleGateway() {
   }
   const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
   const syncMember = member => {
-    if (member.guild.id !== GUILD_ID || !applyDiscordMemberRoles(member.id, [...member.roles.cache.keys()])) return;
+    if (member.guild.id !== GUILD_ID) return;
+    if (Date.now() < (discordRolePushMuteUntil.get(member.id) || 0)) return;
+    if (!applyDiscordMemberRoles(member.id, [...member.roles.cache.keys()])) return;
     scheduleSave(); broadcast('change'); broadcast('notify');
   };
   client.once('ready', () => console.log('Discord: включена мгновенная синхронизация ролей.'));
@@ -1979,7 +2065,7 @@ const server = http.createServer(async (req, res) => {
         catch (e) { return send(res, 500, { error: 'Не удалось сохранить: ' + e.message }); }
       }
 
-      /* ── синхронизация профиля ── */
+      /* ── синхронизация профиля и ролей Discord ── */
       if (p === '/api/forum/profile/sync' && req.method === 'POST') {
         if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord' });
         if (!BOT_TOKEN) return send(res, 400, { error: 'Бот Discord не подключён.' });
@@ -1988,6 +2074,35 @@ const server = http.createServer(async (req, res) => {
         syncAsked.set(me.id, Date.now());
         try { await syncFromDiscord(me); scheduleSave(); broadcast('change'); broadcast('notify'); return send(res, 200, { ok: true }); }
         catch (e) { return send(res, 502, { error: 'Discord не ответил: ' + e.message }); }
+      }
+      if (p === '/api/admin/discord/sync' && req.method === 'POST') {
+        if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord' });
+        const chk = Core.handle(db, me, 'GET', '/admin/users');
+        if (chk.status >= 400) return send(res, chk.status, chk.data);
+        try {
+          const stats = await syncAllDiscordRolesNow();
+          if (stats.changed) { scheduleSave(); broadcast('change'); broadcast('notify'); }
+          return send(res, 200, { ok: true, ...stats });
+        } catch (e) {
+          return send(res, 400, { error: e.message });
+        }
+      }
+      const userSyncMatch = p.match(/^\/api\/admin\/users\/([\w-]+)\/sync-discord$/);
+      if (userSyncMatch && req.method === 'POST') {
+        if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord' });
+        const chk = Core.handle(db, me, 'GET', '/admin/users');
+        if (chk.status >= 400) return send(res, chk.status, chk.data);
+        const target = db.users[userSyncMatch[1]];
+        if (!target || target.system) return send(res, 404, { error: 'Участник не найден' });
+        if (!BOT_TOKEN) return send(res, 400, { error: 'Бот Discord не подключён.' });
+        if (!Object.keys(DISCORD_ROLE_MAP).length) return send(res, 400, { error: 'Не задана карта ролей DISCORD_ROLE_MAP' });
+        try {
+          const changed = await syncFromDiscord(target);
+          if (changed) { scheduleSave(); broadcast('change'); broadcast('notify'); }
+          return send(res, 200, { ok: true, changed });
+        } catch (e) {
+          return send(res, 502, { error: 'Discord не ответил: ' + e.message });
+        }
       }
 
       /* ── тест вебхука наказаний ── */
@@ -2015,6 +2130,15 @@ const server = http.createServer(async (req, res) => {
       const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
       if (req.method === 'GET' && p === '/api/meta' && r.status === 200) r.data.upload = UPLOAD;
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
+      if (req.method === 'POST' && r.status < 400 && r.data && r.data.userId && Array.isArray(r.data.previousRoleIds) && (p === '/api/admin/users' || /^\/api\/admin\/users\/[\w-]+\/roles?$/.test(p))) {
+        try {
+          r.data.discordSync = await pushForumRolesToDiscord(r.data.userId, r.data.previousRoleIds, r.data.roleIds);
+          scheduleSave();
+        } catch (e) {
+          r.data.discordSync = { ok: false, reason: e.message };
+        }
+        delete r.data.previousRoleIds;
+      }
       if (req.method === 'POST' && r.status < 400 && r.data && r.data.punishment && (p === '/api/punishments' || p.endsWith('/revoke'))) {
         const wh = await sendPunishmentWebhook(r.data.punishment, p.endsWith('/revoke') ? 'revoked' : 'issued');
         r.data.webhookSent = !!(wh && wh.ok);
