@@ -2954,18 +2954,39 @@ const roleGradFields = r => `${field('Второй цвет (градиент)',
 const check = (name, label, on, value = '') => `<label><input type="checkbox" name="${name}" value="${esc(value)}" ${on ? 'checked' : ''}>${esc(label)}</label>`;
 
 async function viewConfig(kind, keepScroll) {
-  const cfg = await get('/admin/config');
+  const [cfg, discordRolesRes] = await Promise.all([
+    get('/admin/config'),
+    kind === 'roles' && !DEMO ? get('/admin/discord/roles').catch(() => ({ ok: false, roles: [], error: 'Не удалось загрузить роли Discord' })) : Promise.resolve({ ok: false, roles: [] })
+  ]);
   setActive('admin/' + kind);
   const prefixList = [['', 'Без префикса'], ...cfg.prefixes.map(p => [p.id, p.name])];
+  const discordRoleMap = cfg.discordRoleMap || {};
+  const discordRoles = Array.isArray(discordRolesRes && discordRolesRes.roles) ? discordRolesRes.roles : [];
+  const discordRoleNameById = Object.fromEntries(discordRoles.map(dr => [dr.id, dr.name]));
+  const discordIdForForum = forumId => Object.keys(discordRoleMap).find(dId => discordRoleMap[dId] === forumId) || '';
+  const discordRoleField = r => {
+    const curId = r.id ? discordIdForForum(r.id) : '';
+    if (discordRoles.length) {
+      const opts = [['', 'Без привязки к Discord'], ...discordRoles.map(dr => [dr.id, `@${dr.name}`])];
+      if (curId && !discordRoleNameById[curId]) opts.push([curId, `ID: ${curId}`]);
+      return `<div class="wide"><label>Синхронизация с ролью Discord<select name="discordRoleId">${options(opts, curId)}</select></label></div>`;
+    }
+    return `<div class="wide"><label>ID роли Discord (необязательно)<input name="discordRoleId" value="${esc(curId)}" pattern="(\\d{15,22})?" inputmode="numeric" placeholder="Например, 123456789012345678"></label>${discordRolesRes && discordRolesRes.error ? `<div class="small muted">${esc(discordRolesRes.error)}</div>` : ''}</div>`;
+  };
   const K = {
     roles: {
       title: 'Роли', add: 'Новая роль', list: cfg.roles.slice().sort((a, b) => b.rank - a.rank),
       blank: { name: '', emoji: '✨', color: '#8b98a8', rank: 15, perms: [] },
-      head: r => `${colorTag(r)}<span class="small muted">ранг ${r.rank}</span>`,
+      head: r => {
+        const dId = discordIdForForum(r.id);
+        const dName = dId ? (discordRoleNameById[dId] ? '@' + discordRoleNameById[dId] : dId) : '';
+        return `${colorTag(r)}<span class="small muted">ранг ${r.rank}</span>${dId ? `<span class="tag" title="Синхронизировано с Discord">Discord ↔ ${esc(dName)}</span>` : ''}`;
+      },
       form: r => r.id === 'owner' ? field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Эмодзи роли', 'emoji', r.emoji || ROLE_ICONS[r.id] || '', 'maxlength="8" placeholder="Например 👑"') + `<div class="wide emoji-picks"><span class="small muted">Быстрый выбор:</span> ${['👑','🛡️','⚔️','✨','🏅','🎥','🎮','💎','🔥','🚀','💠','⭐'].map(e => `<button type="button" class="emoji-pick" data-emoji="${e}" aria-label="Выбрать ${e}">${e}</button>`).join('')}</div>` + field('Цвет', 'color', r.color, 'type="color"') + roleGradFields(r) :
         field('Название', 'name', r.name, 'required minlength="2" maxlength="30"') + field('Эмодзи роли', 'emoji', r.emoji || ROLE_ICONS[r.id] || '', 'maxlength="8" placeholder="Например 👑"') + `<div class="wide emoji-picks"><span class="small muted">Быстрый выбор:</span> ${['👑','🛡️','⚔️','✨','🏅','🎥','🎮','💎','🔥','🚀','💠','⭐'].map(e => `<button type="button" class="emoji-pick" data-emoji="${e}" aria-label="Выбрать ${e}">${e}</button>`).join('')}</div>` + field('Цвет', 'color', r.color, 'type="color"') + roleGradFields(r) + field('Ранг (1–99)', 'rank', r.rank, 'type="number" min="1" max="99" required') +
+        discordRoleField(r) +
         `<div class="wide checks">${Object.entries(cfg.perms).map(([k, v]) => check('perms', v, r.perms.includes(k), k)).join('')}</div>`,
-      read: f => ({ name: f.get('name'), emoji: f.get('emoji'), color: f.get('color'), color2: f.has('grad') ? f.get('color2') : '', anim: f.has('grad') && f.has('anim'), rank: f.get('rank'), perms: f.getAll('perms') }),
+      read: f => ({ name: f.get('name'), emoji: f.get('emoji'), color: f.get('color'), color2: f.has('grad') ? f.get('color2') : '', anim: f.has('grad') && f.has('anim'), rank: f.get('rank'), perms: f.getAll('perms'), ...(f.has('discordRoleId') ? { discordRoleId: String(f.get('discordRoleId') || '').trim() } : {}) }),
       canDelete: r => r.id !== 'owner' && r.id !== 'player', warn: 'Участники с этой ролью станут игроками.'
     },
     prefixes: {

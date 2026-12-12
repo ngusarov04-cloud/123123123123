@@ -151,7 +151,7 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 15;
+  const MIG = 16;
   const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Ведущий радио', emoji: '🎙️', color: '#bc8cff', rank: 55, perms: [] };
   const LEADER_RECRUITMENT_SECTION = {
     id: 'leader-recruitment', cat: 'Организации', order: 65, icon: '👑', title: 'Набор на лидера',
@@ -235,6 +235,7 @@
     }
     if (!db.site.discordUrl || db.site.discordUrl === OLD_DISCORD) db.site.discordUrl = DEFAULT_SITE.discordUrl;
     if (!db.site.telegramUrl) db.site.telegramUrl = DEFAULT_SITE.telegramUrl;
+    if (!db.discordRoleMap || typeof db.discordRoleMap !== 'object' || Array.isArray(db.discordRoleMap)) db.discordRoleMap = {};
     db._mig = MIG;
     return db;
   }
@@ -244,7 +245,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSchedule: [], radioAnnouncement: null, radioSettings: { volume: 0.7, mood: 'auto' },
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSchedule: [], radioAnnouncement: null, radioSettings: { volume: 0.7, mood: 'auto' }, discordRoleMap: {},
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
@@ -1749,7 +1750,7 @@
     /* --- управление: настройки --- */
     if (GET && p === '/admin/config') {
       need(can(db, me, 'settings'), 403, 'Нет доступа');
-      return { roles: db.roles, prefixes: db.prefixes, sections: db.sections.slice().sort((a, b) => a.order - b.order), perms: PERMS };
+      return { roles: db.roles, prefixes: db.prefixes, sections: db.sections.slice().sort((a, b) => a.order - b.order), perms: PERMS, discordRoleMap: db.discordRoleMap || {} };
     }
 
     if (method === 'POST' && p === '/admin/roles') {
@@ -1773,16 +1774,31 @@
       need(rank >= 1 && rank <= 99, 400, 'Ранг роли — число от 1 до 99');
       need(mr.id === OWNER || rank < mr.rank, 403, 'Нельзя создать роль не ниже вашей');
       const perms = (Array.isArray(body.perms) ? body.perms : []).filter(x => PERMS[x]);
+      const hasDiscordRoleId = body.discordRoleId !== undefined;
+      const discordRoleId = hasDiscordRoleId ? String(body.discordRoleId || '').trim() : '';
+      need(!discordRoleId || isDiscordId(discordRoleId), 400, 'Неверный ID роли Discord');
       if (!r) { r = { id: 'r' + (db.seq++), name, emoji, color: body.color, color2, anim, rank, perms }; db.roles.push(r); }
       else { r.name = name; r.emoji = emoji; r.color = body.color; r.color2 = color2; r.anim = anim; r.rank = rank; r.perms = perms; }
+      if (hasDiscordRoleId) {
+        db.discordRoleMap = db.discordRoleMap || {};
+        for (const [dId, fId] of Object.entries(db.discordRoleMap)) {
+          if (fId === r.id) delete db.discordRoleMap[dId];
+        }
+        if (discordRoleId) db.discordRoleMap[discordRoleId] = r.id;
+      }
       Object.values(db.users).forEach(u => { if (u.extraRoles && u.extraRoles.length) setRoles(u, manualRoleIdsOf(db, u), db); });
-      return { ok: true, id: r.id };
+      return { ok: true, id: r.id, discordRoleMap: db.discordRoleMap || {} };
     }
     if (method === 'DELETE' && (m = p.match(/^\/admin\/roles\/([\w-]+)$/))) {
       need(can(db, me, 'settings'), 403, 'Нет доступа');
       need(m[1] !== OWNER && m[1] !== DEFAULT_ROLE && m[1] !== 'webdev', 400, 'Эту роль нельзя удалить');
       need(db.roles.some(r => r.id === m[1]), 404, 'Роль не найдена');
       db.roles = db.roles.filter(r => r.id !== m[1]);
+      if (db.discordRoleMap) {
+        for (const [dId, fId] of Object.entries(db.discordRoleMap)) {
+          if (fId === m[1]) delete db.discordRoleMap[dId];
+        }
+      }
       Object.values(db.users).forEach(u => {
         if (u.roleId === m[1] || (u.extraRoles || []).includes(m[1])) setRoles(u, manualRoleIdsOf(db, u), db);
         if (Array.isArray(u.discordRoleIds)) u.discordRoleIds = u.discordRoleIds.filter(id => id !== m[1]);

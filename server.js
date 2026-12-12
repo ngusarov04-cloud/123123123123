@@ -603,23 +603,44 @@ function discordProfile(du) {
 const BOT_TOKEN = env.DISCORD_BOT_TOKEN || '';
 const SYNC_MINUTES = Math.max(2, +env.DISCORD_SYNC_MINUTES || 5);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const FORUM_TO_DISCORD_ROLES = (() => {
+function getDiscordRoleMap() {
+  return Object.assign({}, DISCORD_ROLE_MAP, (typeof db !== 'undefined' && db && db.discordRoleMap) ? db.discordRoleMap : {});
+}
+function getForumToDiscordRoles() {
   const rev = {};
-  for (const [dId, fId] of Object.entries(DISCORD_ROLE_MAP)) {
+  for (const [dId, fId] of Object.entries(getDiscordRoleMap())) {
     if (!rev[fId]) rev[fId] = [];
     rev[fId].push(dId);
   }
   return rev;
-})();
-const MANAGED_FORUM_ROLES = Object.keys(FORUM_TO_DISCORD_ROLES);
+}
+function getManagedForumRoles() {
+  return Object.keys(getForumToDiscordRoles());
+}
 const discordRolePushMuteUntil = new Map();
 function mapDiscordRoles(roleIds) {
+  const roleMap = getDiscordRoleMap();
   return [...new Set((Array.isArray(roleIds) ? roleIds : [])
-    .map(id => String(id) === GUILD_ID ? null : DISCORD_ROLE_MAP[String(id)])
+    .map(id => String(id) === GUILD_ID ? null : roleMap[String(id)])
     .filter(id => id && id !== 'owner' && db.roles.some(role => role.id === id)))];
 }
 function applyDiscordMemberRoles(userId, roleIds) {
-  return Core.syncDiscordRoles(db, userId, mapDiscordRoles(roleIds), MANAGED_FORUM_ROLES);
+  return Core.syncDiscordRoles(db, userId, mapDiscordRoles(roleIds), getManagedForumRoles());
+}
+async function botFetchGuildRoles() {
+  if (!BOT_TOKEN) throw new Error('Бот Discord не подключён (DISCORD_BOT_TOKEN)');
+  const guildId = await resolveGuild();
+  if (!guildId) throw new Error('Не задан GUILD_ID');
+  const raw = await discord(`/guilds/${encodeURIComponent(guildId)}/roles`, { headers: { Authorization: 'Bot ' + BOT_TOKEN } });
+  return (Array.isArray(raw) ? raw : [])
+    .filter(r => r && String(r.id) !== String(guildId) && !r.managed)
+    .sort((a, b) => (b.position || 0) - (a.position || 0))
+    .map(r => ({
+      id: String(r.id),
+      name: String(r.name || ''),
+      color: r.color ? '#' + Number(r.color).toString(16).padStart(6, '0') : '#99aab5',
+      position: Number(r.position || 0)
+    }));
 }
 async function botFetchGuildMember(id) {
   const guildId = await resolveGuild();
@@ -657,13 +678,14 @@ async function botSetMemberRole(guildId, userId, discordRoleId, add) {
   throw new Error('Discord: превышен лимит запросов');
 }
 async function pushForumRolesToDiscord(userId, prevRoleIds, nextRoleIds) {
-  if (!BOT_TOKEN || !Object.keys(DISCORD_ROLE_MAP).length || !/^\d{15,22}$/.test(String(userId || ''))) {
+  const forumToDiscord = getForumToDiscordRoles();
+  if (!BOT_TOKEN || !Object.keys(forumToDiscord).length || !/^\d{15,22}$/.test(String(userId || ''))) {
     return { ok: false, skipped: true };
   }
   const prev = new Set(Array.isArray(prevRoleIds) ? prevRoleIds : []);
   const next = new Set(Array.isArray(nextRoleIds) ? nextRoleIds : []);
-  const addedForum = [...next].filter(r => !prev.has(r) && FORUM_TO_DISCORD_ROLES[r]);
-  const removedForum = [...prev].filter(r => !next.has(r) && FORUM_TO_DISCORD_ROLES[r]);
+  const addedForum = [...next].filter(r => !prev.has(r) && forumToDiscord[r]);
+  const removedForum = [...prev].filter(r => !next.has(r) && forumToDiscord[r]);
   if (!addedForum.length && !removedForum.length) return { ok: true, changed: false };
   const guildId = await resolveGuild();
   if (!guildId) return { ok: false, reason: 'Не задан GUILD_ID' };
@@ -673,14 +695,14 @@ async function pushForumRolesToDiscord(userId, prevRoleIds, nextRoleIds) {
   discordRolePushMuteUntil.set(userId, Date.now() + 7000);
   let pushed = 0;
   for (const fId of addedForum) {
-    const dIds = FORUM_TO_DISCORD_ROLES[fId] || [];
+    const dIds = forumToDiscord[fId] || [];
     if (!dIds.length || dIds.some(dId => memberRoles.has(dId))) continue;
     await botSetMemberRole(guildId, userId, dIds[0], true);
     memberRoles.add(dIds[0]);
     pushed++;
   }
   for (const fId of removedForum) {
-    for (const dId of (FORUM_TO_DISCORD_ROLES[fId] || [])) {
+    for (const dId of (forumToDiscord[fId] || [])) {
       if (!memberRoles.has(dId)) continue;
       await botSetMemberRole(guildId, userId, dId, false);
       memberRoles.delete(dId);
@@ -692,13 +714,13 @@ async function pushForumRolesToDiscord(userId, prevRoleIds, nextRoleIds) {
   return { ok: true, changed: pushed > 0, pushed };
 }
 async function syncDiscordRolesFromApi(userId) {
-  if (!Object.keys(DISCORD_ROLE_MAP).length || !BOT_TOKEN) return false;
+  if (!Object.keys(getDiscordRoleMap()).length || !BOT_TOKEN) return false;
   const member = await botFetchGuildMember(userId);
   return applyDiscordMemberRoles(userId, member ? member.roles : []);
 }
 async function syncAllDiscordRolesNow() {
   if (!BOT_TOKEN) throw new Error('Бот Discord не подключён (DISCORD_BOT_TOKEN)');
-  if (!Object.keys(DISCORD_ROLE_MAP).length) throw new Error('Не задана карта ролей DISCORD_ROLE_MAP');
+  if (!Object.keys(getDiscordRoleMap()).length) throw new Error('Сначала привяжите хотя бы одну роль Discord в разделе «Настройки → Роли»');
   const users = Object.values(db.users).filter(u => !u.system && !u.pending && /^\d{15,22}$/.test(u.id) && !u.banned);
   let changed = 0, failed = 0, firstError = '';
   for (const u of users) {
@@ -715,8 +737,8 @@ async function syncAllDiscordRolesNow() {
 }
 let discordRoleClient = null;
 function startDiscordRoleGateway() {
-  if (!BOT_TOKEN || !Object.keys(DISCORD_ROLE_MAP).length || !GUILD_ID) return;
-  for (const forumId of new Set(Object.values(DISCORD_ROLE_MAP))) {
+  if (!BOT_TOKEN || !GUILD_ID) return;
+  for (const forumId of new Set(Object.values(getDiscordRoleMap()))) {
     if (!db.roles.some(role => role.id === forumId)) console.warn(`Discord role sync: роль форума "${forumId}" не найдена.`);
   }
   const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
@@ -813,7 +835,7 @@ async function authCallback(req, res, u) {
     const user = Core.upsertDiscordUser(db, discordProfile(me), OWNER_ID);
     if (user.banned) return fail('banned');
     let rolesChanged = false;
-    if (BOT_TOKEN && Object.keys(DISCORD_ROLE_MAP).length) {
+    if (BOT_TOKEN && Object.keys(getDiscordRoleMap()).length) {
       try { rolesChanged = await syncDiscordRolesFromApi(user.id); }
       catch (e) { console.error('Не удалось синхронизировать роли Discord при входе:', e.message); }
     }
@@ -2075,6 +2097,17 @@ const server = http.createServer(async (req, res) => {
         try { await syncFromDiscord(me); scheduleSave(); broadcast('change'); broadcast('notify'); return send(res, 200, { ok: true }); }
         catch (e) { return send(res, 502, { error: 'Discord не ответил: ' + e.message }); }
       }
+      if (p === '/api/admin/discord/roles' && req.method === 'GET') {
+        if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord' });
+        const chk = Core.handle(db, me, 'GET', '/admin/config');
+        if (chk.status >= 400) return send(res, chk.status, chk.data);
+        try {
+          const roles = await botFetchGuildRoles();
+          return send(res, 200, { ok: true, roles });
+        } catch (e) {
+          return send(res, 200, { ok: false, roles: [], error: e.message });
+        }
+      }
       if (p === '/api/admin/discord/sync' && req.method === 'POST') {
         if (!me || me.banned) return send(res, 401, { error: 'Войдите через Discord' });
         const chk = Core.handle(db, me, 'GET', '/admin/users');
@@ -2095,7 +2128,7 @@ const server = http.createServer(async (req, res) => {
         const target = db.users[userSyncMatch[1]];
         if (!target || target.system) return send(res, 404, { error: 'Участник не найден' });
         if (!BOT_TOKEN) return send(res, 400, { error: 'Бот Discord не подключён.' });
-        if (!Object.keys(DISCORD_ROLE_MAP).length) return send(res, 400, { error: 'Не задана карта ролей DISCORD_ROLE_MAP' });
+        if (!Object.keys(getDiscordRoleMap()).length) return send(res, 400, { error: 'Сначала привяжите хотя бы одну роль Discord в разделе «Настройки → Роли»' });
         try {
           const changed = await syncFromDiscord(target);
           if (changed) { scheduleSave(); broadcast('change'); broadcast('notify'); }
@@ -2129,6 +2162,7 @@ const server = http.createServer(async (req, res) => {
       /* ── основная бизнес-логика (валидация внутри Core.handle) ── */
       const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
       if (req.method === 'GET' && p === '/api/meta' && r.status === 200) r.data.upload = UPLOAD;
+      if (req.method === 'GET' && p === '/api/admin/config' && r.status === 200) r.data.discordRoleMap = getDiscordRoleMap();
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
       if (req.method === 'POST' && r.status < 400 && r.data && r.data.userId && Array.isArray(r.data.previousRoleIds) && (p === '/api/admin/users' || /^\/api\/admin\/users\/[\w-]+\/roles?$/.test(p))) {
         try {
@@ -2201,12 +2235,10 @@ const server = http.createServer(async (req, res) => {
       if (pgPool) console.log('Хранилище: Railway PostgreSQL');
       if (!CLIENT_ID || !CLIENT_SECRET) console.warn('⚠ DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET не заданы — вход через Discord не заработает.');
       if (!OWNER_ID) console.warn('⚠ OWNER_DISCORD_ID не задан — никто не станет владельцем при первом входе.');
-      if (REQUIRE_GUILD || Object.keys(DISCORD_ROLE_MAP).length) await resolveGuild();
+      if (REQUIRE_GUILD || BOT_TOKEN || Object.keys(getDiscordRoleMap()).length) await resolveGuild();
       if (BOT_TOKEN) {
-        if (Object.keys(DISCORD_ROLE_MAP).length) {
-          if (GUILD_ID) startDiscordRoleGateway();
-          else console.error('Discord role sync: задайте GUILD_ID.');
-        }
+        if (GUILD_ID) startDiscordRoleGateway();
+        else console.error('Discord role sync: задайте GUILD_ID.');
         console.log(`Discord-бот: синхронизация профилей каждые ${SYNC_MINUTES} мин`);
         setTimeout(() => botSyncRound().catch(e => console.error('Discord-бот:', e.message)), 15e3);
         setInterval(() => botSyncRound().catch(e => console.error('Discord-бот:', e.message)), SYNC_MINUTES * 60e3).unref();
