@@ -1146,11 +1146,15 @@
     const canSupportReview = u => !!u && !u.banned && highestRole(db, u).rank >= 80;
     const pubTicket = t => {
       const assignedUser = t.assignedToId ? db.users[t.assignedToId] : null;
+      const authorUser = t.userId ? db.users[t.userId] : null;
       return {
         id: t.id,
         catId: t.catId,
         userId: t.userId,
-        authorName: t.authorName || nameOf(db.users[t.userId] || { username: 'Игрок' }),
+        discordId: t.discordId || t.userId || '',
+        discordTag: t.discordTag || (authorUser && authorUser.username ? '@' + authorUser.username : ''),
+        authorName: t.authorName || nameOf(authorUser || { username: 'Игрок' }),
+        authorSupportBanned: !!(authorUser && authorUser.supportBanned),
         robloxNick: t.robloxNick,
         target: t.target || '',
         incidentDate: t.incidentDate || '',
@@ -1171,10 +1175,33 @@
         .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt))
         .slice(0, 100)
         .map(pubTicket);
-      return { canReview: review, meId: me.id, items: list };
+      const blockedUsers = review
+        ? Object.values(db.users)
+            .filter(u => u && !u.system && u.supportBanned)
+            .map(u => ({
+              id: u.id,
+              name: nameOf(u),
+              discordTag: u.username ? '@' + u.username : '',
+              reason: u.supportBanReason || '',
+              bannedAt: u.supportBannedAt || 0,
+              bannedBy: u.supportBannedBy || ''
+            }))
+        : [];
+      return {
+        canReview: review,
+        meId: me.id,
+        supportBanned: !!me.supportBanned,
+        supportBanReason: me.supportBanReason || '',
+        discordId: me.id,
+        discordTag: me.username ? '@' + me.username : nameOf(me),
+        savedRobloxNick: me.robloxNick || '',
+        blockedUsers,
+        items: list
+      };
     }
     if (method === 'POST' && p === '/support/tickets') {
       checkWrite(db, me);
+      need(!me.supportBanned, 403, me.supportBanReason ? ('Вам ограничен доступ к отправке обращений: ' + me.supportBanReason) : 'Вам ограничен доступ к отправке обращений в поддержку');
       const catId = sanitize(body.catId || 'player_rule', 40) || 'player_rule';
       const robloxNick = text(String(body.robloxNick || '').replace(/^@/, ''), 'Ник в Roblox', 2, 40);
       const target = sanitize(body.target || '', 80);
@@ -1184,10 +1211,15 @@
       const seq = (db.seq = (db.seq || 1000) + 1);
       const id = 'T-' + seq;
       const timeStr = new Date(now).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const discordId = me.id;
+      const discordTag = me.username ? '@' + me.username : nameOf(me);
+      me.robloxNick = robloxNick;
       const ticket = {
         id,
         catId,
         userId: me.id,
+        discordId,
+        discordTag,
         authorName: nameOf(me),
         robloxNick,
         target,
@@ -1198,14 +1230,14 @@
         assignedTo: '',
         createdAt: now,
         updatedAt: now,
-        messages: [{ author: '@' + robloxNick, role: 'Игрок', isStaff: false, time: timeStr, ts: now, text: description }]
+        messages: [{ author: '@' + robloxNick, role: 'Игрок · ' + discordTag, isStaff: false, time: timeStr, ts: now, text: description }]
       };
       db.supportTickets = db.supportTickets || [];
       db.supportTickets.push(ticket);
       wrote(me);
       Object.values(db.users).forEach(u => {
         if (u.id !== me.id && canSupportReview(u)) {
-          notifyUser(db, u.id, 'support_new', 'Новый тикет #' + id, `${nameOf(me)} (@${robloxNick}) создал(а) обращение в поддержку.`, '#/support');
+          notifyUser(db, u.id, 'support_new', 'Новый тикет #' + id, `${nameOf(me)} (${discordTag}, Roblox: @${robloxNick}) создал(а) обращение в поддержку.`, '#/support');
         }
       });
       return { ok: true, ticket: pubTicket(ticket) };
@@ -1235,6 +1267,9 @@
       need(ticket, 404, 'Тикет не найден');
       const review = canSupportReview(me);
       need(review || ticket.userId === me.id, 403, 'Нет доступа к этому тикету');
+      if (!review) {
+        need(!me.supportBanned, 403, me.supportBanReason ? ('Вам ограничен доступ к поддержке: ' + me.supportBanReason) : 'Вам ограничен доступ к отправке сообщений в поддержку');
+      }
       need(ticket.status !== 'closed', 409, 'Тикет закрыт');
       const msgText = text(body.text, 'Сообщение', 1, 2000);
       const now = Date.now();
@@ -1304,6 +1339,42 @@
       ticket.messages = ticket.messages || [];
       ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `Обращение переоткрыто администратором ${actor}` });
       return { ok: true, ticket: pubTicket(ticket) };
+    }
+    if ((method === 'DELETE' && (m = p.match(/^\/support\/tickets\/([\w-]+)$/))) ||
+        (method === 'POST' && (m = p.match(/^\/support\/tickets\/([\w-]+)\/delete$/)))) {
+      need(canSupportReview(me), 403, 'Только администрация может удалять тикеты');
+      db.supportTickets = db.supportTickets || [];
+      const idx = db.supportTickets.findIndex(t => t.id === m[1]);
+      need(idx !== -1, 404, 'Тикет не найден');
+      const removed = db.supportTickets.splice(idx, 1)[0];
+      return { ok: true, deletedId: removed.id };
+    }
+    if (method === 'POST' && (m = p.match(/^\/support\/users\/([\w-]+)\/block$/))) {
+      need(canSupportReview(me), 403, 'Только администрация может блокировать пользователей в поддержке');
+      const target = db.users[m[1]];
+      need(target && !target.system, 404, 'Пользователь не найден');
+      need(target.id !== me.id, 400, 'Нельзя заблокировать самого себя');
+      need(highestRole(db, target).rank < highestRole(db, me).rank, 403, 'Нельзя заблокировать сотрудника с равным или более высоким рангом');
+      const reason = sanitize(body.reason || '', 240);
+      target.supportBanned = true;
+      target.supportBanReason = reason;
+      target.supportBannedAt = Date.now();
+      target.supportBannedBy = nameOf(me);
+      notifyUser(db, target.id, 'support_blocked', 'Доступ к поддержке ограничен',
+        reason ? `Администратор ${nameOf(me)} ограничил отправку обращений: ${reason}` : `Администратор ${nameOf(me)} ограничил отправку обращений в поддержку.`, '#/support');
+      return { ok: true, userId: target.id, supportBanned: true };
+    }
+    if (method === 'POST' && (m = p.match(/^\/support\/users\/([\w-]+)\/unblock$/))) {
+      need(canSupportReview(me), 403, 'Только администрация может разблокировать пользователей в поддержке');
+      const target = db.users[m[1]];
+      need(target && !target.system, 404, 'Пользователь не найден');
+      delete target.supportBanned;
+      delete target.supportBanReason;
+      delete target.supportBannedAt;
+      delete target.supportBannedBy;
+      notifyUser(db, target.id, 'support_unblocked', 'Доступ к поддержке восстановлен',
+        `Администратор ${nameOf(me)} снял ограничение на отправку обращений в поддержку.`, '#/support');
+      return { ok: true, userId: target.id, supportBanned: false };
     }
 
     /* --- наказания (Форум <-> Discord <-> Игра) --- */

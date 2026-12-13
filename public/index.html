@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@700&amp;family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Playfair+Display:ital,wght@0,700;1,600&amp;family=Rubik:wght@600;700&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="a665cdf650a2c48d===
+  <style data-stitch-css-vh="2cd1d1326198ac7b===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -2910,6 +2910,194 @@ button.primary:hover:not(:disabled) {
 .sup-submit-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .sup-submit-btn:active { transform: translateY(0) scale(.99); }
 
+.sup-submit-btn:disabled, .sup-btn:disabled, .sup-create-btn:disabled { opacity: .55; cursor: not-allowed; transform: none !important; }
+.sup-no-anim .sup-left, .sup-no-anim .sup-right, .sup-no-anim .sup-item, .sup-no-anim .sup-msg, .sup-no-anim .sup-detail-head, .sup-no-anim .sup-detail-anim, .sup-no-anim .sup-empty-detail, .sup-no-anim .sup-empty-list {
+  animation: none !important;
+}
+.sup-list {
+  max-height: calc(100vh - 280px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.sup-right {
+  position: sticky;
+  top: 76px;
+  max-height: calc(100vh - 104px);
+  overflow: hidden;
+}
+.sup-detail-anim {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 500px;
+  max-height: calc(100vh - 104px);
+}
+.sup-thread {
+  overflow-y: auto;
+  min-height: 180px;
+}
+.sup-search-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sup-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.sup-search-box .material-symbols-outlined {
+  position: absolute;
+  left: 11px;
+  font-size: 17px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.sup-search-box input {
+  width: 100%;
+  height: 36px;
+  padding: 0 30px 0 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.sup-search-box input:focus { outline: none; border-color: var(--accent); }
+.sup-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sup-filter-pill {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.sup-filter-pill:hover { color: var(--text); border-color: var(--border-hi); }
+.sup-filter-pill.is-active {
+  background: var(--accent-bg);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--accent);
+}
+.sup-quick-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sup-qr-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.sup-qr-chip:hover {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.sup-reply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sup-reply-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.sup-reply-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sup-discord-bind {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(88, 101, 242, .42);
+  background: rgba(88, 101, 242, .12);
+}
+.sup-discord-bind-l {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.sup-discord-bind-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #5865f2;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+.sup-discord-bind-meta strong { display: block; font-size: 13px; color: var(--text); }
+.sup-discord-bind-meta span { display: block; font-size: 11.5px; color: var(--text-muted); }
+.sup-discord-ok {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, .18);
+  color: #4ade80;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.sup-banned-banner {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(239, 68, 68, .42);
+  background: rgba(239, 68, 68, .12);
+  color: #fca5a5;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.sup-banned-banner strong { display: block; color: #f87171; margin-bottom: 2px; }
+.sup-form-err {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, .45);
+  background: rgba(239, 68, 68, .14);
+  color: #fca5a5;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sup-blocked-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.sup-blocked-row-meta strong { display: block; font-size: 13px; }
+.sup-blocked-row-meta span { display: block; font-size: 11.5px; color: var(--text-muted); }
+
 @media (prefers-reduced-motion: reduce) {
   .sup-left, .sup-right, .sup-item, .sup-msg, .sup-detail-head, .sup-modal-backdrop, .sup-modal, .sup-empty-detail, .sup-empty-list, .sup-rules-tip {
     animation: none !important;
@@ -2917,7 +3105,9 @@ button.primary:hover:not(:disabled) {
 }
 @media (max-width: 860px) {
   .sup-shell { grid-template-columns: 1fr; }
-  .sup-right { min-height: 360px; }
+  .sup-right { position: static; min-height: 360px; max-height: none; }
+  .sup-detail-anim { max-height: none; }
+  .sup-list { max-height: 340px; }
   .sup-row-2 { grid-template-columns: 1fr; }
 }
 .rsec {
@@ -7044,6 +7234,194 @@ button.primary:hover:not(:disabled) {
 .sup-submit-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .sup-submit-btn:active { transform: translateY(0) scale(.99); }
 
+.sup-submit-btn:disabled, .sup-btn:disabled, .sup-create-btn:disabled { opacity: .55; cursor: not-allowed; transform: none !important; }
+.sup-no-anim .sup-left, .sup-no-anim .sup-right, .sup-no-anim .sup-item, .sup-no-anim .sup-msg, .sup-no-anim .sup-detail-head, .sup-no-anim .sup-detail-anim, .sup-no-anim .sup-empty-detail, .sup-no-anim .sup-empty-list {
+  animation: none !important;
+}
+.sup-list {
+  max-height: calc(1024px - 280px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.sup-right {
+  position: sticky;
+  top: 76px;
+  max-height: calc(1024px - 104px);
+  overflow: hidden;
+}
+.sup-detail-anim {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 500px;
+  max-height: calc(1024px - 104px);
+}
+.sup-thread {
+  overflow-y: auto;
+  min-height: 180px;
+}
+.sup-search-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sup-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.sup-search-box .material-symbols-outlined {
+  position: absolute;
+  left: 11px;
+  font-size: 17px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.sup-search-box input {
+  width: 100%;
+  height: 36px;
+  padding: 0 30px 0 34px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.sup-search-box input:focus { outline: none; border-color: var(--accent); }
+.sup-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sup-filter-pill {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.sup-filter-pill:hover { color: var(--text); border-color: var(--border-hi); }
+.sup-filter-pill.is-active {
+  background: var(--accent-bg);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--accent);
+}
+.sup-quick-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sup-qr-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 70%, var(--bg));
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.sup-qr-chip:hover {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.sup-reply-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sup-reply-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.sup-reply-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sup-discord-bind {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(88, 101, 242, .42);
+  background: rgba(88, 101, 242, .12);
+}
+.sup-discord-bind-l {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.sup-discord-bind-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #5865f2;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-weight: 800;
+  font-size: 15px;
+}
+.sup-discord-bind-meta strong { display: block; font-size: 13px; color: var(--text); }
+.sup-discord-bind-meta span { display: block; font-size: 11.5px; color: var(--text-muted); }
+.sup-discord-ok {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, .18);
+  color: #4ade80;
+  font-size: 11px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.sup-banned-banner {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(239, 68, 68, .42);
+  background: rgba(239, 68, 68, .12);
+  color: #fca5a5;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.sup-banned-banner strong { display: block; color: #f87171; margin-bottom: 2px; }
+.sup-form-err {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(239, 68, 68, .45);
+  background: rgba(239, 68, 68, .14);
+  color: #fca5a5;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sup-blocked-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.sup-blocked-row-meta strong { display: block; font-size: 13px; }
+.sup-blocked-row-meta span { display: block; font-size: 11.5px; color: var(--text-muted); }
+
 @media (prefers-reduced-motion: reduce) {
   .sup-left, .sup-right, .sup-item, .sup-msg, .sup-detail-head, .sup-modal-backdrop, .sup-modal, .sup-empty-detail, .sup-empty-list, .sup-rules-tip {
     animation: none !important;
@@ -7051,7 +7429,9 @@ button.primary:hover:not(:disabled) {
 }
 @media (max-width: 860px) {
   .sup-shell { grid-template-columns: 1fr; }
-  .sup-right { min-height: 360px; }
+  .sup-right { position: static; min-height: 360px; max-height: none; }
+  .sup-detail-anim { max-height: none; }
+  .sup-list { max-height: 340px; }
   .sup-row-2 { grid-template-columns: 1fr; }
 }
 .rsec {
@@ -9433,7 +9813,77 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
     } catch (e) {}
   }
 
-  var supState = { tab: 'tickets', selectedId: '', tickets: [], punishments: [], canReview: false, canManagePunishments: false, mode: isServerMode() ? 'server' : 'local', authRequired: false, loaded: false, loading: false };
+  var supState = {
+    tab: 'tickets',
+    selectedId: '',
+    search: '',
+    statusFilter: 'all',
+    tickets: [],
+    punishments: [],
+    blockedUsers: [],
+    meId: '',
+    canReview: false,
+    canManagePunishments: false,
+    supportBanned: false,
+    supportBanReason: '',
+    discordId: '',
+    discordTag: '',
+    savedRobloxNick: '',
+    mode: isServerMode() ? 'server' : 'local',
+    authRequired: false,
+    loaded: false,
+    loading: false,
+    busyAction: false,
+    lastSig: '',
+    drafts: {},
+    scrollToBottom: false
+  };
+  var SUP_QUICK_REPLIES = [
+    { label: 'Принято в работу', text: 'Здравствуйте! Ваше обращение принято в работу, проверяем информацию.' },
+    { label: 'Запросить док-ва', text: 'Пожалуйста, приложите полные доказательства (видео/скриншоты без обрезки) и укажите точное время события по МСК.' },
+    { label: 'Игрок наказан', text: 'Нарушитель получил наказание согласно правилам сервера. Спасибо за обращение!' },
+    { label: 'Недостаточно док-в', text: 'К сожалению, предоставленных доказательств недостаточно для выдачи наказания. Если у вас есть полная запись — прикрепите её.' },
+    { label: 'Решено', text: 'Проблема решена. Если вопрос повторится — создайте новое обращение.' }
+  ];
+  function supDecodeText(v) {
+    return String(v == null ? '' : v)
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+  }
+  function supSafeHtml(v) {
+    return escHtml(supDecodeText(v));
+  }
+  function getHeaderDiscordLabel() {
+    var ubNameEl = document.querySelector('#userbar .menu-head b, #userbar .menu-btn span:not(.material-symbols-outlined)');
+    return (ubNameEl && ubNameEl.textContent.trim()) || '';
+  }
+  function supSignature(d, pd) {
+    var tSig = (d.items || []).map(function(t) {
+      return [t.id, t.status, t.verdict, t.updatedAt || t.createdAt, t.assignedToId, (t.messages || []).length, t.authorSupportBanned ? 1 : 0].join(':');
+    }).join('|');
+    var pSig = (pd.items || []).map(function(p) { return [p.id, p.status].join(':'); }).join('|');
+    var bSig = (d.blockedUsers || []).map(function(u) { return u.id; }).join(',');
+    return [d.canReview ? 1 : 0, d.supportBanned ? 1 : 0, d.supportBanReason || '', tSig, pSig, bSig].join('#');
+  }
+  function upsertSupportTicket(ticket) {
+    if (!ticket || !ticket.id) return;
+    var found = false;
+    supState.tickets = (supState.tickets || []).map(function(t) {
+      if (t.id === ticket.id) { found = true; return ticket; }
+      return t;
+    });
+    if (!found) supState.tickets.unshift(ticket);
+    supState.tickets.sort(function(a, b) {
+      return (Number(b.updatedAt || b.createdAt) || 0) - (Number(a.updatedAt || a.createdAt) || 0);
+    });
+  }
+  function removeSupportTicket(id) {
+    supState.tickets = (supState.tickets || []).filter(function(t) { return t.id !== id; });
+    if (supState.selectedId === id) supState.selectedId = '';
+  }
   function loadLocalPunishments() {
     try {
       var raw = localStorage.getItem('prp_punishments_v1');
@@ -9466,18 +9916,19 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       });
     });
   }
-  function refreshSupportFromServer(contentEl, silent) {
+  function refreshSupportFromServer(contentEl, silent, force) {
     if (!isServerMode()) {
       supState.mode = 'local';
       supState.canReview = true;
       supState.canManagePunishments = true;
+      supState.discordTag = getHeaderDiscordLabel() || '@local_player';
       supState.tickets = loadTickets();
       supState.punishments = loadLocalPunishments();
       supState.loaded = true;
-      if (contentEl) renderSupportUI(contentEl);
+      if (contentEl) renderSupportUI(contentEl, !!silent);
       return Promise.resolve();
     }
-    if (supState.loading) return Promise.resolve();
+    if (supState.loading && !force) return Promise.resolve();
     supState.loading = true;
     return Promise.all([
       supApi('GET', '/support/tickets'),
@@ -9488,12 +9939,24 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       supState.loading = false;
       supState.mode = 'server';
       supState.authRequired = false;
+      supState.meId = d.meId || '';
       supState.canReview = !!d.canReview;
       supState.canManagePunishments = !!pd.canManage || !!d.canReview;
+      supState.supportBanned = !!d.supportBanned;
+      supState.supportBanReason = d.supportBanReason || '';
+      supState.discordId = d.discordId || d.meId || '';
+      supState.discordTag = d.discordTag || getHeaderDiscordLabel() || '';
+      supState.savedRobloxNick = d.savedRobloxNick || '';
+      supState.blockedUsers = Array.isArray(d.blockedUsers) ? d.blockedUsers : [];
       supState.tickets = Array.isArray(d.items) ? d.items : [];
       supState.punishments = Array.isArray(pd.items) ? pd.items : [];
       supState.loaded = true;
-      if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl);
+      var sig = supSignature(d, pd);
+      if (silent && sig === supState.lastSig && contentEl && contentEl.querySelector('#supShell')) {
+        return;
+      }
+      supState.lastSig = sig;
+      if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl, !!silent);
     }).catch(function(err) {
       supState.loading = false;
       if (err && err.status === 401) {
@@ -9501,7 +9964,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
         supState.authRequired = true;
         supState.tickets = [];
         supState.loaded = true;
-        if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl);
+        if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl, !!silent);
       } else if (err && err.status === 404) {
         supState.mode = 'server';
         var hasSession = !!document.querySelector('#userbar details.menu, #userbar #logoutBtn, #userbar a[href^="#/player/"]') && !document.querySelector('#userbar a[href="#/login"]');
@@ -9512,10 +9975,10 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
         supState.punishments = [];
         supState.serverOutdated = hasSession;
         supState.loaded = true;
-        if (hasSession && !silent && window.toast) window.toast('Сервер вернул 404: обновите public/core.js и server.js на хостинге', 'err');
-        if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl);
+        if (hasSession && !silent && window.toast) window.toast('Сервер вернул 404: обновите core.js и server.js на хостинге', 'err');
+        if (contentEl && (location.hash || '').indexOf('#/support') === 0) renderSupportUI(contentEl, !!silent);
       } else if (!silent && contentEl) {
-        renderSupportUI(contentEl);
+        renderSupportUI(contentEl, false);
       }
     });
   }
@@ -9528,7 +9991,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       var active = document.activeElement;
       if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
       var ce = document.getElementById('content');
-      if (ce) refreshSupportFromServer(ce, true);
+      if (ce) refreshSupportFromServer(ce, true, false);
     };
     if ('EventSource' in window) {
       try {
@@ -9567,20 +10030,32 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
           supState.canReview = false;
           supState.tickets = [];
           supState.loaded = true;
-          renderSupportUI(contentEl);
+          renderSupportUI(contentEl, false);
           return;
         }
         contentEl.innerHTML = '<section class="sup-shell" id="supShell" style="grid-template-columns:1fr"><div class="sup-right" style="min-height:320px"><div class="sup-empty-detail"><div class="sup-empty-ico"><span class="material-symbols-outlined" aria-hidden="true">hourglass_top</span></div><h2>Загрузка поддержки…</h2><p>Проверяем сессию и синхронизируем тикеты.</p></div></div></section>';
       } else {
-        renderSupportUI(contentEl);
+        renderSupportUI(contentEl, false);
       }
-      refreshSupportFromServer(contentEl, false);
+      refreshSupportFromServer(contentEl, false, true);
     } else {
-      renderSupportUI(contentEl);
+      renderSupportUI(contentEl, false);
     }
   }
 
-  function renderSupportUI(contentEl) {
+  function renderSupportUI(contentEl, noAnim) {
+    var prevListEl = contentEl.querySelector('.sup-list');
+    var prevThreadEl = contentEl.querySelector('.sup-thread');
+    var prevReplyEl = document.getElementById('supReplyText');
+    var prevSearchEl = document.getElementById('supSearchInput');
+    var listScroll = prevListEl ? prevListEl.scrollTop : 0;
+    var threadScroll = prevThreadEl ? prevThreadEl.scrollTop : 0;
+    var searchHadFocus = prevSearchEl && document.activeElement === prevSearchEl;
+    var searchSelStart = searchHadFocus ? prevSearchEl.selectionStart : null;
+    if (prevReplyEl && supState.selectedId) {
+      supState.drafts[supState.selectedId] = prevReplyEl.value;
+    }
+
     if (isServerMode() && document.querySelector('#userbar a[href="#/login"]')) {
       supState.authRequired = true;
       supState.canReview = false;
@@ -9588,7 +10063,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
     }
     if (supState.authRequired) {
       contentEl.innerHTML = '<section class="sup-shell" id="supShell" style="grid-template-columns:1fr">' +
-        '<div class="sup-right" style="min-height:360px"><div class="sup-empty-detail">' +
+        '<div class="sup-right" style="min-height:360px;position:static"><div class="sup-empty-detail">' +
         '<div class="sup-empty-ico"><span class="material-symbols-outlined" aria-hidden="true">lock</span></div>' +
         '<h2>Войдите, чтобы открыть поддержку</h2>' +
         '<p>Для создания тикетов и просмотра ответов администрации авторизуйтесь через Discord.</p>' +
@@ -9597,7 +10072,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       return;
     }
     if (isServerMode() && !supState.loaded) {
-      contentEl.innerHTML = '<section class="sup-shell" id="supShell" style="grid-template-columns:1fr"><div class="sup-right" style="min-height:320px"><div class="sup-empty-detail"><div class="sup-empty-ico"><span class="material-symbols-outlined" aria-hidden="true">hourglass_top</span></div><h2>Загрузка поддержки…</h2><p>Проверяем сессию и синхронизируем тикеты.</p></div></div></section>';
+      contentEl.innerHTML = '<section class="sup-shell" id="supShell" style="grid-template-columns:1fr"><div class="sup-right" style="min-height:320px;position:static"><div class="sup-empty-detail"><div class="sup-empty-ico"><span class="material-symbols-outlined" aria-hidden="true">hourglass_top</span></div><h2>Загрузка поддержки…</h2><p>Проверяем сессию и синхронизируем тикеты.</p></div></div></section>';
       return;
     }
     var tickets = supState.mode === 'server' ? supState.tickets : loadTickets();
@@ -9605,10 +10080,20 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
     var canReview = supState.mode === 'server' ? !!supState.canReview : (!isServerMode() || !!document.querySelector('#userbar a[href^="#/admin/"]'));
     var canManagePun = supState.mode === 'server' ? (!!supState.canManagePunishments || canReview) : canReview;
     var openCount = tickets.filter(function(t) { return t.status !== 'closed'; }).length;
-    var selected = tickets.filter(function(t) { return t.id === supState.selectedId; })[0] || null;
-    var listItems = supState.tab === 'punishments' ? [] : (supState.tab === 'queue'
+
+    var baseList = supState.tab === 'punishments' ? [] : (supState.tab === 'queue'
       ? tickets.filter(function(t) { return t.status !== 'closed'; })
       : tickets);
+    var q = (supState.search || '').trim().toLowerCase();
+    var listItems = baseList.filter(function(t) {
+      if (supState.statusFilter !== 'all' && t.status !== supState.statusFilter) return false;
+      if (!q) return true;
+      var hay = [t.id, t.robloxNick, t.discordTag, t.authorName, t.target, findSupCat(t.catId).title].join(' ').toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+
+    var selected = tickets.filter(function(t) { return t.id === supState.selectedId; })[0] || null;
+    if (!selected && supState.selectedId) supState.selectedId = '';
 
     var statusLabel = function(t) {
       if (t.status === 'open') return '<span class="sup-status open">Открыт</span>';
@@ -9618,14 +10103,16 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
     };
 
     var listHtml = !listItems.length
-      ? '<div class="sup-empty-list">' + (supState.tab === 'punishments' ? 'Наказаний пока нет' : 'Обращений пока нет') + '</div>'
+      ? '<div class="sup-empty-list">' + (supState.tab === 'punishments' ? 'Наказаний пока нет' : (q || supState.statusFilter !== 'all' ? 'По фильтру ничего не найдено' : 'Обращений пока нет')) + '</div>'
       : listItems.map(function(t) {
           var cat = findSupCat(t.catId);
           return '<button type="button" class="sup-item' + (supState.selectedId === t.id ? ' is-active' : '') + '" data-sup-pick="' + escHtml(t.id) + '">' +
             '<div class="sup-item-top"><span class="sup-id">#' + escHtml(t.id) + '</span>' + statusLabel(t) + '</div>' +
             '<div class="sup-item-title">' + escHtml(cat.title) + '</div>' +
-            '<div class="sup-item-meta"><span>Roblox: @' + escHtml(t.robloxNick) + '</span><span>·</span><span>' + escHtml(formatSupDate(t.createdAt)) + '</span>' +
-            (t.assignedTo ? '<span>· Взял: ' + escHtml(t.assignedTo) + '</span>' : '') + '</div>' +
+            '<div class="sup-item-meta"><span>Roblox: @' + supSafeHtml(t.robloxNick) + '</span>' +
+            (t.discordTag ? '<span>·</span><span>Discord: ' + supSafeHtml(t.discordTag) + '</span>' : '') +
+            '<span>·</span><span>' + escHtml(formatSupDate(t.createdAt)) + '</span>' +
+            (t.assignedTo ? '<span>· Взял: ' + supSafeHtml(t.assignedTo) + '</span>' : '') + '</div>' +
             '</button>';
         }).join('');
 
@@ -9651,9 +10138,9 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
             var footHtml = rightFoot ? '<div class="sup-pun-foot"><span></span>' + rightFoot + '</div>' : '';
             return '<div class="sup-pun-card">' +
               '<div class="sup-pun-top"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="sup-id">#' + escHtml(pm.id) + '</span><span class="sup-pun-type ' + escHtml(pm.type) + '">' + escHtml(punTypeLabel[pm.type] || pm.type) + '</span>' + punStatusLabel(pm.status) + '</div><span class="sup-msg-time">' + escHtml(formatSupDate(pm.createdAt)) + '</span></div>' +
-              '<div class="sup-pun-reason">' + escHtml(pm.reason) + '</div>' +
-              '<div class="sup-pun-meta"><span>Roblox: @' + escHtml(pm.robloxNick) + '</span><span>·</span><span>Срок: ' + escHtml(durText) + '</span><span>·</span><span>Выдал: ' + escHtml(pm.issuedBy) + '</span><span>·</span><span>Источник: ' + escHtml(srcText) + '</span>' + (pm.ticketId ? '<span>·</span><span>Тикет #' + escHtml(pm.ticketId) + '</span>' : '') + '</div>' +
-              (pm.status === 'revoked' && pm.revokedBy ? '<div class="sup-pun-meta">Снято: ' + escHtml(pm.revokedBy) + (pm.revokeReason ? ' (' + escHtml(pm.revokeReason) + ')' : '') + '</div>' : '') +
+              '<div class="sup-pun-reason">' + supSafeHtml(pm.reason) + '</div>' +
+              '<div class="sup-pun-meta"><span>Roblox: @' + supSafeHtml(pm.robloxNick) + '</span><span>·</span><span>Срок: ' + escHtml(durText) + '</span><span>·</span><span>Выдал: ' + supSafeHtml(pm.issuedBy) + '</span><span>·</span><span>Источник: ' + escHtml(srcText) + '</span>' + (pm.ticketId ? '<span>·</span><span>Тикет #' + escHtml(pm.ticketId) + '</span>' : '') + '</div>' +
+              (pm.status === 'revoked' && pm.revokedBy ? '<div class="sup-pun-meta">Снято: ' + supSafeHtml(pm.revokedBy) + (pm.revokeReason ? ' (' + supSafeHtml(pm.revokeReason) + ')' : '') + '</div>' : '') +
               footHtml +
               '</div>';
           }).join('') + '</div>';
@@ -9674,66 +10161,155 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
           adminBtns = '<button type="button" class="sup-btn primary" data-sup-act="claim"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">assignment_ind</span>Взять в работу</button>';
         }
       } else if (selected.status === 'in_progress') {
-        adminBtns = '<span class="sup-admin-pill"><span class="material-symbols-outlined" style="font-size:15px;color:var(--accent)" aria-hidden="true">shield_person</span>Принято администратором: ' + escHtml(selected.assignedTo || 'Администратор') + '</span>' +
+        adminBtns = '<span class="sup-admin-pill"><span class="material-symbols-outlined" style="font-size:15px;color:var(--accent)" aria-hidden="true">shield_person</span>Принято: ' + supSafeHtml(selected.assignedTo || 'Администратор') + '</span>' +
           (canReview ? '<button type="button" class="sup-btn ok" data-sup-act="approve">Одобрить и закрыть</button><button type="button" class="sup-btn danger" data-sup-act="reject">Отклонить</button>' : '');
       } else {
-        adminBtns = '<span class="sup-admin-pill">Тикет закрыт' + (selected.assignedTo ? ' · ' + escHtml(selected.assignedTo) : '') + '</span>' +
+        adminBtns = '<span class="sup-admin-pill">Тикет закрыт' + (selected.assignedTo ? ' · ' + supSafeHtml(selected.assignedTo) : '') + '</span>' +
           (canReview ? '<button type="button" class="sup-btn" data-sup-act="reopen">Переоткрыть</button>' : '');
       }
       if (canManagePun) {
-        adminBtns += '<button type="button" class="sup-btn" id="supTicketPunBtn"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">gavel</span>Выдать наказание по тикету</button>';
+        adminBtns += '<button type="button" class="sup-btn" id="supTicketPunBtn"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">gavel</span>Наказание</button>';
+      }
+      if (canReview && selected.userId && selected.userId !== supState.meId) {
+        if (selected.authorSupportBanned) {
+          adminBtns += '<button type="button" class="sup-btn ok" id="supUnblockAuthorBtn"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">lock_open</span>Разблокировать</button>';
+        } else {
+          adminBtns += '<button type="button" class="sup-btn danger" id="supBlockAuthorBtn"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">block</span>Заблокировать</button>';
+        }
+      }
+      if (canReview) {
+        adminBtns += '<button type="button" class="sup-btn danger" id="supDeleteTicketBtn" title="Удалить тикет"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">delete</span>Удалить</button>';
       }
       var threadHtml = (selected.messages || []).map(function(m) {
         if (m.isSystem) {
-          return '<div class="sup-msg is-system"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">info</span><span>' + escHtml(m.text) + ' · ' + escHtml(m.time || '') + '</span></div>';
+          return '<div class="sup-msg is-system"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">info</span><span>' + supSafeHtml(m.text) + ' · ' + escHtml(m.time || '') + '</span></div>';
         }
         return '<div class="sup-msg' + (m.isStaff ? ' is-staff' : '') + '">' +
-          '<div class="sup-msg-head"><div><span class="sup-msg-author">' + escHtml(m.author) + '</span>' +
-          (m.role ? '<span class="sup-msg-role">' + escHtml(m.role) + '</span>' : '') +
+          '<div class="sup-msg-head"><div><span class="sup-msg-author">' + supSafeHtml(m.author) + '</span>' +
+          (m.role ? '<span class="sup-msg-role">' + supSafeHtml(m.role) + '</span>' : '') +
           '</div><span class="sup-msg-time">' + escHtml(m.time || '') + '</span></div>' +
-          '<div class="sup-msg-body">' + escHtml(m.text) + '</div></div>';
+          '<div class="sup-msg-body">' + supSafeHtml(m.text) + '</div></div>';
       }).join('');
-      var replyBox = selected.status !== 'closed'
-        ? '<form class="sup-reply-box" id="supReplyForm"><textarea id="supReplyText" placeholder="Напишите ответ по тикету…" maxlength="2000" required></textarea>' +
-          '<div class="sup-reply-actions"><button type="submit" class="sup-btn primary">Отправить</button></div></form>'
-        : '';
+      var replyBox = '';
+      if (selected.status !== 'closed') {
+        if (supState.supportBanned && !canReview) {
+          replyBox = '<div class="sup-reply-box"><div class="sup-banned-banner"><strong>Отправка сообщений ограничена</strong>' + (supState.supportBanReason ? supSafeHtml(supState.supportBanReason) : 'Администрация ограничила вам отправку сообщений в поддержку.') + '</div></div>';
+        } else {
+          var qrHtml = canReview ? ('<div class="sup-quick-replies">' + SUP_QUICK_REPLIES.map(function(qr, idx) {
+            return '<button type="button" class="sup-qr-chip" data-sup-qr="' + idx + '">' + escHtml(qr.label) + '</button>';
+          }).join('') + '</div>') : '';
+          var modCloseBtns = canReview
+            ? '<button type="button" class="sup-btn ok" data-sup-reply-close="approved">Ответить и одобрить</button>' +
+              '<button type="button" class="sup-btn danger" data-sup-reply-close="rejected">Ответить и отклонить</button>'
+            : '';
+          var draftVal = supState.drafts[selected.id] || '';
+          replyBox = '<form class="sup-reply-box" id="supReplyForm">' + qrHtml +
+            '<textarea id="supReplyText" placeholder="Напишите ответ по тикету…" maxlength="2000" required>' + escHtml(draftVal) + '</textarea>' +
+            '<div class="sup-reply-actions"><span class="sup-reply-hint">Ctrl+Enter — отправить</span><div class="sup-reply-btns">' + modCloseBtns +
+            '<button type="submit" class="sup-btn primary" id="supReplySendBtn">Отправить</button></div></div></form>';
+        }
+      }
 
-      detailHtml = '<div class="sup-detail-anim"><div class="sup-detail-head"><div><div class="sup-item-top" style="justify-content:flex-start;gap:8px"><span class="sup-id">#' + escHtml(selected.id) + '</span>' + statusLabel(selected) + '</div>' +
+      detailHtml = '<div class="sup-detail-anim"><div class="sup-detail-head"><div><div class="sup-item-top" style="justify-content:flex-start;gap:8px"><span class="sup-id">#' + escHtml(selected.id) + '</span>' + statusLabel(selected) +
+        (selected.authorSupportBanned ? '<span class="sup-status rejected">Заблокирован в поддержке</span>' : '') + '</div>' +
         '<h2>' + escHtml(sCat.title) + '</h2></div><div class="sup-admin-bar">' + adminBtns + '</div></div>' +
         '<div class="sup-meta-grid">' +
-        '<div class="sup-meta-cell"><span>Ник в Roblox (Username)</span><strong>@' + escHtml(selected.robloxNick) + '</strong></div>' +
-        '<div class="sup-meta-cell"><span>' + escHtml(sCat.targetLbl || 'Детали') + '</span><strong>' + escHtml(selected.target || 'Не указано') + '</strong></div>' +
-        '<div class="sup-meta-cell"><span>Время события</span><strong>' + escHtml(selected.incidentDate || 'Не указано') + '</strong></div>' +
+        '<div class="sup-meta-cell"><span>Привязанный Discord</span><strong>' + supSafeHtml(selected.discordTag || selected.authorName || 'Не привязан') + '</strong></div>' +
+        '<div class="sup-meta-cell"><span>Ник в Roblox (Username)</span><strong>@' + supSafeHtml(selected.robloxNick) + '</strong></div>' +
+        '<div class="sup-meta-cell"><span>' + escHtml(sCat.targetLbl || 'Детали') + '</span><strong>' + supSafeHtml(selected.target || 'Не указано') + '</strong></div>' +
+        '<div class="sup-meta-cell"><span>Время события</span><strong>' + supSafeHtml(selected.incidentDate || 'Не указано') + '</strong></div>' +
         '<div class="sup-meta-cell"><span>Создано</span><strong>' + escHtml(formatSupDate(selected.createdAt)) + '</strong></div>' +
         '</div>' +
         '<div class="sup-thread">' + threadHtml + '</div>' + replyBox + '</div>';
     }
 
-    contentEl.innerHTML = '<section class="sup-shell" id="supShell">' +
+    var banBannerHtml = supState.supportBanned && !canReview
+      ? '<div class="sup-banned-banner"><strong>Отправка обращений ограничена</strong>' + (supState.supportBanReason ? supSafeHtml(supState.supportBanReason) : 'Администрация ограничила вам создание новых обращений в поддержку.') + '</div>'
+      : '';
+    var searchRowHtml = supState.tab === 'punishments' ? '' : (
+      '<div class="sup-search-row">' +
+        '<div class="sup-search-box"><span class="material-symbols-outlined" aria-hidden="true">search</span>' +
+        '<input id="supSearchInput" type="search" placeholder="Поиск по #ID, Roblox, Discord…" value="' + escHtml(supState.search) + '"></div>' +
+        '<div class="sup-filter-pills">' +
+          '<button type="button" class="sup-filter-pill' + (supState.statusFilter === 'all' ? ' is-active' : '') + '" data-sup-filter="all">Все</button>' +
+          '<button type="button" class="sup-filter-pill' + (supState.statusFilter === 'open' ? ' is-active' : '') + '" data-sup-filter="open">Открытые</button>' +
+          '<button type="button" class="sup-filter-pill' + (supState.statusFilter === 'in_progress' ? ' is-active' : '') + '" data-sup-filter="in_progress">В работе</button>' +
+          '<button type="button" class="sup-filter-pill' + (supState.statusFilter === 'closed' ? ' is-active' : '') + '" data-sup-filter="closed">Закрытые</button>' +
+        '</div>' +
+      '</div>'
+    );
+    var blockedBtnHtml = canReview
+      ? '<button type="button" class="sup-btn" id="supBlockedListBtn" title="Заблокированные в поддержке"><span class="material-symbols-outlined" style="font-size:15px" aria-hidden="true">block</span>ЧС (' + (supState.blockedUsers || []).length + ')</button>'
+      : '';
+
+    contentEl.innerHTML = '<section class="sup-shell' + (noAnim ? ' sup-no-anim' : '') + '" id="supShell">' +
       '<div class="sup-left">' +
         '<div class="sup-head"><div><h1>Поддержка</h1><div class="sup-head-sub">' + tickets.length + ' обращений · ' + punishments.length + ' наказаний</div></div>' +
-        '<button type="button" class="sup-create-btn" id="supCreateBtn">Создать</button></div>' +
+        '<div style="display:flex;align-items:center;gap:8px">' + blockedBtnHtml +
+        '<button type="button" class="sup-create-btn" id="supCreateBtn"' + (supState.supportBanned && !canReview ? ' disabled title="Отправка обращений ограничена"' : '') + '>Создать</button></div></div>' +
+        banBannerHtml +
         '<div class="sup-tabs' + (canReview ? ' has-staff' : '') + '">' +
           '<button type="button" class="sup-tab' + (supState.tab === 'tickets' ? ' is-active' : '') + '" data-sup-tab="tickets">Обращения <span class="sup-cnt">' + tickets.length + '</span></button>' +
           '<button type="button" class="sup-tab' + (supState.tab === 'punishments' ? ' is-active' : '') + '" data-sup-tab="punishments">Наказания <span class="sup-cnt">' + punishments.length + '</span></button>' +
           (canReview ? '<button type="button" class="sup-tab' + (supState.tab === 'queue' ? ' is-active' : '') + '" data-sup-tab="queue">Очередь <span class="sup-cnt">' + openCount + '</span></button>' : '') +
         '</div>' +
+        searchRowHtml +
         '<div class="sup-list">' + listHtml + '</div>' +
       '</div>' +
       '<div class="sup-right">' + detailHtml + '</div>' +
     '</section>';
 
+    var newListEl = contentEl.querySelector('.sup-list');
+    var newThreadEl = contentEl.querySelector('.sup-thread');
+    if (newListEl) newListEl.scrollTop = listScroll;
+    if (newThreadEl) {
+      if (supState.scrollToBottom) {
+        newThreadEl.scrollTop = newThreadEl.scrollHeight;
+        supState.scrollToBottom = false;
+      } else {
+        newThreadEl.scrollTop = threadScroll;
+      }
+    }
+    var searchInp = document.getElementById('supSearchInput');
+    if (searchInp) {
+      if (searchHadFocus) {
+        searchInp.focus();
+        if (searchSelStart !== null && searchInp.setSelectionRange) {
+          try { searchInp.setSelectionRange(searchSelStart, searchSelStart); } catch (e) {}
+        }
+      }
+      searchInp.addEventListener('input', function() {
+        supState.search = searchInp.value;
+        renderSupportUI(contentEl, true);
+      });
+    }
+
     var shell = document.getElementById('supShell');
     shell.addEventListener('click', function(e) {
       var tabBtn = e.target.closest('[data-sup-tab]');
-      if (tabBtn) { supState.tab = tabBtn.getAttribute('data-sup-tab'); renderSupportUI(contentEl); return; }
+      if (tabBtn) { supState.tab = tabBtn.getAttribute('data-sup-tab'); renderSupportUI(contentEl, true); return; }
+      var filterBtn = e.target.closest('[data-sup-filter]');
+      if (filterBtn) { supState.statusFilter = filterBtn.getAttribute('data-sup-filter'); renderSupportUI(contentEl, true); return; }
       var pickBtn = e.target.closest('[data-sup-pick]');
-      if (pickBtn) { supState.selectedId = pickBtn.getAttribute('data-sup-pick'); renderSupportUI(contentEl); return; }
-      if (e.target.closest('#supCreateBtn')) { openSupportTypeModal(contentEl); return; }
+      if (pickBtn) {
+        supState.selectedId = pickBtn.getAttribute('data-sup-pick');
+        supState.scrollToBottom = true;
+        renderSupportUI(contentEl, true);
+        return;
+      }
+      if (e.target.closest('#supCreateBtn')) {
+        if (supState.supportBanned && !canReview) {
+          if (window.toast) window.toast('Вам ограничен доступ к созданию обращений', 'err');
+          return;
+        }
+        openSupportTypeModal(contentEl);
+        return;
+      }
+      if (e.target.closest('#supBlockedListBtn')) { openSupportBlockedModal(contentEl); return; }
       if (e.target.closest('#supPunIssueBtn')) { openPunishmentModal(contentEl); return; }
       if (e.target.closest('#supTicketPunBtn') && selected) {
         var isComplaint = selected.catId === 'complaint' || selected.catId === 'cheat' || selected.catId === 'staff_complaint';
-        var guessNick = isComplaint && selected.target ? String(selected.target).trim().replace(/^@/, '') : '';
+        var guessNick = isComplaint && selected.target ? supDecodeText(selected.target).trim().replace(/^@/, '') : '';
         openPunishmentModal(contentEl, { ticketId: selected.id, robloxNick: guessNick });
         return;
       }
@@ -9742,6 +10318,119 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
         supApi('POST', '/punishments/test-webhook', {})
           .then(function() { if (window.toast) window.toast('Тест отправлен в Discord! Проверьте канал вебхука.', 'ok'); })
           .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка вебхука', 'err'); });
+        return;
+      }
+      var qrBtn = e.target.closest('[data-sup-qr]');
+      if (qrBtn) {
+        var qr = SUP_QUICK_REPLIES[Number(qrBtn.getAttribute('data-sup-qr'))];
+        var ta = document.getElementById('supReplyText');
+        if (qr && ta) {
+          ta.value = ta.value.trim() ? (ta.value.trim() + '\n' + qr.text) : qr.text;
+          if (selected) supState.drafts[selected.id] = ta.value;
+          ta.focus();
+        }
+        return;
+      }
+      var rcBtn = e.target.closest('[data-sup-reply-close]');
+      if (rcBtn && selected) {
+        if (supState.busyAction) return;
+        var verdict = rcBtn.getAttribute('data-sup-reply-close');
+        var ta2 = document.getElementById('supReplyText');
+        var msgTxt = (ta2 && ta2.value || '').trim();
+        supState.busyAction = true;
+        rcBtn.disabled = true;
+        var sendPromise = msgTxt
+          ? (supState.mode === 'server'
+              ? supApi('POST', '/support/tickets/' + encodeURIComponent(selected.id) + '/reply', { text: msgTxt })
+              : Promise.resolve())
+          : Promise.resolve();
+        sendPromise.then(function() {
+          if (supState.mode === 'server') {
+            return supApi('POST', '/support/tickets/' + encodeURIComponent(selected.id) + '/close', { verdict: verdict });
+          }
+          return null;
+        }).then(function(res) {
+          supState.busyAction = false;
+          delete supState.drafts[selected.id];
+          if (res && res.ticket) upsertSupportTicket(res.ticket);
+          if (supState.mode === 'server') {
+            renderSupportUI(contentEl, true);
+            refreshSupportFromServer(contentEl, true, true);
+          } else {
+            var l2 = loadTickets();
+            var it2 = l2.filter(function(x) { return x.id === selected.id; })[0];
+            if (it2) {
+              var n2 = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+              if (msgTxt) it2.messages.push({ author: getHeaderDiscordLabel() || 'Администратор', role: 'Администрация', isStaff: true, time: n2, text: msgTxt });
+              it2.status = 'closed'; it2.verdict = verdict;
+              saveTickets(l2);
+            }
+            renderSupportUI(contentEl, true);
+          }
+        }).catch(function(err) {
+          supState.busyAction = false;
+          rcBtn.disabled = false;
+          if (window.toast) window.toast(err.message || 'Ошибка', 'err');
+        });
+        return;
+      }
+      if (e.target.closest('#supDeleteTicketBtn') && selected) {
+        if (supState.busyAction) return;
+        if (!window.confirm('Удалить тикет #' + selected.id + '? Это действие необратимо.')) return;
+        if (supState.mode === 'server') {
+          supState.busyAction = true;
+          supApi('DELETE', '/support/tickets/' + encodeURIComponent(selected.id))
+            .then(function() {
+              supState.busyAction = false;
+              removeSupportTicket(selected.id);
+              delete supState.drafts[selected.id];
+              if (window.toast) window.toast('Тикет #' + selected.id + ' удалён', 'ok');
+              renderSupportUI(contentEl, true);
+              refreshSupportFromServer(contentEl, true, true);
+            })
+            .catch(function(err) {
+              supState.busyAction = false;
+              if (window.toast) window.toast(err.message || 'Не удалось удалить тикет', 'err');
+            });
+        } else {
+          var lDel = loadTickets().filter(function(x) { return x.id !== selected.id; });
+          saveTickets(lDel);
+          supState.selectedId = '';
+          if (window.toast) window.toast('Тикет #' + selected.id + ' удалён', 'ok');
+          renderSupportUI(contentEl, true);
+        }
+        return;
+      }
+      if (e.target.closest('#supBlockAuthorBtn') && selected && selected.userId) {
+        if (supState.busyAction) return;
+        var blockReason = window.prompt('Причина блокировки пользователя ' + (selected.discordTag || selected.authorName) + ' в поддержке (необязательно):', '');
+        if (blockReason === null) return;
+        supState.busyAction = true;
+        supApi('POST', '/support/users/' + encodeURIComponent(selected.userId) + '/block', { reason: blockReason })
+          .then(function() {
+            supState.busyAction = false;
+            if (window.toast) window.toast('Пользователь заблокирован в поддержке', 'ok');
+            return refreshSupportFromServer(contentEl, false, true);
+          })
+          .catch(function(err) {
+            supState.busyAction = false;
+            if (window.toast) window.toast(err.message || 'Не удалось заблокировать пользователя', 'err');
+          });
+        return;
+      }
+      if (e.target.closest('#supUnblockAuthorBtn') && selected && selected.userId) {
+        if (supState.busyAction) return;
+        supState.busyAction = true;
+        supApi('POST', '/support/users/' + encodeURIComponent(selected.userId) + '/unblock', {})
+          .then(function() {
+            supState.busyAction = false;
+            if (window.toast) window.toast('Пользователь разблокирован в поддержке', 'ok');
+            return refreshSupportFromServer(contentEl, false, true);
+          })
+          .catch(function(err) {
+            supState.busyAction = false;
+            if (window.toast) window.toast(err.message || 'Не удалось разблокировать пользователя', 'err');
+          });
         return;
       }
       var revBtn = e.target.closest('[data-pun-revoke]');
@@ -9753,7 +10442,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
           supApi('POST', '/punishments/' + encodeURIComponent(pid) + '/revoke', { reason: rsn })
             .then(function() {
               if (window.toast) window.toast('Наказание #' + pid + ' снято', 'ok');
-              return refreshSupportFromServer(contentEl, false);
+              return refreshSupportFromServer(contentEl, false, true);
             })
             .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка', 'err'); });
         } else {
@@ -9761,7 +10450,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
           plist.forEach(function(x) { if (x.id === pid) { x.status = 'revoked'; x.revokedBy = 'Администратор'; x.revokeReason = rsn; } });
           saveLocalPunishments(plist); supState.punishments = plist;
           if (window.toast) window.toast('Наказание #' + pid + ' снято', 'ok');
-          renderSupportUI(contentEl);
+          renderSupportUI(contentEl, true);
         }
         return;
       }
@@ -9773,21 +10462,33 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       }
       var actBtn = e.target.closest('[data-sup-act]');
       if (actBtn && selected) {
+        if (supState.busyAction) return;
         var act = actBtn.getAttribute('data-sup-act');
         if (supState.mode === 'server') {
+          supState.busyAction = true;
+          actBtn.disabled = true;
           var endpoint = act === 'claim' ? '/claim' : (act === 'reopen' ? '/reopen' : '/close');
           var payload = (act === 'approve' || act === 'reject') ? { verdict: act === 'approve' ? 'approved' : 'rejected' } : {};
           supApi('POST', '/support/tickets/' + encodeURIComponent(selected.id) + endpoint, payload)
-            .then(function() { return refreshSupportFromServer(contentEl, false); })
-            .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка', 'err'); });
+            .then(function(res) {
+              supState.busyAction = false;
+              if (res && res.ticket) upsertSupportTicket(res.ticket);
+              supState.scrollToBottom = true;
+              renderSupportUI(contentEl, true);
+              return refreshSupportFromServer(contentEl, true, true);
+            })
+            .catch(function(err) {
+              supState.busyAction = false;
+              actBtn.disabled = false;
+              if (window.toast) window.toast(err.message || 'Ошибка', 'err');
+            });
           return;
         }
         var list = loadTickets();
         var item = list.filter(function(x) { return x.id === selected.id; })[0];
         if (!item) return;
         var now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-        var ubNameEl = document.querySelector('#userbar .menu-head b, #userbar .menu-btn span:not(.material-symbols-outlined)');
-        var actorNick = (ubNameEl && ubNameEl.textContent.trim()) || 'Администратор';
+        var actorNick = getHeaderDiscordLabel() || 'Администратор';
         if (act === 'claim') {
           item.status = 'in_progress';
           item.assignedTo = actorNick;
@@ -9803,28 +10504,56 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
           item.messages.push({ author: 'Система', isSystem: true, time: now, text: 'Обращение переоткрыто администратором ' + actorNick });
         }
         saveTickets(list);
-        renderSupportUI(contentEl);
+        supState.scrollToBottom = true;
+        renderSupportUI(contentEl, true);
       }
     });
     var replyForm = document.getElementById('supReplyForm');
     if (replyForm && selected) {
+      var replyTa = document.getElementById('supReplyText');
+      if (replyTa) {
+        replyTa.addEventListener('input', function() {
+          supState.drafts[selected.id] = replyTa.value;
+        });
+        replyTa.addEventListener('keydown', function(ev) {
+          if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+            ev.preventDefault();
+            if (typeof replyForm.requestSubmit === 'function') replyForm.requestSubmit();
+            else replyForm.dispatchEvent(new Event('submit', { cancelable: true }));
+          }
+        });
+      }
       replyForm.addEventListener('submit', function(ev) {
         ev.preventDefault();
+        if (supState.busyAction) return;
         var ta = document.getElementById('supReplyText');
+        var sendBtn = document.getElementById('supReplySendBtn');
         var txt = (ta && ta.value || '').trim();
         if (!txt) return;
         if (supState.mode === 'server') {
+          supState.busyAction = true;
+          if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Отправка…'; }
           supApi('POST', '/support/tickets/' + encodeURIComponent(selected.id) + '/reply', { text: txt })
-            .then(function() { return refreshSupportFromServer(contentEl, false); })
-            .catch(function(err) { if (window.toast) window.toast(err.message || 'Ошибка', 'err'); });
+            .then(function(res) {
+              supState.busyAction = false;
+              delete supState.drafts[selected.id];
+              if (res && res.ticket) upsertSupportTicket(res.ticket);
+              supState.scrollToBottom = true;
+              renderSupportUI(contentEl, true);
+              return refreshSupportFromServer(contentEl, true, true);
+            })
+            .catch(function(err) {
+              supState.busyAction = false;
+              if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'Отправить'; }
+              if (window.toast) window.toast(err.message || 'Ошибка', 'err');
+            });
           return;
         }
         var list = loadTickets();
         var item = list.filter(function(x) { return x.id === selected.id; })[0];
         if (!item) return;
         var now = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-        var ubNameEl = document.querySelector('#userbar .menu-head b, #userbar .menu-btn span:not(.material-symbols-outlined)');
-        var actorNick = (ubNameEl && ubNameEl.textContent.trim()) || 'Администратор';
+        var actorNick = getHeaderDiscordLabel() || 'Администратор';
         if (canReview && item.status === 'open') {
           item.status = 'in_progress';
           item.assignedTo = actorNick;
@@ -9838,8 +10567,10 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
           text: txt
         });
         saveTickets(list);
+        delete supState.drafts[selected.id];
         if (canReview) pushSupportBell('Ответ в тикете #' + item.id, 'Администратор ' + actorNick + ': ' + txt.slice(0, 90));
-        renderSupportUI(contentEl);
+        supState.scrollToBottom = true;
+        renderSupportUI(contentEl, true);
       });
     }
   }
@@ -9847,6 +10578,40 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
   function closeSupportModal() {
     var m = document.getElementById('supModalBackdrop');
     if (m) m.remove();
+  }
+  function openSupportBlockedModal(contentEl) {
+    closeSupportModal();
+    var back = document.createElement('div');
+    back.id = 'supModalBackdrop';
+    back.className = 'sup-modal-backdrop';
+    var rows = (supState.blockedUsers || []).map(function(u) {
+      return '<div class="sup-blocked-row">' +
+        '<div class="sup-blocked-row-meta"><strong>' + supSafeHtml(u.name) + (u.discordTag ? ' (' + supSafeHtml(u.discordTag) + ')' : '') + '</strong>' +
+        '<span>' + (u.reason ? 'Причина: ' + supSafeHtml(u.reason) : 'Без причины') + (u.bannedBy ? ' · Выдал: ' + supSafeHtml(u.bannedBy) : '') + '</span></div>' +
+        '<button type="button" class="sup-btn ok" data-unblock-uid="' + escHtml(u.id) + '">Разблокировать</button></div>';
+    }).join('');
+    back.innerHTML = '<div class="sup-modal" role="dialog" aria-modal="true" aria-label="Чёрный список поддержки">' +
+      '<div class="sup-modal-head"><div><h2>Чёрный список поддержки</h2><p class="sup-modal-sub">Заблокированные пользователи не могут создавать тикеты и отвечать в них.</p></div><button type="button" class="sup-modal-x" aria-label="Закрыть">✕</button></div>' +
+      '<div class="sup-modal-body">' + (rows || '<div class="sup-empty-list">Заблокированных пользователей нет</div>') + '</div></div>';
+    document.body.appendChild(back);
+    back.addEventListener('click', function(e) {
+      if (e.target === back || e.target.closest('.sup-modal-x')) { closeSupportModal(); return; }
+      var ub = e.target.closest('[data-unblock-uid]');
+      if (ub) {
+        var uid = ub.getAttribute('data-unblock-uid');
+        ub.disabled = true;
+        supApi('POST', '/support/users/' + encodeURIComponent(uid) + '/unblock', {})
+          .then(function() {
+            if (window.toast) window.toast('Пользователь разблокирован', 'ok');
+            return refreshSupportFromServer(contentEl, false, true);
+          })
+          .then(function() { openSupportBlockedModal(contentEl); })
+          .catch(function(err) {
+            ub.disabled = false;
+            if (window.toast) window.toast(err.message || 'Ошибка', 'err');
+          });
+      }
+    });
   }
   function openSupportTypeModal(contentEl) {
     closeSupportModal();
@@ -9906,7 +10671,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
         supApi('POST', '/punishments', payload).then(function() {
           closeSupportModal();
           if (window.toast) window.toast('Наказание выдано и отправлено в Discord', 'ok');
-          return refreshSupportFromServer(contentEl, false);
+          return refreshSupportFromServer(contentEl, false, true);
         }).catch(function(err) {
           if (window.toast) window.toast(err.message || 'Ошибка', 'err');
         });
@@ -9919,39 +10684,44 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       supState.punishments = plist;
       if (window.toast) window.toast('Наказание выдано', 'ok');
       closeSupportModal();
-      renderSupportUI(contentEl);
+      renderSupportUI(contentEl, true);
     });
   }
   function openSupportFormModal(catId, contentEl, prefillPunId) {
     closeSupportModal();
     var cat = findSupCat(catId);
+    var linkedDiscord = supState.discordTag || getHeaderDiscordLabel() || 'Аккаунт Discord';
     var back = document.createElement('div');
     back.id = 'supModalBackdrop';
     back.className = 'sup-modal-backdrop';
     back.innerHTML = '<div class="sup-modal" role="dialog" aria-modal="true" aria-label="Новое обращение">' +
-      '<div class="sup-modal-head"><div><h2>НОВОЕ ОБРАЩЕНИЕ</h2><p class="sup-modal-sub">Выберите примерную тему. Если ошибетесь, сотрудник передаст обращение дальше без просьбы писать заново.</p></div>' +
+      '<div class="sup-modal-head"><div><h2>НОВОЕ ОБРАЩЕНИЕ</h2><p class="sup-modal-sub">Ваш Discord автоматически привязывается к тикету. Укажите игровой ник и опишите ситуацию.</p></div>' +
       '<button type="button" class="sup-modal-x" aria-label="Закрыть">✕</button></div>' +
       '<form class="sup-modal-body" id="supCreateForm">' +
         '<div class="sup-picked-card"><div class="sup-picked-left"><span class="sup-picked-ico"><span class="material-symbols-outlined" aria-hidden="true">' + escHtml(cat.ico) + '</span></span>' +
         '<div><div class="sup-cat-title">' + escHtml(cat.title) + '</div><div class="sup-cat-desc">' + escHtml(cat.desc) + '</div></div></div>' +
         '<button type="button" class="sup-change-btn" id="supChangeCat">Изменить</button></div>' +
+        '<div class="sup-discord-bind"><div class="sup-discord-bind-l"><div class="sup-discord-bind-ico">D</div><div class="sup-discord-bind-meta"><strong>' + supSafeHtml(linkedDiscord) + '</strong><span>Discord-аккаунт привязан к этому обращению</span></div></div><span class="sup-discord-ok">Привязан</span></div>' +
         '<div class="sup-rules-row"><button type="button" class="sup-rules-trigger" id="supRulesTrig"><span class="sup-rules-trigger-l"><span class="material-symbols-outlined" style="color:var(--accent);font-size:18px" aria-hidden="true">description</span><span>Правила подачи тикета «' + escHtml(cat.title) + '»</span></span><span class="material-symbols-outlined" style="font-size:18px;color:var(--text-muted)" aria-hidden="true">chevron_right</span></button>' +
         '<div class="sup-rules-tip hidden" id="supRulesTip">Указывайте точный ник в Roblox (Username, не Display Name), время события по МСК и прикладывайте полные доказательства без обрезки.</div></div>' +
         '<div class="sup-field"><label for="supRobloxNick">Ник в Roblox (не Display Name)</label>' +
-        '<input id="supRobloxNick" type="text" maxlength="40" placeholder="Например: Ivan_Podolsk (Username, не отображаемое имя)" required>' +
+        '<input id="supRobloxNick" type="text" minlength="2" maxlength="40" value="' + supSafeHtml(supState.savedRobloxNick || '') + '" placeholder="Например: Ivan_Podolsk (Username, не отображаемое имя)" required>' +
         '<span class="sup-field-hint">Укажите логин аккаунта Roblox (@username), по которому вас можно найти в игре.</span></div>' +
         '<div class="sup-form-box"><div class="sup-form-box-head"><h3>Детали обращения</h3><p>Укажите игрока или организацию и точное время события, чтобы администрация могла проверить информацию.</p></div>' +
-        '<div class="sup-row-2"><div class="sup-field"><label for="supTarget">' + escHtml(cat.targetLbl || 'На кого жалоба') + '</label><input id="supTarget" type="text" maxlength="80" placeholder="Ник игрока, фракция или тема"></div>' +
+        '<div class="sup-row-2"><div class="sup-field"><label for="supTarget">' + escHtml(cat.targetLbl || 'На кого жалоба') + '</label><input id="supTarget" type="text" maxlength="80" value="' + (prefillPunId ? ('Наказание #' + escHtml(prefillPunId)) : '') + '" placeholder="Ник игрока, фракция или тема"></div>' +
         '<div class="sup-field"><label for="supDate">Время события</label><input id="supDate" type="datetime-local"></div></div></div>' +
         '<div class="sup-field"><label for="supDesc">Описание</label>' +
-        '<textarea id="supDesc" rows="5" maxlength="4000" placeholder="Опишите, что случилось, и при необходимости добавьте ссылки на видео." required></textarea>' +
+        '<textarea id="supDesc" rows="5" minlength="5" maxlength="4000" placeholder="Опишите, что случилось (минимум 5 символов), и при необходимости добавьте ссылки на видео." required></textarea>' +
         '<div class="sup-char-cnt"><span id="supCharCnt">0</span>/4000 символов</div></div>' +
-        '<button type="submit" class="sup-submit-btn">Отправить обращение</button>' +
+        '<div class="sup-form-err hidden" id="supFormErr"></div>' +
+        '<button type="submit" class="sup-submit-btn" id="supSubmitBtn">Отправить обращение</button>' +
       '</form></div>';
     document.body.appendChild(back);
 
     var desc = document.getElementById('supDesc');
     var cnt = document.getElementById('supCharCnt');
+    var errEl = document.getElementById('supFormErr');
+    var submitBtn = document.getElementById('supSubmitBtn');
     if (desc && cnt) desc.addEventListener('input', function() { cnt.textContent = String(desc.value.length); });
     back.addEventListener('click', function(e) {
       if (e.target === back || e.target.closest('.sup-modal-x')) { closeSupportModal(); return; }
@@ -9964,20 +10734,39 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
     var form = document.getElementById('supCreateForm');
     form.addEventListener('submit', function(ev) {
       ev.preventDefault();
+      if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
       var nick = (document.getElementById('supRobloxNick').value || '').trim().replace(/^@/, '');
       var target = (document.getElementById('supTarget').value || '').trim();
       var dt = (document.getElementById('supDate').value || '').replace('T', ' ');
       var body = (desc.value || '').trim();
-      if (!nick || !body) return;
+      if (nick.length < 2) {
+        if (errEl) { errEl.textContent = 'Укажите корректный ник в Roblox (минимум 2 символа).'; errEl.classList.remove('hidden'); }
+        return;
+      }
+      if (body.length < 5) {
+        if (errEl) { errEl.textContent = 'Описание должно содержать минимум 5 символов.'; errEl.classList.remove('hidden'); }
+        return;
+      }
       if (supState.mode === 'server') {
+        if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Отправка…'; }
         supApi('POST', '/support/tickets', { catId: catId, robloxNick: nick, target: target, incidentDate: dt, description: body })
           .then(function(res) {
             supState.tab = 'tickets';
-            supState.selectedId = res && res.ticket ? res.ticket.id : '';
+            supState.savedRobloxNick = nick;
+            if (res && res.ticket) {
+              supState.selectedId = res.ticket.id;
+              upsertSupportTicket(res.ticket);
+            }
+            supState.scrollToBottom = true;
             closeSupportModal();
-            return refreshSupportFromServer(contentEl, false);
+            renderSupportUI(contentEl, true);
+            return refreshSupportFromServer(contentEl, true, true);
           })
-          .catch(function(err) { if (window.toast) window.toast(err.message || 'Не удалось создать тикет', 'err'); });
+          .catch(function(err) {
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Отправить обращение'; }
+            if (errEl) { errEl.textContent = err.message || 'Не удалось создать тикет'; errEl.classList.remove('hidden'); }
+            if (window.toast) window.toast(err.message || 'Не удалось создать тикет', 'err');
+          });
         return;
       }
       var list = loadTickets();
@@ -9987,6 +10776,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       list.unshift({
         id: id,
         catId: catId,
+        discordTag: linkedDiscord,
         robloxNick: nick,
         target: target,
         incidentDate: dt,
@@ -9994,13 +10784,14 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
         verdict: '',
         assignedTo: '',
         createdAt: 'Сегодня, ' + now,
-        messages: [{ author: '@' + nick, role: 'Игрок', isStaff: false, time: now, text: body }]
+        messages: [{ author: '@' + nick, role: 'Игрок · ' + linkedDiscord, isStaff: false, time: now, text: body }]
       });
       saveTickets(list);
       supState.tab = 'tickets';
       supState.selectedId = id;
+      supState.scrollToBottom = true;
       closeSupportModal();
-      renderSupportUI(contentEl);
+      renderSupportUI(contentEl, true);
     });
   }
 
