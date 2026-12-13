@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@700&amp;family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Playfair+Display:ital,wght@0,700;1,600&amp;family=Rubik:wght@600;700&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="e012476247364751===
+  <style data-stitch-css-vh="a665cdf650a2c48d===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -3994,6 +3994,161 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 .warn-fs-msg { margin:0; font-size:16px; line-height:1.6; color:#e2e8f0; }
 .warn-fs-msg b { color:#fef08a; }
 .warn-fs-btn { margin-top:6px; min-height:46px; padding:11px 24px; border-radius:14px; font-size:14px; font-weight:800; }
+
+/* ===== Кардинальные атмосферы и праздники (только для страницы радио) ===== */
+.radio-page { position:relative; }
+.radio-page &gt; *:not(.radio-atmo-canvas):not(.radio-garland) { position:relative; z-index:2; }
+.radio-atmo-canvas {
+  position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:1;
+}
+.radio-garland {
+  display:none; position:relative; z-index:3; height:22px; margin:-4px 8px 6px;
+  justify-content:space-between; align-items:flex-start; pointer-events:none;
+}
+.radio-garland::before {
+  content:&#39;&#39;; position:absolute; left:0; right:0; top:3px; height:2px;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent);
+}
+.radio-garland i {
+  position:relative; display:block; width:11px; height:15px; border-radius:50% 50% 58% 58%;
+  background:var(--lantern-a, #fbbf24);
+  box-shadow:0 0 14px var(--lantern-a, #fbbf24), 0 0 28px color-mix(in srgb, var(--lantern-a, #fbbf24) 65%, transparent);
+  animation:radioLanternTwinkle 2.2s ease-in-out infinite;
+}
+.radio-garland i:nth-child(2n) {
+  background:var(--lantern-b, #38bdf8);
+  box-shadow:0 0 14px var(--lantern-b, #38bdf8), 0 0 28px color-mix(in srgb, var(--lantern-b, #38bdf8) 65%, transparent);
+  animation-delay:.7s;
+}
+.radio-garland i:nth-child(3n) {
+  background:var(--lantern-c, #f472b6);
+  box-shadow:0 0 14px var(--lantern-c, #f472b6), 0 0 28px color-mix(in srgb, var(--lantern-c, #f472b6) 65%, transparent);
+  animation-delay:1.3s;
+}
+.radio-garland i::before {
+  content:&#39;&#39;; position:absolute; top:-4px; left:3px; width:5px; height:4px; border-radius:2px; background:rgba(255,255,255,.45);
+}
+@keyframes radioLanternTwinkle {
+  0%,100% { opacity:1; transform:translateY(0) scale(1); }
+  50% { opacity:.55; transform:translateY(1px) scale(.92); }
+}
+.radio-page[data-radio-mood=&#34;ny2027&#34;] .radio-garland,
+.radio-page[data-radio-mood=&#34;holiday&#34;] .radio-garland,
+.radio-page[data-radio-mood=&#34;victory&#34;] .radio-garland,
+.radio-page[data-radio-mood=&#34;halloween&#34;] .radio-garland,
+.radio-page[data-radio-mood=&#34;love&#34;] .radio-garland,
+.radio-page[data-radio-mood=&#34;party&#34;] .radio-garland { display:flex; }
+
+/* Новый год 2027 — салюты, золотые фонари и полночный сапфир */
+.radio-page[data-radio-mood=&#34;ny2027&#34;] {
+  --lantern-a:#fbbf24; --lantern-b:#38bdf8; --lantern-c:#34d399;
+}
+.radio-page[data-radio-mood=&#34;ny2027&#34;] .radio-intro {
+  border-color:rgba(251,191,36,.48);
+  background:
+    radial-gradient(ellipse at 14% 12%, rgba(251,191,36,.26), transparent 46%),
+    radial-gradient(ellipse at 86% 18%, rgba(56,189,248,.24), transparent 48%),
+    radial-gradient(ellipse at 50% 100%, rgba(16,185,129,.16), transparent 55%),
+    linear-gradient(155deg, rgba(10,18,42,.95), rgba(18,22,52,.95));
+  box-shadow:0 28px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(251,191,36,.16) inset;
+}
+.radio-page[data-radio-mood=&#34;ny2027&#34;] .panel:not(.radio-intro) {
+  border-color:rgba(251,191,36,.28);
+  background:linear-gradient(160deg, rgba(14,22,46,.92), rgba(11,16,34,.95));
+}
+.radio-page[data-radio-mood=&#34;ny2027&#34;] .radio-ny-cd {
+  border-color:rgba(251,191,36,.52);
+  box-shadow:0 12px 34px -14px rgba(251,191,36,.42);
+}
+
+/* Зимний вайб — тёплые уличные фонари и морозное сияние */
+.radio-page[data-radio-mood=&#34;holiday&#34;] {
+  --lantern-a:#7dd3fc; --lantern-b:#fde68a; --lantern-c:#a5b4fc;
+}
+.radio-page[data-radio-mood=&#34;holiday&#34;] .radio-intro {
+  border-color:rgba(125,211,252,.45);
+  background:
+    radial-gradient(ellipse at 16% 14%, rgba(56,189,248,.26), transparent 48%),
+    radial-gradient(ellipse at 84% 16%, rgba(253,230,138,.18), transparent 45%),
+    linear-gradient(155deg, rgba(11,28,58,.94), rgba(16,24,48,.96));
+}
+.radio-page[data-radio-mood=&#34;holiday&#34;] .panel:not(.radio-intro) {
+  border-color:rgba(125,211,252,.28);
+  background:linear-gradient(160deg, rgba(13,28,54,.92), rgba(12,20,38,.95));
+}
+
+/* 9 Мая — Салют Победы (алый и золотой) */
+.radio-page[data-radio-mood=&#34;victory&#34;] {
+  --lantern-a:#ef4444; --lantern-b:#fbbf24; --lantern-c:#f97316;
+}
+.radio-page[data-radio-mood=&#34;victory&#34;] .radio-intro {
+  border-color:rgba(245,158,11,.5);
+  background:
+    radial-gradient(ellipse at 18% 12%, rgba(239,68,68,.26), transparent 48%),
+    radial-gradient(ellipse at 84% 16%, rgba(251,191,36,.24), transparent 48%),
+    linear-gradient(155deg, rgba(36,14,18,.95), rgba(18,16,28,.96));
+}
+.radio-page[data-radio-mood=&#34;victory&#34;] .panel:not(.radio-intro) {
+  border-color:rgba(245,158,11,.26);
+  background:linear-gradient(160deg, rgba(30,18,22,.92), rgba(16,15,24,.95));
+}
+
+/* Хэллоуин — тыквенный неон и мистический фиолет */
+.radio-page[data-radio-mood=&#34;halloween&#34;] {
+  --lantern-a:#f97316; --lantern-b:#a855f7; --lantern-c:#fbbf24;
+}
+.radio-page[data-radio-mood=&#34;halloween&#34;] .radio-intro {
+  border-color:rgba(249,115,22,.48);
+  background:
+    radial-gradient(ellipse at 16% 12%, rgba(249,115,22,.28), transparent 48%),
+    radial-gradient(ellipse at 85% 20%, rgba(168,85,247,.26), transparent 50%),
+    linear-gradient(155deg, rgba(28,14,36,.95), rgba(16,12,24,.96));
+}
+.radio-page[data-radio-mood=&#34;halloween&#34;] .panel:not(.radio-intro) {
+  border-color:rgba(168,85,247,.3);
+  background:linear-gradient(160deg, rgba(26,16,36,.92), rgba(15,12,24,.95));
+}
+
+/* Романтика / 14 Февраля */
+.radio-page[data-radio-mood=&#34;love&#34;] {
+  --lantern-a:#fb7185; --lantern-b:#f472b6; --lantern-c:#fde68a;
+}
+.radio-page[data-radio-mood=&#34;love&#34;] .radio-intro {
+  border-color:rgba(244,114,182,.48);
+  background:
+    radial-gradient(ellipse at 16% 12%, rgba(244,63,94,.26), transparent 48%),
+    radial-gradient(ellipse at 84% 18%, rgba(244,114,182,.24), transparent 48%),
+    linear-gradient(155deg, rgba(42,14,32,.94), rgba(24,14,36,.96));
+}
+.radio-page[data-radio-mood=&#34;love&#34;] .panel:not(.radio-intro) {
+  border-color:rgba(244,114,182,.26);
+  background:linear-gradient(160deg, rgba(34,16,32,.92), rgba(18,14,28,.95));
+}
+
+/* Клубный сет / Драйв / Лоу-фай / Спокойный вечер */
+.radio-page[data-radio-mood=&#34;party&#34;] {
+  --lantern-a:#22d3ee; --lantern-b:#e879f9; --lantern-c:#818cf8;
+}
+.radio-page[data-radio-mood=&#34;party&#34;] .radio-intro {
+  border-color:rgba(232,121,249,.45);
+  background:radial-gradient(ellipse at 16% 12%, rgba(232,121,249,.26), transparent 48%), radial-gradient(ellipse at 85% 20%, rgba(34,211,238,.24), transparent 48%), linear-gradient(155deg, rgba(24,12,46,.95), rgba(10,18,40,.96));
+}
+.radio-page[data-radio-mood=&#34;lofi&#34;] .radio-intro {
+  border-color:rgba(167,139,250,.4);
+  background:radial-gradient(ellipse at 18% 12%, rgba(139,92,246,.24), transparent 50%), radial-gradient(ellipse at 84% 80%, rgba(251,191,36,.12), transparent 46%), linear-gradient(155deg, rgba(18,16,42,.95), rgba(10,12,26,.97));
+}
+.radio-page[data-radio-mood=&#34;drive&#34;] .radio-intro {
+  border-color:rgba(245,158,11,.45);
+  background:radial-gradient(ellipse at 15% 12%, rgba(245,158,11,.26), transparent 48%), radial-gradient(ellipse at 85% 20%, rgba(56,189,248,.22), transparent 48%), linear-gradient(155deg, rgba(34,20,14,.94), rgba(14,22,42,.96));
+}
+.radio-page[data-radio-mood=&#34;chill&#34;] .radio-intro {
+  border-color:rgba(45,212,191,.42);
+  background:radial-gradient(ellipse at 16% 12%, rgba(20,184,166,.24), transparent 48%), radial-gradient(ellipse at 84% 20%, rgba(56,189,248,.2), transparent 48%), linear-gradient(155deg, rgba(10,32,38,.94), rgba(12,20,36,.96));
+}
+@media (prefers-reduced-motion:reduce) {
+  .radio-garland i { animation:none; }
+  .radio-atmo-canvas { display:none; }
+}
 ">
 :root {
   color-scheme: dark;
@@ -7973,6 +8128,161 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 .warn-fs-msg { margin:0; font-size:16px; line-height:1.6; color:#e2e8f0; }
 .warn-fs-msg b { color:#fef08a; }
 .warn-fs-btn { margin-top:6px; min-height:46px; padding:11px 24px; border-radius:14px; font-size:14px; font-weight:800; }
+
+/* ===== Кардинальные атмосферы и праздники (только для страницы радио) ===== */
+.radio-page { position:relative; }
+.radio-page > *:not(.radio-atmo-canvas):not(.radio-garland) { position:relative; z-index:2; }
+.radio-atmo-canvas {
+  position:fixed; inset:0; width:100vw; height:1024px; pointer-events:none; z-index:1;
+}
+.radio-garland {
+  display:none; position:relative; z-index:3; height:22px; margin:-4px 8px 6px;
+  justify-content:space-between; align-items:flex-start; pointer-events:none;
+}
+.radio-garland::before {
+  content:''; position:absolute; left:0; right:0; top:3px; height:2px;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,.22), transparent);
+}
+.radio-garland i {
+  position:relative; display:block; width:11px; height:15px; border-radius:50% 50% 58% 58%;
+  background:var(--lantern-a, #fbbf24);
+  box-shadow:0 0 14px var(--lantern-a, #fbbf24), 0 0 28px color-mix(in srgb, var(--lantern-a, #fbbf24) 65%, transparent);
+  animation:radioLanternTwinkle 2.2s ease-in-out infinite;
+}
+.radio-garland i:nth-child(2n) {
+  background:var(--lantern-b, #38bdf8);
+  box-shadow:0 0 14px var(--lantern-b, #38bdf8), 0 0 28px color-mix(in srgb, var(--lantern-b, #38bdf8) 65%, transparent);
+  animation-delay:.7s;
+}
+.radio-garland i:nth-child(3n) {
+  background:var(--lantern-c, #f472b6);
+  box-shadow:0 0 14px var(--lantern-c, #f472b6), 0 0 28px color-mix(in srgb, var(--lantern-c, #f472b6) 65%, transparent);
+  animation-delay:1.3s;
+}
+.radio-garland i::before {
+  content:''; position:absolute; top:-4px; left:3px; width:5px; height:4px; border-radius:2px; background:rgba(255,255,255,.45);
+}
+@keyframes radioLanternTwinkle {
+  0%,100% { opacity:1; transform:translateY(0) scale(1); }
+  50% { opacity:.55; transform:translateY(1px) scale(.92); }
+}
+.radio-page[data-radio-mood="ny2027"] .radio-garland,
+.radio-page[data-radio-mood="holiday"] .radio-garland,
+.radio-page[data-radio-mood="victory"] .radio-garland,
+.radio-page[data-radio-mood="halloween"] .radio-garland,
+.radio-page[data-radio-mood="love"] .radio-garland,
+.radio-page[data-radio-mood="party"] .radio-garland { display:flex; }
+
+/* Новый год 2027 — салюты, золотые фонари и полночный сапфир */
+.radio-page[data-radio-mood="ny2027"] {
+  --lantern-a:#fbbf24; --lantern-b:#38bdf8; --lantern-c:#34d399;
+}
+.radio-page[data-radio-mood="ny2027"] .radio-intro {
+  border-color:rgba(251,191,36,.48);
+  background:
+    radial-gradient(ellipse at 14% 12%, rgba(251,191,36,.26), transparent 46%),
+    radial-gradient(ellipse at 86% 18%, rgba(56,189,248,.24), transparent 48%),
+    radial-gradient(ellipse at 50% 100%, rgba(16,185,129,.16), transparent 55%),
+    linear-gradient(155deg, rgba(10,18,42,.95), rgba(18,22,52,.95));
+  box-shadow:0 28px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(251,191,36,.16) inset;
+}
+.radio-page[data-radio-mood="ny2027"] .panel:not(.radio-intro) {
+  border-color:rgba(251,191,36,.28);
+  background:linear-gradient(160deg, rgba(14,22,46,.92), rgba(11,16,34,.95));
+}
+.radio-page[data-radio-mood="ny2027"] .radio-ny-cd {
+  border-color:rgba(251,191,36,.52);
+  box-shadow:0 12px 34px -14px rgba(251,191,36,.42);
+}
+
+/* Зимний вайб — тёплые уличные фонари и морозное сияние */
+.radio-page[data-radio-mood="holiday"] {
+  --lantern-a:#7dd3fc; --lantern-b:#fde68a; --lantern-c:#a5b4fc;
+}
+.radio-page[data-radio-mood="holiday"] .radio-intro {
+  border-color:rgba(125,211,252,.45);
+  background:
+    radial-gradient(ellipse at 16% 14%, rgba(56,189,248,.26), transparent 48%),
+    radial-gradient(ellipse at 84% 16%, rgba(253,230,138,.18), transparent 45%),
+    linear-gradient(155deg, rgba(11,28,58,.94), rgba(16,24,48,.96));
+}
+.radio-page[data-radio-mood="holiday"] .panel:not(.radio-intro) {
+  border-color:rgba(125,211,252,.28);
+  background:linear-gradient(160deg, rgba(13,28,54,.92), rgba(12,20,38,.95));
+}
+
+/* 9 Мая — Салют Победы (алый и золотой) */
+.radio-page[data-radio-mood="victory"] {
+  --lantern-a:#ef4444; --lantern-b:#fbbf24; --lantern-c:#f97316;
+}
+.radio-page[data-radio-mood="victory"] .radio-intro {
+  border-color:rgba(245,158,11,.5);
+  background:
+    radial-gradient(ellipse at 18% 12%, rgba(239,68,68,.26), transparent 48%),
+    radial-gradient(ellipse at 84% 16%, rgba(251,191,36,.24), transparent 48%),
+    linear-gradient(155deg, rgba(36,14,18,.95), rgba(18,16,28,.96));
+}
+.radio-page[data-radio-mood="victory"] .panel:not(.radio-intro) {
+  border-color:rgba(245,158,11,.26);
+  background:linear-gradient(160deg, rgba(30,18,22,.92), rgba(16,15,24,.95));
+}
+
+/* Хэллоуин — тыквенный неон и мистический фиолет */
+.radio-page[data-radio-mood="halloween"] {
+  --lantern-a:#f97316; --lantern-b:#a855f7; --lantern-c:#fbbf24;
+}
+.radio-page[data-radio-mood="halloween"] .radio-intro {
+  border-color:rgba(249,115,22,.48);
+  background:
+    radial-gradient(ellipse at 16% 12%, rgba(249,115,22,.28), transparent 48%),
+    radial-gradient(ellipse at 85% 20%, rgba(168,85,247,.26), transparent 50%),
+    linear-gradient(155deg, rgba(28,14,36,.95), rgba(16,12,24,.96));
+}
+.radio-page[data-radio-mood="halloween"] .panel:not(.radio-intro) {
+  border-color:rgba(168,85,247,.3);
+  background:linear-gradient(160deg, rgba(26,16,36,.92), rgba(15,12,24,.95));
+}
+
+/* Романтика / 14 Февраля */
+.radio-page[data-radio-mood="love"] {
+  --lantern-a:#fb7185; --lantern-b:#f472b6; --lantern-c:#fde68a;
+}
+.radio-page[data-radio-mood="love"] .radio-intro {
+  border-color:rgba(244,114,182,.48);
+  background:
+    radial-gradient(ellipse at 16% 12%, rgba(244,63,94,.26), transparent 48%),
+    radial-gradient(ellipse at 84% 18%, rgba(244,114,182,.24), transparent 48%),
+    linear-gradient(155deg, rgba(42,14,32,.94), rgba(24,14,36,.96));
+}
+.radio-page[data-radio-mood="love"] .panel:not(.radio-intro) {
+  border-color:rgba(244,114,182,.26);
+  background:linear-gradient(160deg, rgba(34,16,32,.92), rgba(18,14,28,.95));
+}
+
+/* Клубный сет / Драйв / Лоу-фай / Спокойный вечер */
+.radio-page[data-radio-mood="party"] {
+  --lantern-a:#22d3ee; --lantern-b:#e879f9; --lantern-c:#818cf8;
+}
+.radio-page[data-radio-mood="party"] .radio-intro {
+  border-color:rgba(232,121,249,.45);
+  background:radial-gradient(ellipse at 16% 12%, rgba(232,121,249,.26), transparent 48%), radial-gradient(ellipse at 85% 20%, rgba(34,211,238,.24), transparent 48%), linear-gradient(155deg, rgba(24,12,46,.95), rgba(10,18,40,.96));
+}
+.radio-page[data-radio-mood="lofi"] .radio-intro {
+  border-color:rgba(167,139,250,.4);
+  background:radial-gradient(ellipse at 18% 12%, rgba(139,92,246,.24), transparent 50%), radial-gradient(ellipse at 84% 80%, rgba(251,191,36,.12), transparent 46%), linear-gradient(155deg, rgba(18,16,42,.95), rgba(10,12,26,.97));
+}
+.radio-page[data-radio-mood="drive"] .radio-intro {
+  border-color:rgba(245,158,11,.45);
+  background:radial-gradient(ellipse at 15% 12%, rgba(245,158,11,.26), transparent 48%), radial-gradient(ellipse at 85% 20%, rgba(56,189,248,.22), transparent 48%), linear-gradient(155deg, rgba(34,20,14,.94), rgba(14,22,42,.96));
+}
+.radio-page[data-radio-mood="chill"] .radio-intro {
+  border-color:rgba(45,212,191,.42);
+  background:radial-gradient(ellipse at 16% 12%, rgba(20,184,166,.24), transparent 48%), radial-gradient(ellipse at 84% 20%, rgba(56,189,248,.2), transparent 48%), linear-gradient(155deg, rgba(10,32,38,.94), rgba(12,20,36,.96));
+}
+@media (prefers-reduced-motion:reduce) {
+  .radio-garland i { animation:none; }
+  .radio-atmo-canvas { display:none; }
+}
 </style>
 </head>
 <body style="min-height:100vh;display:flex;flex-direction:column;">

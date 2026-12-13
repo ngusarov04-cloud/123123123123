@@ -669,10 +669,146 @@ function setRadioTrackAtmosphere(track, state) {
   };
   image.src = track.coverUrl;
 }
+const radioAtmoFx = { raf: 0, mood: '', resizeBound: false };
+function initRadioAtmosphereFx(mood) {
+  if (radioAtmoFx.raf) { cancelAnimationFrame(radioAtmoFx.raf); radioAtmoFx.raf = 0; }
+  const canvas = document.getElementById('radioAtmosphereCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const m = String(mood || 'auto');
+  radioAtmoFx.mood = m;
+  if (m === 'auto') {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+  const resize = () => {
+    const rect = canvas.parentElement ? canvas.parentElement.getBoundingClientRect() : { width: window.innerWidth, height: 600 };
+    const w = Math.max(320, Math.round(rect.width || window.innerWidth));
+    const h = Math.max(420, Math.min(920, Math.round(window.innerHeight * 0.85)));
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  };
+  resize();
+  if (!radioAtmoFx.resizeBound) {
+    radioAtmoFx.resizeBound = true;
+    addEventListener('resize', () => { if (document.getElementById('radioAtmosphereCanvas')) resize(); }, { passive: true });
+  }
+  const hasFireworks = m === 'ny2027' || m === 'victory';
+  const palettes = {
+    ny2027: ['#fbbf24', '#38bdf8', '#f472b6', '#34d399', '#fde68a', '#ffffff'],
+    victory: ['#ef4444', '#fbbf24', '#f97316', '#fde047', '#ffffff'],
+    holiday: ['#bae6fd', '#e0f2fe', '#ffffff', '#7dd3fc'],
+    halloween: ['#f97316', '#a855f7', '#fbbf24', '#c084fc'],
+    love: ['#fb7185', '#f472b6', '#fda4af', '#fef08a'],
+    party: ['#22d3ee', '#e879f9', '#818cf8', '#f43f5e'],
+    lofi: ['#a78bfa', '#818cf8', '#fde68a', '#c4b5fd'],
+    drive: ['#fbbf24', '#38bdf8', '#fb923c', '#ffffff'],
+    chill: ['#2dd4bf', '#38bdf8', '#a5f3fc', '#99f6e4']
+  };
+  const colors = palettes[m] || palettes.holiday;
+  const pick = () => colors[Math.floor(Math.random() * colors.length)];
+  const particles = [];
+  const rockets = [];
+  const ambientCount = m === 'holiday' ? 75 : m === 'ny2027' ? 45 : 38;
+  const ambient = Array.from({ length: ambientCount }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: 1.2 + Math.random() * (m === 'love' || m === 'chill' ? 3.2 : 2.2),
+    vx: (Math.random() - 0.5) * (m === 'drive' ? 1.8 : 0.6),
+    vy: (m === 'holiday' || m === 'ny2027') ? (0.45 + Math.random() * 1.1) : (-0.25 - Math.random() * 0.65),
+    a: 0.25 + Math.random() * 0.6,
+    c: pick(),
+    ph: Math.random() * Math.PI * 2
+  }));
+  let nextRocketAt = 0;
+  const burst = (x, y, col) => {
+    const count = 34 + Math.floor(Math.random() * 22);
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.18;
+      const spd = 1.4 + Math.random() * 3.8;
+      particles.push({
+        x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        life: 1, decay: 0.012 + Math.random() * 0.012,
+        c: Math.random() < 0.3 ? pick() : col, r: 1.6 + Math.random() * 2.1
+      });
+    }
+  };
+  const step = now => {
+    if (!canvas.isConnected || radioAtmoFx.mood !== m) { radioAtmoFx.raf = 0; return; }
+    if (document.hidden) { radioAtmoFx.raf = requestAnimationFrame(step); return; }
+    const w = canvas.width, h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    for (const p of ambient) {
+      p.ph += 0.03;
+      p.x += p.vx + Math.sin(p.ph) * 0.35;
+      p.y += p.vy;
+      if (p.y > h + 10) { p.y = -8; p.x = Math.random() * w; }
+      if (p.y < -10) { p.y = h + 8; p.x = Math.random() * w; }
+      if (p.x > w + 10) p.x = -8;
+      if (p.x < -10) p.x = w + 8;
+      ctx.save();
+      ctx.globalAlpha = p.a * (0.65 + 0.35 * Math.sin(p.ph));
+      ctx.fillStyle = p.c;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (hasFireworks) {
+      if (now >= nextRocketAt && rockets.length < 4) {
+        nextRocketAt = now + 700 + Math.random() * 1100;
+        rockets.push({
+          x: w * (0.14 + Math.random() * 0.72),
+          y: h * 0.88,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: -(5.6 + Math.random() * 3.2),
+          targetY: h * (0.14 + Math.random() * 0.34),
+          c: pick()
+        });
+      }
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const rk = rockets[i];
+        rk.x += rk.vx; rk.y += rk.vy; rk.vy += 0.06;
+        ctx.save();
+        ctx.fillStyle = rk.c;
+        ctx.shadowBlur = 10; ctx.shadowColor = rk.c;
+        ctx.beginPath(); ctx.arc(rk.x, rk.y, 2.4, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        if (rk.y <= rk.targetY || rk.vy >= -0.4) {
+          burst(rk.x, rk.y, rk.c);
+          rockets.splice(i, 1);
+        }
+      }
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.045; pt.vx *= 0.986;
+        pt.life -= pt.decay;
+        if (pt.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = pt.life;
+        ctx.fillStyle = pt.c;
+        ctx.shadowBlur = 8; ctx.shadowColor = pt.c;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r * pt.life, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+    radioAtmoFx.raf = requestAnimationFrame(step);
+  };
+  radioAtmoFx.raf = requestAnimationFrame(step);
+}
 function updateRadioHeroState(state) {
   const track = state && state.active ? state.track : null;
   const advertisement = !!(track && state.mode === 'advertisement');
   setRadioTrackAtmosphere(track, state);
+  const pageEl = $('.radio-page');
+  if (pageEl && state) {
+    const nextMood = state.mood || (state.winterVibe ? 'holiday' : 'auto');
+    if (pageEl.dataset.radioMood !== nextMood) {
+      pageEl.dataset.radioMood = nextMood;
+      initRadioAtmosphereFx(nextMood);
+    }
+  }
   const ident = !!(track && (String(track.id).startsWith('podolsk-radio-ident-') || String(track.id).startsWith('podolsk-radio-winter-')));
   const currentLabel = $('#radioCurrentLabel');
   const currentTitle = $('#radioCurrentTitle');
@@ -3542,11 +3678,15 @@ async function viewRadio() {
         : 'Голосовой эфир сейчас не идёт';
   const moodMeta = {
     auto: { label: 'Авто-режим', icon: '✨' },
-    drive: { label: 'Утренний драйв', icon: '⚡' },
-    lofi: { label: 'Ночной лоу-фай', icon: '🌙' },
+    ny2027: { label: 'Новый год 2027', icon: '🎆' },
+    holiday: { label: 'Зимний вайб', icon: '❄' },
+    victory: { label: '9 Мая · Салют', icon: '🎖' },
+    halloween: { label: 'Хэллоуин', icon: '🎃' },
+    love: { label: 'Романтика', icon: '💖' },
     party: { label: 'Клубный сет', icon: '🔥' },
-    chill: { label: 'Спокойный вечер', icon: '🎧' },
-    holiday: { label: 'Праздничный', icon: '❄' }
+    lofi: { label: 'Ночной лоу-фай', icon: '🌙' },
+    drive: { label: 'Утренний драйв', icon: '⚡' },
+    chill: { label: 'Спокойный вечер', icon: '🎧' }
   };
   const activeMood = player.mood || (winterActive ? 'holiday' : 'auto');
   const hostPendingGreetings = (greetingsData.pendingItems || []).slice(0, 6);
@@ -3753,6 +3893,8 @@ async function viewRadio() {
   const nyYearStart = new Date(nyYear, 0, 1, 0, 0, 0, 0).getTime();
   const nyYearPct = Math.min(100, Math.max(0, ((nyNow.getTime() - nyYearStart) / (nyNext.getTime() - nyYearStart)) * 100)).toFixed(1);
   render(`<div class="radio-page radio-page-v2 ${winterActive ? 'is-winter-vibe' : ''}" data-radio-mood="${esc(activeMood)}">
+    <canvas id="radioAtmosphereCanvas" class="radio-atmo-canvas" aria-hidden="true"></canvas>
+    <div class="radio-garland" aria-hidden="true">${'<i></i>'.repeat(18)}</div>
     <div id="radioNyCountdown" class="radio-ny-cd">
       <div class="radio-ny-cd-left">
         <div class="radio-ny-cd-ico" aria-hidden="true"><span class="material-symbols-outlined">ac_unit</span></div>
@@ -4244,6 +4386,7 @@ async function viewRadio() {
     }
   };
   initRadioVisualizer();
+  initRadioAtmosphereFx(activeMood);
   for (const skipBtn of [$('#radioSkipNextBtn'), ...$$('[data-radio-skip-next]', content)].filter(Boolean)) {
     skipBtn.onclick = async () => {
       if (DEMO) return;
@@ -4296,7 +4439,7 @@ async function viewRadio() {
       setTimeout(() => { if (btn.isConnected) btn.disabled = false; }, 500);
     }
   });
-  $$('[data-radio-mood]', content).forEach(btn => btn.onclick = async () => {
+  $$('.radio-mood-btn[data-radio-mood]', content).forEach(btn => btn.onclick = async () => {
     if (DEMO) return;
     const mood = btn.dataset.radioMood || 'auto';
     btn.disabled = true;
@@ -4304,7 +4447,8 @@ async function viewRadio() {
       await api('POST', '/radio/player/mood', { mood });
       const page = $('.radio-page');
       if (page) page.dataset.radioMood = mood;
-      $$('[data-radio-mood]', content).forEach(b => b.classList.toggle('active', b === btn));
+      initRadioAtmosphereFx(mood);
+      $$('.radio-mood-btn[data-radio-mood]', content).forEach(b => b.classList.toggle('active', b === btn));
       toast('Атмосфера плеера обновлена', 'ok');
     } catch (err) {
       toast(err.message || 'Не удалось сменить атмосферу', 'err');

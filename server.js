@@ -1673,7 +1673,7 @@ let radioBroadcast = null;
 let radioPlayerState = { trackId: '', startedAt: 0, mode: 'auto', nextTrackId: '', nextRequestId: '',
   nextManualTrackId: '', afterIdentTrackId: '', afterIdentRequestId: '', advertisementResume: null };
 let radioLastSkip = null, radioAutoSkipAt = 0, radioLastSoundboard = null;
-const RADIO_MOODS = new Set(['auto', 'drive', 'lofi', 'party', 'chill', 'holiday']);
+const RADIO_MOODS = new Set(['auto', 'ny2027', 'holiday', 'victory', 'halloween', 'love', 'drive', 'lofi', 'party', 'chill']);
 const radioAutoSkipListeners = new Map();
 const radioListeners = new Map();
 const radioRecentListeners = new Map();
