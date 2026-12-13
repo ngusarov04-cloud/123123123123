@@ -4821,7 +4821,7 @@ async function viewRadio() {
 function punClass(p) {
   if (/Бан|Кик/.test(p)) return 'p-ban';
   if (/Увал|Снятие/.test(p)) return 'p-fire';
-  if (/КПЗ/.test(p)) return 'p-kpz';
+  if (/Деморган|КПЗ/i.test(p)) return 'p-kpz';
   if (/Мут/.test(p)) return 'p-mute';
   return 'p-warn';
 }
