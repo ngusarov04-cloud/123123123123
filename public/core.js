@@ -1794,8 +1794,26 @@
       const mr = highestRole(db, me);
       need(mr.id === OWNER || highestRole(db, t).rank < mr.rank, 403, 'Нельзя заблокировать участника с рангом не ниже вашего');
       t.banned = !!body.banned;
-      if (!t.banned) { delete t.bannedUntil; delete t.banReason; }
-      return { ok: true };
+      if (t.banned) {
+        const hrs = Number(body.hours || 0);
+        if (Number.isFinite(hrs) && hrs > 0) t.bannedUntil = Date.now() + Math.min(8760, hrs) * 3600000;
+        else delete t.bannedUntil;
+        const rsn = clamp(body.reason || '', 200);
+        if (rsn) t.banReason = rsn;
+        else delete t.banReason;
+      } else {
+        delete t.bannedUntil;
+        delete t.banReason;
+      }
+      return {
+        ok: true,
+        targetId: t.id,
+        targetName: nameOf(t),
+        targetUsername: t.username || '',
+        banned: t.banned,
+        bannedUntil: t.bannedUntil || null,
+        banReason: t.banReason || ''
+      };
     }
 
     if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/delete-topics$/))) {

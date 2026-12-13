@@ -219,6 +219,7 @@ async function shutdown(signal) {
     catch (e) { console.error('Не удалось сохранить базу:', e.message); await new Promise(r => setTimeout(r, 1000)); }
   }
   if (discordRoleClient) discordRoleClient.destroy();
+  if (forumAdminBotClient) forumAdminBotClient.destroy();
   try { if (pgPool) await pgPool.end(); } catch {}
   process.exit(0);
 }
@@ -283,33 +284,38 @@ async function publishMediaSubmission(submission) {
 }
 
 const DISCORD_SPAM_LOG_CHANNEL_ID = (env.DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
+const DISCORD_MOD_LOG_CHANNEL_ID = (env.DISCORD_MOD_LOG_CHANNEL_ID || DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
+const DISCORD_APPEALS_CHANNEL_ID = (env.DISCORD_APPEALS_CHANNEL_ID || DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
+const DISCORD_SPAM_LOG_BOT_TOKEN = (env.DISCORD_SPAM_LOG_BOT_TOKEN || env.DISCORD_BOT_TOKEN || '').trim();
 const DISCORD_SPAM_LOG_WEBHOOK = (env.DISCORD_SPAM_LOG_WEBHOOK || '').trim();
 
-async function sendDiscordSpamLog({ title, description, color = 0xf85149, fields = [] }) {
-  const payload = {
-    embeds: [{
-      title: String(title || 'Антиспам-лог форума').slice(0, 256),
-      description: String(description || '').slice(0, 2000),
-      color,
-      fields: fields.slice(0, 10).map(f => ({
-        name: String(f.name || '—').slice(0, 256),
-        value: String(f.value || '—').slice(0, 1024),
-        inline: !!f.inline
-      })),
-      timestamp: new Date().toISOString(),
-      footer: { text: 'Podolsk RP · Антиспам форума' }
-    }]
+async function sendDiscordSpamLog({ channelId, title, description, color = 0xf85149, fields = [], components = [], url }) {
+  const targetChannelId = String(channelId || DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
+  const embed = {
+    title: String(title || 'Лог форума').slice(0, 256),
+    description: String(description || '').slice(0, 2000),
+    color,
+    fields: fields.slice(0, 10).map(f => ({
+      name: String(f.name || '—').slice(0, 256),
+      value: String(f.value || '—').slice(0, 1024),
+      inline: !!f.inline
+    })),
+    timestamp: new Date().toISOString(),
+    footer: { text: 'Podolsk RP · Бот форума' }
   };
+  if (url) embed.url = String(url);
+  const payload = { embeds: [embed] };
+  if (Array.isArray(components) && components.length) payload.components = components.slice(0, 5);
   try {
-    if (DISCORD_SPAM_LOG_CHANNEL_ID && BOT_TOKEN) {
-      const r = await fetch(`https://discord.com/api/v10/channels/${encodeURIComponent(DISCORD_SPAM_LOG_CHANNEL_ID)}/messages`, {
+    if (targetChannelId && DISCORD_SPAM_LOG_BOT_TOKEN) {
+      const r = await fetch(`https://discord.com/api/v10/channels/${encodeURIComponent(targetChannelId)}/messages`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bot ${BOT_TOKEN}` },
+        headers: { 'content-type': 'application/json', authorization: `Bot ${DISCORD_SPAM_LOG_BOT_TOKEN}` },
         body: JSON.stringify(payload)
       });
       if (!r.ok) {
         const txt = await r.text().catch(() => '');
-        console.warn('Ошибка отправки лога антиспама в Discord-канал:', r.status, txt);
+        console.warn('Ошибка отправки лога в Discord-канал:', r.status, txt);
         return { ok: false, reason: 'HTTP ' + r.status };
       }
       return { ok: true };
@@ -318,17 +324,17 @@ async function sendDiscordSpamLog({ title, description, color = 0xf85149, fields
       const r = await fetch(DISCORD_SPAM_LOG_WEBHOOK, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ embeds: [embed] })
       });
       if (!r.ok) {
-        console.warn('Ошибка отправки вебхука антиспама:', r.status);
+        console.warn('Ошибка отправки вебхука лога:', r.status);
         return { ok: false, reason: 'HTTP ' + r.status };
       }
       return { ok: true };
     }
-    return { ok: false, reason: 'DISCORD_SPAM_LOG_CHANNEL_ID не задан' };
+    return { ok: false, reason: 'Канал логов Discord не задан' };
   } catch (e) {
-    console.warn('Не удалось отправить лог антиспама в Discord:', e.message);
+    console.warn('Не удалось отправить лог в Discord:', e.message);
     return { ok: false, reason: e.message };
   }
 }
@@ -828,6 +834,344 @@ function startDiscordRoleGateway() {
   client.on('error', error => console.error('Discord role gateway:', error.message));
   discordRoleClient = client;
   client.login(BOT_TOKEN).catch(error => console.error('Discord role gateway login:', error.message));
+}
+
+let forumAdminBotClient = null;
+function findForumUserForBot(raw) {
+  const q = String(raw || '').trim();
+  if (!q) return null;
+  const m = q.match(/^<@!?(\d{15,25})>$/);
+  const id = m ? m[1] : q;
+  if (db.users[id] && !db.users[id].system) return db.users[id];
+  const low = id.toLowerCase();
+  const list = Object.values(db.users || {}).filter(u => u && !u.system);
+  return list.find(u => String(u.username || '').toLowerCase() === low || String(u.displayName || '').toLowerCase() === low)
+    || list.find(u => (String(u.username || '') + ' ' + String(u.displayName || '')).toLowerCase().includes(low))
+    || null;
+}
+function parseTopicIdForBot(raw) {
+  const s = String(raw || '').trim();
+  const m = s.match(/(?:topic\/|^)([\w-]{2,32})(?:[/?#].*)?$/i);
+  return m ? m[1] : s;
+}
+function actorForBotInteraction(interaction) {
+  const uid = interaction.user && interaction.user.id;
+  if (!uid) return null;
+  if (db.users[uid]) return db.users[uid];
+  if (OWNER_ID && uid === OWNER_ID) {
+    return { id: OWNER_ID, roleId: 'owner', extraRoles: [], username: interaction.user.username || 'owner', displayName: interaction.user.globalName || interaction.user.username || 'Владелец' };
+  }
+  return null;
+}
+const FORUM_BOT_COMMANDS = [
+  {
+    name: 'ban',
+    description: 'Заблокировать пользователя на форуме',
+    options: [
+      { name: 'user', description: 'Упоминание (@игрок), Discord ID или ник', type: 3, required: true },
+      { name: 'reason', description: 'Причина блокировки', type: 3, required: false },
+      { name: 'hours', description: 'Срок в часах (если не указать — бессрочно)', type: 4, required: false, min_value: 1, max_value: 8760 }
+    ]
+  },
+  {
+    name: 'unban',
+    description: 'Снять блокировку с пользователя на форуме',
+    options: [
+      { name: 'user', description: 'Упоминание (@игрок), Discord ID или ник', type: 3, required: true }
+    ]
+  },
+  {
+    name: 'clear-topics',
+    description: 'Удалить все темы выбранного игрока на форуме',
+    options: [
+      { name: 'user', description: 'Упоминание (@игрок), Discord ID или ник', type: 3, required: true }
+    ]
+  },
+  {
+    name: 'topic',
+    description: 'Управление темой форума',
+    options: [
+      {
+        name: 'action', description: 'Действие с темой', type: 3, required: true,
+        choices: [
+          { name: 'Закрыть тему', value: 'close' },
+          { name: 'Открыть тему', value: 'open' },
+          { name: 'Закрепить тему', value: 'pin' },
+          { name: 'Открепить тему', value: 'unpin' },
+          { name: 'Удалить тему', value: 'delete' }
+        ]
+      },
+      { name: 'topic', description: 'ID темы (например, t12) или ссылка на тему', type: 3, required: true }
+    ]
+  },
+  {
+    name: 'user',
+    description: 'Досье игрока на форуме и его роли',
+    options: [
+      { name: 'user', description: 'Упоминание (@игрок), Discord ID или ник', type: 3, required: true }
+    ]
+  },
+  {
+    name: 'sync',
+    description: 'Синхронизировать роли игрока с Discord на форум',
+    options: [
+      { name: 'user', description: 'Упоминание (@игрок), Discord ID или ник', type: 3, required: true }
+    ]
+  },
+  {
+    name: 'status',
+    description: 'Сводка по форуму и радио в реальном времени'
+  }
+];
+async function registerForumBotCommands(client) {
+  if (!client.application) return;
+  try {
+    if (GUILD_ID) {
+      await client.application.commands.set(FORUM_BOT_COMMANDS, GUILD_ID);
+      console.log('Discord-бот форума: slash-команды зарегистрированы на сервере.');
+    } else {
+      await client.application.commands.set(FORUM_BOT_COMMANDS);
+      console.log('Discord-бот форума: slash-команды зарегистрированы глобально.');
+    }
+  } catch (e) {
+    console.warn('Не удалось зарегистрировать slash-команды бота форума:', e.message);
+  }
+}
+function attachForumBotHandlers(client) {
+  if (client.__forumHandlersAttached) return;
+  client.__forumHandlersAttached = true;
+  client.once('ready', () => {
+    console.log(`Discord-бот форума запущен: ${client.user ? client.user.tag : 'OK'}`);
+    registerForumBotCommands(client);
+  });
+  client.on('interactionCreate', async interaction => {
+    try {
+      const actor = actorForBotInteraction(interaction);
+      if (interaction.isButton()) {
+        const parts = String(interaction.customId || '').split(':');
+        if (parts[0] !== 'fbot') return;
+        if (!actor || actor.banned) return interaction.reply({ content: 'У вас нет активного профиля команды на форуме.', ephemeral: true });
+        const [, action, targetId] = parts;
+        if (action === 'unban' || action === 'ban24') {
+          const isBan = action === 'ban24';
+          const r = Core.handle(db, actor, 'POST', `/admin/users/${targetId}/ban`, isBan ? { banned: true, hours: 24, reason: 'Блокировка из Discord-лога' } : { banned: false });
+          if (r.status >= 400) return interaction.reply({ content: r.data.error || 'Нет прав', ephemeral: true });
+          scheduleSave(); broadcast('change'); broadcast('notify');
+          sendDiscordSpamLog({
+            channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+            title: isBan ? '🔒 Бан из Discord (24ч)' : '🔓 Разбан из Discord',
+            description: `Модератор **${actor.displayName || actor.username}** (<@${actor.id}>) ${isBan ? 'заблокировал на 24 часа' : 'разблокировал'} **${r.data.targetName}** (<@${targetId}>).`,
+            color: isBan ? 0xf85149 : 0x3fb950
+          }).catch(() => {});
+          return interaction.reply({ content: isBan ? `✅ **${r.data.targetName}** заблокирован на 24 часа.` : `✅ **${r.data.targetName}** разблокирован.`, ephemeral: true });
+        }
+        if (action === 'cleartopics') {
+          const r = Core.handle(db, actor, 'POST', `/admin/users/${targetId}/delete-topics`, {});
+          if (r.status >= 400) return interaction.reply({ content: r.data.error || 'Нет прав', ephemeral: true });
+          scheduleSave(); broadcast('change'); broadcast('notify');
+          sendDiscordSpamLog({
+            channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+            title: '🗑 Массовое удаление тем (через Discord)',
+            description: `Модератор **${actor.displayName || actor.username}** (<@${actor.id}>) удалил все темы игрока **${r.data.targetName}** (<@${targetId}>).`,
+            color: 0xd29922,
+            fields: [
+              { name: 'Удалено тем', value: String(r.data.deletedTopics || 0), inline: true },
+              { name: 'Удалено сообщений', value: String(r.data.deletedPosts || 0), inline: true }
+            ]
+          }).catch(() => {});
+          return interaction.reply({ content: `✅ Удалено тем: **${r.data.deletedTopics}**, сообщений: **${r.data.deletedPosts}**.`, ephemeral: true });
+        }
+        if (action === 'topic_lock' || action === 'topic_open' || action === 'topic_del') {
+          const topic = (db.topics || []).find(t => t.id === targetId);
+          if (!topic) return interaction.reply({ content: 'Тема уже удалена или не найдена.', ephemeral: true });
+          if (action === 'topic_del') {
+            const title = topic.title;
+            const r = Core.handle(db, actor, 'DELETE', `/forum/topics/${targetId}`, {});
+            if (r.status >= 400) return interaction.reply({ content: r.data.error || 'Нет прав', ephemeral: true });
+            scheduleSave(); broadcast('change'); broadcast('notify');
+            sendDiscordSpamLog({
+              channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+              title: '🗑 Тема удалена (через Discord)',
+              description: `Модератор **${actor.displayName || actor.username}** (<@${actor.id}>) удалил тему **«${title}»**.`,
+              color: 0xf85149
+            }).catch(() => {});
+            return interaction.reply({ content: `✅ Тема **«${title}»** удалена.`, ephemeral: true });
+          }
+          const locked = action === 'topic_lock';
+          const r = Core.handle(db, actor, 'PATCH', `/forum/topics/${targetId}`, { locked });
+          if (r.status >= 400) return interaction.reply({ content: r.data.error || 'Нет прав', ephemeral: true });
+          scheduleSave(); broadcast('change'); broadcast('notify');
+          sendDiscordSpamLog({
+            channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+            title: locked ? '🔒 Тема закрыта (через Discord)' : '🔓 Тема открыта (через Discord)',
+            description: `Модератор **${actor.displayName || actor.username}** (<@${actor.id}>) ${locked ? 'закрыл' : 'открыл'} тему **«${topic.title}»**.`,
+            color: locked ? 0xd29922 : 0x3fb950,
+            url: `${BASE_URL}/#/topic/${topic.id}`
+          }).catch(() => {});
+          return interaction.reply({ content: locked ? `🔒 Тема **«${topic.title}»** закрыта.` : `🔓 Тема **«${topic.title}»** открыта.`, ephemeral: true });
+        }
+        return;
+      }
+      if (!interaction.isChatInputCommand()) return;
+      const cmd = interaction.commandName;
+      if (cmd === 'status') {
+        const now = Date.now();
+        const users = Object.values(db.users || {}).filter(u => u && !u.system);
+        const onlineUsers = users.filter(u => u.lastSeenAt && now - u.lastSeenAt <= 5 * 60 * 1000).length;
+        const bannedUsers = users.filter(u => u.banned && (!u.bannedUntil || u.bannedUntil > now)).length;
+        const listeners = activeRadioListenerCount(now);
+        const track = (db.radioTracks || []).find(t => t.id === radioPlayerState.trackId) || RADIO_ALL_JINGLES.find(j => j.id === radioPlayerState.trackId);
+        const trackTitle = track ? `${track.title}${track.artist ? ' — ' + track.artist : ''}` : 'Автоэфир';
+        return interaction.reply({
+          embeds: [{
+            title: '📊 Сводка Podolsk RP',
+            color: 0x58a6ff,
+            fields: [
+              { name: '👥 Онлайн на форуме (5 мин)', value: `${onlineUsers} (подключений: ${eventClients.size})`, inline: true },
+              { name: '👤 Всего участников', value: String(users.length), inline: true },
+              { name: '🚫 В бане', value: String(bannedUsers), inline: true },
+              { name: '💬 Тем / сообщений', value: `${(db.topics || []).length} / ${(db.posts || []).length}`, inline: true },
+              { name: '⚙ Техработы', value: db.site && db.site.maintenance ? 'Включены' : 'Выключены', inline: true },
+              { name: '📻 Слушателей радио', value: String(listeners), inline: true },
+              { name: '🎵 Сейчас в эфире', value: trackTitle, inline: false }
+            ],
+            timestamp: new Date().toISOString(),
+            footer: { text: 'Podolsk RP · Мониторинг' }
+          }],
+          ephemeral: true
+        });
+      }
+      if (!actor || actor.banned) {
+        return interaction.reply({ content: '⛔ Эта команда доступна только команде проекта на форуме.', ephemeral: true });
+      }
+      if (cmd === 'user') {
+        const q = interaction.options.getString('user', true);
+        const target = findForumUserForBot(q);
+        if (!target) return interaction.reply({ content: 'Участник не найден на форуме.', ephemeral: true });
+        const roleMap = new Map((db.roles || []).map(r => [r.id, r]));
+        const roleIds = [...new Set([target.roleId, ...(target.extraRoles || []), ...(target.discordRoleIds || [])].filter(Boolean))];
+        const roleNames = roleIds.map(id => {
+          const r = roleMap.get(id);
+          return r ? `${r.emoji ? r.emoji + ' ' : ''}${r.name}` : id;
+        }).join(', ') || 'Игрок';
+        const topics = (db.topics || []).filter(t => t.authorId === target.id);
+        const postsCount = (db.posts || []).filter(p => p.authorId === target.id).length;
+        const recent = topics.slice(-3).reverse().map(t => `• [${t.title}](${BASE_URL}/#/topic/${t.id})`).join('\n') || 'Нет тем';
+        const banTxt = target.banned
+          ? (target.bannedUntil ? `Заблокирован до <t:${Math.floor(target.bannedUntil / 1000)}:F>` : 'Заблокирован бессрочно') + (target.banReason ? `\nПричина: ${target.banReason}` : '')
+          : 'Активен';
+        return interaction.reply({
+          embeds: [{
+            title: `🪪 Досье: ${target.displayName || target.username || target.id}`,
+            color: target.banned ? 0xf85149 : 0x3fb950,
+            fields: [
+              { name: 'Discord', value: `<@${target.id}> (\`${target.id}\`)`, inline: true },
+              { name: 'Ник на форуме', value: `@${target.username || '—'}`, inline: true },
+              { name: 'Статус', value: banTxt, inline: false },
+              { name: 'Роли', value: roleNames, inline: false },
+              { name: 'Активность', value: `Тем: **${topics.length}** · Сообщений: **${postsCount}**`, inline: true },
+              { name: 'Последний визит', value: target.lastSeenAt ? `<t:${Math.floor(target.lastSeenAt / 1000)}:R>` : 'Неизвестно', inline: true },
+              { name: 'Последние темы', value: recent, inline: false }
+            ],
+            timestamp: new Date().toISOString()
+          }],
+          ephemeral: true
+        });
+      }
+      if (cmd === 'ban' || cmd === 'unban') {
+        const q = interaction.options.getString('user', true);
+        const target = findForumUserForBot(q);
+        if (!target) return interaction.reply({ content: 'Участник не найден на форуме.', ephemeral: true });
+        const isBan = cmd === 'ban';
+        const reason = isBan ? (interaction.options.getString('reason') || 'Выдана через Discord-бота') : '';
+        const hours = isBan ? (interaction.options.getInteger('hours') || 0) : 0;
+        const r = Core.handle(db, actor, 'POST', `/admin/users/${target.id}/ban`, { banned: isBan, reason, hours });
+        if (r.status >= 400) return interaction.reply({ content: r.data.error || 'Нет прав', ephemeral: true });
+        scheduleSave(); broadcast('change'); broadcast('notify');
+        sendDiscordSpamLog({
+          channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+          title: isBan ? '🔒 Блокировка на форуме (команда)' : '🔓 Разблокировка на форуме (команда)',
+          description: `Модератор **${actor.displayName || actor.username}** (<@${actor.id}>) ${isBan ? 'заблокировал' : 'разблокировал'} **${r.data.targetName}** (<@${target.id}>).`,
+          color: isBan ? 0xf85149 : 0x3fb950,
+          fields: isBan ? [
+            { name: 'Срок', value: hours > 0 ? `${hours} ч.` : 'Бессрочно', inline: true },
+            { name: 'Причина', value: reason || '—', inline: true }
+          ] : []
+        }).catch(() => {});
+        return interaction.reply({ content: isBan ? `✅ **${r.data.targetName}** заблокирован${hours > 0 ? ` на ${hours} ч.` : ' бессрочно'}.` : `✅ **${r.data.targetName}** разблокирован.`, ephemeral: true });
+      }
+      if (cmd === 'clear-topics') {
+        const q = interaction.options.getString('user', true);
+        const target = findForumUserForBot(q);
+        if (!target) return interaction.reply({ content: 'Участник не найден на форуме.', ephemeral: true });
+        const r = Core.handle(db, actor, 'POST', `/admin/users/${target.id}/delete-topics`, {});
+        if (r.status >= 400) return interaction.reply({ content: r.data.error || 'Нет прав', ephemeral: true });
+        scheduleSave(); broadcast('change'); broadcast('notify');
+        sendDiscordSpamLog({
+          channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+          title: '🗑 Массовое удаление тем (команда)',
+          description: `Модератор **${actor.displayName || actor.username}** (<@${actor.id}>) удалил все темы **${r.data.targetName}** (<@${target.id}>).`,
+          color: 0xd29922,
+          fields: [
+            { name: 'Удалено тем', value: String(r.data.deletedTopics || 0), inline: true },
+            { name: 'Удалено сообщений', value: String(r.data.deletedPosts || 0), inline: true }
+          ]
+        }).catch(() => {});
+        return interaction.reply({ content: `✅ Удалено тем: **${r.data.deletedTopics}**, сообщений: **${r.data.deletedPosts}**.`, ephemeral: true });
+      }
+      if (cmd === 'topic') {
+        const action = interaction.options.getString('action', true);
+        const topicId = parseTopicIdForBot(interaction.options.getString('topic', true));
+        const topic = (db.topics || []).find(t => t.id === topicId);
+        if (!topic) return interaction.reply({ content: `Тема \`${topicId}\` не найдена.`, ephemeral: true });
+        let r;
+        if (action === 'delete') r = Core.handle(db, actor, 'DELETE', `/forum/topics/${topicId}`, {});
+        else if (action === 'close' || action === 'open') r = Core.handle(db, actor, 'PATCH', `/forum/topics/${topicId}`, { locked: action === 'close' });
+        else if (action === 'pin' || action === 'unpin') r = Core.handle(db, actor, 'PATCH', `/forum/topics/${topicId}`, { pinned: action === 'pin' });
+        else return interaction.reply({ content: 'Неизвестное действие.', ephemeral: true });
+        if (r.status >= 400) return interaction.reply({ content: r.data.error || 'Нет прав', ephemeral: true });
+        scheduleSave(); broadcast('change'); broadcast('notify');
+        const labels = { close: '🔒 Тема закрыта', open: '🔓 Тема открыта', pin: '📌 Тема закреплена', unpin: '📍 Тема откреплена', delete: '🗑 Тема удалена' };
+        sendDiscordSpamLog({
+          channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+          title: `${labels[action]} (команда)`,
+          description: `Модератор **${actor.displayName || actor.username}** (<@${actor.id}>) выполнил действие с темой **«${topic.title}»** (\`${topic.id}\`).`,
+          color: action === 'delete' ? 0xf85149 : 0x58a6ff,
+          url: action === 'delete' ? undefined : `${BASE_URL}/#/topic/${topic.id}`
+        }).catch(() => {});
+        return interaction.reply({ content: `✅ ${labels[action]}: **«${topic.title}»**`, ephemeral: true });
+      }
+      if (cmd === 'sync') {
+        const chk = Core.handle(db, actor, 'GET', '/admin/users');
+        if (chk.status >= 400) return interaction.reply({ content: chk.data.error || 'Нет прав', ephemeral: true });
+        const q = interaction.options.getString('user', true);
+        const target = findForumUserForBot(q);
+        if (!target) return interaction.reply({ content: 'Участник не найден на форуме.', ephemeral: true });
+        if (!BOT_TOKEN) return interaction.reply({ content: 'Основной бот синхронизации ролей не подключён.', ephemeral: true });
+        await interaction.deferReply({ ephemeral: true });
+        const changed = await syncFromDiscord(target);
+        if (changed) { scheduleSave(); broadcast('change'); broadcast('notify'); }
+        return interaction.editReply({ content: changed ? `✅ Роли **${target.displayName || target.username}** обновлены с Discord.` : `ℹ️ Роли **${target.displayName || target.username}** уже актуальны.` });
+      }
+    } catch (e) {
+      console.error('Ошибка в Discord-боте форума:', e.message);
+      if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+        interaction.reply({ content: 'Произошла ошибка: ' + e.message, ephemeral: true }).catch(() => {});
+      }
+    }
+  });
+}
+function startForumAdminBot() {
+  if (!DISCORD_SPAM_LOG_BOT_TOKEN) return;
+  if (DISCORD_SPAM_LOG_BOT_TOKEN === BOT_TOKEN && discordRoleClient) {
+    attachForumBotHandlers(discordRoleClient);
+    return;
+  }
+  const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+  attachForumBotHandlers(client);
+  client.on('error', error => console.error('Discord-бот форума:', error.message));
+  forumAdminBotClient = client;
+  client.login(DISCORD_SPAM_LOG_BOT_TOKEN).catch(error => console.error('Ошибка входа Discord-бота форума:', error.message));
 }
 async function botFetchUser(id) {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -2201,16 +2545,40 @@ const server = http.createServer(async (req, res) => {
       }
 
       /* ── основная бизнес-логика (валидация внутри Core.handle) ── */
+      const topicModMatch = p.match(/^\/api\/forum\/topics\/([\w-]+)$/);
+      const topicBefore = (topicModMatch && (req.method === 'PATCH' || req.method === 'DELETE'))
+        ? (() => {
+            const t = (db.topics || []).find(x => x.id === topicModMatch[1]);
+            if (!t) return null;
+            const s = (db.sections || []).find(x => x.id === t.sectionId);
+            return { id: t.id, title: t.title, authorId: t.authorId, locked: !!t.locked, pinned: !!t.pinned, sectionTitle: s ? s.title : '—' };
+          })()
+        : null;
       const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
       if (req.method === 'GET' && p === '/api/meta' && r.status === 200) r.data.upload = UPLOAD;
       if (req.method === 'GET' && p === '/api/admin/config' && r.status === 200) r.data.discordRoleMap = getDiscordRoleMap();
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
       if (req.method === 'POST' && r.status < 400 && r.data && r.data.userId && Array.isArray(r.data.previousRoleIds) && (p === '/api/admin/users' || /^\/api\/admin\/users\/[\w-]+\/roles?$/.test(p))) {
+        const prevRolesCopy = r.data.previousRoleIds.slice();
         try {
           r.data.discordSync = await pushForumRolesToDiscord(r.data.userId, r.data.previousRoleIds, r.data.roleIds);
           scheduleSave();
         } catch (e) {
           r.data.discordSync = { ok: false, reason: e.message };
+        }
+        if (prevRolesCopy.slice().sort().join(',') !== (r.data.roleIds || []).slice().sort().join(',')) {
+          const targetUser = db.users[r.data.userId];
+          const roleName = id => { const found = (db.roles || []).find(x => x.id === id); return found ? found.name : id; };
+          sendDiscordSpamLog({
+            channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+            title: '🪪 Изменены роли на форуме',
+            description: `Модератор **${me ? (me.displayName || me.username || me.id) : 'Система'}** обновил роли участника **${targetUser ? (targetUser.displayName || targetUser.username || targetUser.id) : r.data.userId}** (<@${r.data.userId}>).`,
+            color: 0x58a6ff,
+            fields: [
+              { name: 'Было', value: prevRolesCopy.map(roleName).join(', ') || '—', inline: true },
+              { name: 'Стало', value: (r.data.roleIds || []).map(roleName).join(', ') || '—', inline: true }
+            ]
+          }).catch(() => {});
         }
         delete r.data.previousRoleIds;
       }
@@ -2231,6 +2599,7 @@ const server = http.createServer(async (req, res) => {
         scheduleSave();
         broadcast('change');
         sendDiscordSpamLog({
+          channelId: DISCORD_SPAM_LOG_CHANNEL_ID,
           title: '🚨 Автоблокировка на 24 часа за спам темами',
           description: `Игрок **${sb.name}** (<@${sb.userId}>) заблокирован системой антиспама на 1 день.`,
           color: 0xf85149,
@@ -2240,12 +2609,42 @@ const server = http.createServer(async (req, res) => {
             { name: 'Раздел', value: sb.sectionTitle || '—', inline: true },
             { name: 'Попыток / тем за 5 мин', value: `${sb.attemptsIn5m || 0} / ${sb.createdIn5m || 0}`, inline: true },
             { name: 'Разбан', value: `<t:${Math.floor((sb.bannedUntil || Date.now() + 86400000) / 1000)}:F>`, inline: true }
-          ]
+          ],
+          components: [{
+            type: 1,
+            components: [
+              { type: 2, style: 3, label: 'Разбанить', custom_id: `fbot:unban:${sb.userId}` },
+              { type: 2, style: 4, label: 'Удалить все темы', custom_id: `fbot:cleartopics:${sb.userId}` }
+            ]
+          }]
+        }).catch(() => {});
+      }
+      if (req.method === 'POST' && r.status < 400 && /^\/api\/admin\/users\/[\w-]+\/ban$/.test(p)) {
+        const d = r.data || {};
+        const isBan = !!d.banned;
+        sendDiscordSpamLog({
+          channelId: DISCORD_SPAM_LOG_CHANNEL_ID,
+          title: isBan ? '🔒 Блокировка участника на форуме' : '🔓 Разблокировка участника на форуме',
+          description: `Модератор **${me ? (me.displayName || me.username || me.id) : 'Система'}** ${isBan ? 'заблокировал' : 'разблокировал'} **${d.targetName || d.targetId}** (<@${d.targetId || ''}>).`,
+          color: isBan ? 0xf85149 : 0x3fb950,
+          fields: isBan ? [
+            { name: 'Срок', value: d.bannedUntil ? `До <t:${Math.floor(d.bannedUntil / 1000)}:F>` : 'Бессрочно', inline: true },
+            { name: 'Причина', value: d.banReason || '—', inline: true }
+          ] : [],
+          components: d.targetId ? [{
+            type: 1,
+            components: [
+              isBan
+                ? { type: 2, style: 3, label: 'Разбанить', custom_id: `fbot:unban:${d.targetId}` }
+                : { type: 2, style: 4, label: 'Бан 24ч', custom_id: `fbot:ban24:${d.targetId}` }
+            ]
+          }] : []
         }).catch(() => {});
       }
       if (req.method === 'POST' && r.status < 400 && /^\/api\/admin\/users\/[\w-]+\/delete-topics$/.test(p)) {
         const d = r.data || {};
         sendDiscordSpamLog({
+          channelId: DISCORD_MOD_LOG_CHANNEL_ID,
           title: '🗑 Массовое удаление тем игрока',
           description: `Модератор **${me ? (me.displayName || me.username || me.id) : 'Система'}** удалил все темы игрока **${d.targetName || d.targetId}**.`,
           color: 0xd29922,
@@ -2255,6 +2654,66 @@ const server = http.createServer(async (req, res) => {
             { name: 'Удалено сообщений', value: String(d.deletedPosts || 0), inline: true }
           ]
         }).catch(() => {});
+      }
+      if (topicBefore && r.status < 400) {
+        if (req.method === 'DELETE') {
+          sendDiscordSpamLog({
+            channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+            title: '🗑 Удалена тема на форуме',
+            description: `Модератор **${me ? (me.displayName || me.username || me.id) : 'Система'}** удалил тему **«${topicBefore.title}»**.`,
+            color: 0xf85149,
+            fields: [
+              { name: 'Раздел', value: topicBefore.sectionTitle, inline: true },
+              { name: 'Автор темы', value: `<@${topicBefore.authorId}>`, inline: true }
+            ]
+          }).catch(() => {});
+        } else if (req.method === 'PATCH') {
+          const tNow = (db.topics || []).find(x => x.id === topicBefore.id);
+          if (tNow) {
+            const changes = [];
+            if (!!tNow.locked !== topicBefore.locked) changes.push(tNow.locked ? '🔒 Тема закрыта' : '🔓 Тема открыта');
+            if (!!tNow.pinned !== topicBefore.pinned) changes.push(tNow.pinned ? '📌 Тема закреплена' : '📍 Тема откреплена');
+            if (changes.length) {
+              sendDiscordSpamLog({
+                channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+                title: changes.join(' · '),
+                description: `Модератор **${me ? (me.displayName || me.username || me.id) : 'Система'}** изменил статус темы **«${tNow.title}»**.`,
+                color: 0x58a6ff,
+                url: `${BASE_URL}/#/topic/${tNow.id}`,
+                fields: [{ name: 'Раздел', value: topicBefore.sectionTitle, inline: true }]
+              }).catch(() => {});
+            }
+          }
+        }
+      }
+      if (req.method === 'POST' && p === '/api/forum/topics' && r.status < 400 && r.data && r.data.id) {
+        const createdTopic = (db.topics || []).find(x => x.id === r.data.id);
+        const createdSec = createdTopic && (db.sections || []).find(x => x.id === createdTopic.sectionId);
+        const isAppeal = createdSec && (createdSec.private || ['rep', 'repadm', 'appeal', 'apps', 'leader-recruitment'].includes(createdSec.id));
+        if (createdTopic && isAppeal) {
+          const firstPost = (db.posts || []).find(x => x.topicId === createdTopic.id);
+          const snippet = firstPost ? String(firstPost.content || '').slice(0, 500) : '';
+          sendDiscordSpamLog({
+            channelId: DISCORD_APPEALS_CHANNEL_ID,
+            title: `📩 Новое обращение: ${createdTopic.title}`,
+            url: `${BASE_URL}/#/topic/${createdTopic.id}`,
+            description: snippet || 'Без текста',
+            color: 0x58a6ff,
+            fields: [
+              { name: 'Раздел', value: `${createdSec.icon ? createdSec.icon + ' ' : ''}${createdSec.title}`, inline: true },
+              { name: 'Автор', value: `${me ? (me.displayName || me.username || me.id) : '—'} (<@${createdTopic.authorId}>)`, inline: true },
+              { name: 'ID темы', value: `\`${createdTopic.id}\``, inline: true }
+            ],
+            components: [{
+              type: 1,
+              components: [
+                { type: 2, style: 2, label: 'Закрыть тему', custom_id: `fbot:topic_lock:${createdTopic.id}` },
+                { type: 2, style: 3, label: 'Открыть тему', custom_id: `fbot:topic_open:${createdTopic.id}` },
+                { type: 2, style: 4, label: 'Удалить', custom_id: `fbot:topic_del:${createdTopic.id}` }
+              ]
+            }]
+          }).catch(() => {});
+        }
       }
       if (req.method !== 'GET' && r.status < 400) {
         collectFiles();
@@ -2317,6 +2776,7 @@ const server = http.createServer(async (req, res) => {
       } else {
         console.log('Discord-бот не подключён (DISCORD_BOT_TOKEN)');
       }
+      startForumAdminBot();
     });
   } catch (err) {
     console.error('Не удалось инициализировать базу данных:', err.message);
