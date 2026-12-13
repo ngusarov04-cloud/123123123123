@@ -1225,7 +1225,8 @@ function attachForumBotHandlers(client) {
           const er = (db.roles || []).find(x => x.id === rid);
           if (er && Array.isArray(er.perms)) er.perms.forEach(p => perms.add(p));
         }
-        const canWarn = actor.roleId === 'owner' || perms.has('*') || perms.has('ban') || perms.has('mod') || perms.has('admin');
+        const discordAdmin = !!(interaction.memberPermissions && (interaction.memberPermissions.has('Administrator') || interaction.memberPermissions.has('ModerateMembers')));
+        const canWarn = actor.roleId === 'owner' || discordAdmin || perms.has('*') || perms.has('users') || perms.has('delete') || perms.has('close') || perms.has('settings');
         if (!canWarn) return interaction.reply({ content: '⛔ У вас нет прав на выдачу предупреждений.', ephemeral: true });
         const q = interaction.options.getString('user', true);
         const reason = String(interaction.options.getString('reason', true) || '').trim().slice(0, 300);
