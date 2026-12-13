@@ -3705,7 +3705,7 @@ async function viewRadio() {
       </div>
     </div>`)
   ].join('');
-  const pendingModCount = pendingGreetings.length + (submissionData.items ? submissionData.items.length : 0) + (reportData.items ? reportData.items.length : 0);
+  const pendingModCount = (greetingsData.pendingItems ? greetingsData.pendingItems.length : 0) + (submissionData.items ? submissionData.items.length : 0) + (reportData.items ? reportData.items.length : 0);
   const studioBar = canHostRadio ? `<section class="panel radio-studio-bar">
       <div class="radio-studio-bar-left">
         <div class="radio-live-indicator ${live.active ? 'on' : ''}"><i></i><span>${live.active ? 'В ЭФИРЕ' : 'ОФЛАЙН'}</span></div>
