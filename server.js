@@ -286,7 +286,7 @@ async function publishMediaSubmission(submission) {
 const DISCORD_SPAM_LOG_CHANNEL_ID = (env.DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
 const DISCORD_MOD_LOG_CHANNEL_ID = (env.DISCORD_MOD_LOG_CHANNEL_ID || DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
 const DISCORD_APPEALS_CHANNEL_ID = (env.DISCORD_APPEALS_CHANNEL_ID || DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
-const DISCORD_SPAM_LOG_BOT_TOKEN = (env.DISCORD_SPAM_LOG_BOT_TOKEN || env.DISCORD_BOT_TOKEN || '').trim();
+const DISCORD_SPAM_LOG_BOT_TOKEN = (env.DISCORD_SPAM_LOG_BOT_TOKEN || env.DISCORD_BOT_TOKEN || '').replace(/^["']|["']$/g, '').replace(/^Bot\s+/i, '').trim();
 const DISCORD_SPAM_LOG_WEBHOOK = (env.DISCORD_SPAM_LOG_WEBHOOK || '').trim();
 
 async function sendDiscordSpamLog({ channelId, title, description, color = 0xf85149, fields = [], components = [], url }) {
@@ -923,18 +923,31 @@ const FORUM_BOT_COMMANDS = [
     description: 'Сводка по форуму и радио в реальном времени'
   }
 ];
-async function registerForumBotCommands(client) {
+async function registerForumBotCommands(client, targetGuild = null) {
   if (!client.application) return;
-  try {
-    if (GUILD_ID) {
-      await client.application.commands.set(FORUM_BOT_COMMANDS, GUILD_ID);
-      console.log('Discord-бот форума: slash-команды зарегистрированы на сервере.');
-    } else {
-      await client.application.commands.set(FORUM_BOT_COMMANDS);
-      console.log('Discord-бот форума: slash-команды зарегистрированы глобально.');
+  if (targetGuild) {
+    try {
+      await client.application.commands.set(FORUM_BOT_COMMANDS, targetGuild.id);
+      console.log(`Discord-бот форума: slash-команды зарегистрированы на сервере ${targetGuild.name || targetGuild.id} (${targetGuild.id}).`);
+    } catch (e) {
+      console.warn(`Не удалось зарегистрировать slash-команды на сервере ${targetGuild.id}:`, e.message);
     }
+    return;
+  }
+  const guilds = client.guilds && client.guilds.cache ? Array.from(client.guilds.cache.values()) : [];
+  for (const g of guilds) {
+    try {
+      await client.application.commands.set(FORUM_BOT_COMMANDS, g.id);
+      console.log(`Discord-бот форума: slash-команды зарегистрированы на сервере ${g.name || g.id} (${g.id}).`);
+    } catch (e) {
+      console.warn(`Не удалось зарегистрировать slash-команды на сервере ${g.id}:`, e.message);
+    }
+  }
+  try {
+    await client.application.commands.set(FORUM_BOT_COMMANDS);
+    console.log('Discord-бот форума: slash-команды также зарегистрированы глобально.');
   } catch (e) {
-    console.warn('Не удалось зарегистрировать slash-команды бота форума:', e.message);
+    console.warn('Не удалось зарегистрировать глобальные slash-команды бота форума:', e.message);
   }
 }
 function attachForumBotHandlers(client) {
@@ -943,6 +956,9 @@ function attachForumBotHandlers(client) {
   client.once('ready', () => {
     console.log(`Discord-бот форума запущен: ${client.user ? client.user.tag : 'OK'}`);
     registerForumBotCommands(client);
+  });
+  client.on('guildCreate', guild => {
+    registerForumBotCommands(client, guild);
   });
   client.on('interactionCreate', async interaction => {
     try {
