@@ -286,8 +286,102 @@ async function publishMediaSubmission(submission) {
 const DISCORD_SPAM_LOG_CHANNEL_ID = (env.DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
 const DISCORD_MOD_LOG_CHANNEL_ID = (env.DISCORD_MOD_LOG_CHANNEL_ID || DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
 const DISCORD_APPEALS_CHANNEL_ID = (env.DISCORD_APPEALS_CHANNEL_ID || DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
+const DISCORD_ACTIVITY_LOG_CHANNEL_ID = (env.DISCORD_ACTIVITY_LOG_CHANNEL_ID || '').trim();
 const DISCORD_SPAM_LOG_BOT_TOKEN = (env.DISCORD_SPAM_LOG_BOT_TOKEN || env.DISCORD_BOT_TOKEN || '').replace(/^["']|["']$/g, '').replace(/^Bot\s+/i, '').trim();
 const DISCORD_SPAM_LOG_WEBHOOK = (env.DISCORD_SPAM_LOG_WEBHOOK || '').trim();
+
+const activityLogQueue = [];
+let activityLogTimer = null;
+const forumVisitSeen = new Map();
+function shouldLogForumVisit(key) {
+  const now = Date.now();
+  const prev = forumVisitSeen.get(key) || 0;
+  if (now - prev < 10 * 60 * 1000) return false;
+  forumVisitSeen.set(key, now);
+  if (forumVisitSeen.size > 2000) {
+    for (const [k, ts] of forumVisitSeen) {
+      if (now - ts > 15 * 60 * 1000) forumVisitSeen.delete(k);
+    }
+  }
+  return true;
+}
+function formatActorLabel(actor, ip) {
+  if (actor && actor.id) {
+    const name = actor.displayName || actor.username || actor.id;
+    const tag = actor.username ? ` (@${actor.username})` : '';
+    return `**${name}**${tag} (<@${actor.id}>)`;
+  }
+  return `Гость (${ip || 'unknown'})`;
+}
+function flushActivityLogQueue() {
+  if (activityLogTimer || !activityLogQueue.length) return;
+  activityLogTimer = setTimeout(async () => {
+    activityLogTimer = null;
+    const item = activityLogQueue.shift();
+    if (item) {
+      await sendDiscordSpamLog(item).catch(() => {});
+    }
+    if (activityLogQueue.length) flushActivityLogQueue();
+  }, 260);
+  if (activityLogTimer.unref) activityLogTimer.unref();
+}
+function sendDiscordActivityLog({ title, description = '', color = 0x58a6ff, fields = [], actor = null, ip = '', url = '' }) {
+  if (!DISCORD_ACTIVITY_LOG_CHANNEL_ID || !DISCORD_SPAM_LOG_BOT_TOKEN) return;
+  if (activityLogQueue.length >= 120) activityLogQueue.shift();
+  const extraFields = [];
+  if (actor && actor.id) extraFields.push({ name: 'Участник', value: `${actor.displayName || actor.username || actor.id} (<@${actor.id}>)`, inline: true });
+  else if (ip) extraFields.push({ name: 'Гость', value: `IP: ${ip}`, inline: true });
+  if (ip && actor && actor.id) extraFields.push({ name: 'IP', value: String(ip), inline: true });
+  activityLogQueue.push({
+    channelId: DISCORD_ACTIVITY_LOG_CHANNEL_ID,
+    title: String(title || 'Действие на форуме').slice(0, 256),
+    description: String(description || formatActorLabel(actor, ip)).slice(0, 2000),
+    color,
+    fields: [...extraFields, ...fields].slice(0, 10),
+    url
+  });
+  flushActivityLogQueue();
+}
+function describeRadioAction(method, p, body = {}, resData = {}, actor = null) {
+  const who = formatActorLabel(actor, '');
+  if (p === '/api/radio/player/play') return { title: '▶️ Радио: включён трек', description: `${who} запустил в эфир трек **${resData.track || body.trackId || '—'}**.`, color: 0x3fb950 };
+  if (p === '/api/radio/player/next') return { title: '⏭ Радио: переключён трек', description: `${who} переключил эфир на **${resData.track || 'следующий трек'}**.`, color: 0x58a6ff };
+  if (p === '/api/radio/player/skip') return { title: '⏭ Радио: автопропуск трека', description: `${who} сообщил о пропуске трека.`, color: 0xd29922 };
+  if (p === '/api/radio/player/advertisement') return { title: '📢 Радио: запущена реклама', description: `${who} включил рекламную паузу в эфире.`, color: 0xa371f7 };
+  if (p === '/api/radio/player/winter-vibe') return { title: resData.winterVibe ? '❄ Радио: включён «Зимний вайб»' : '❄ Радио: выключен «Зимний вайб»', description: `${who} переключил новогодний режим.`, color: 0x7dd3fc };
+  if (p === '/api/radio/player/mood') return { title: '🎨 Радио: сменена атмосфера', description: `${who} выбрал настроение волны: **${body.mood || 'auto'}**.`, color: 0x58a6ff };
+  if (p === '/api/radio/player/soundboard') return { title: '🔊 Радио: саундборд', description: `${who} нажал эффект **${body.effect || '—'}**.`, color: 0xf59e0b };
+  if (p === '/api/radio/player/announcement') return { title: '📣 Радио: объявление в эфир', description: `${who} выпустил баннер: «${String(body.text || '').slice(0, 200)}»`, color: 0xf85149 };
+  if (p === '/api/radio/player/volume') return { title: '🔉 Радио: изменена громкость', description: `${who} установил общую громкость **${Math.round((Number(body.volume) || 0) * 100)}%**.`, color: 0x58a6ff };
+  if (p === '/api/radio/player/queue/move') return { title: '↕️ Радио: изменена очередь', description: `${who} сдвинул заявку в очереди.`, color: 0x58a6ff };
+  if (p === '/api/radio/player/queue/random') return { title: '🎲 Радио: случайный трек', description: `${who} добавил в очередь случайный трек **${resData.title || ''}**.`, color: 0x58a6ff };
+  if (p === '/api/radio/live/start') return { title: '🎙 Радио: ведущий вышел в прямой эфир', description: `${who} включил голосовой эфир.`, color: 0x3fb950 };
+  if (p === '/api/radio/live/stop') return { title: '🎙 Радио: прямой эфир завершён', description: `${who} выключил голосовой эфир.`, color: 0xf85149 };
+  if (p === '/api/radio/schedule' && method === 'POST') return { title: '📅 Радио: бронь эфира', description: `${who} запланировал шоу **«${String(body.title || '').slice(0, 80)}»**.`, color: 0x58a6ff };
+  if (p.startsWith('/api/radio/schedule/') && method === 'DELETE') return { title: '📅 Радио: отменена бронь эфира', description: `${who} удалил слот из расписания.`, color: 0xd29922 };
+  return null;
+}
+function describeCoreApiActivity(method, p, body = {}, resData = {}, actor = null) {
+  const who = formatActorLabel(actor, '');
+  if (p === '/api/forum/topics' && method === 'POST') return { title: '📝 Создана новая тема', description: `${who} создал тему **«${String(body.title || resData.title || resData.id || '—').slice(0, 120)}»**.`, color: 0x3fb950, url: resData.id ? `${BASE_URL}/#/topic/${resData.id}` : '' };
+  if (/^\/api\/forum\/topics\/[\w-]+\/posts$/.test(p) && method === 'POST') return { title: '💬 Новый ответ в теме', description: `${who} оставил сообщение в теме \`${p.split('/')[4]}\`.`, color: 0x58a6ff };
+  if (/^\/api\/forum\/topics\/[\w-]+$/.test(p) && method === 'DELETE') return { title: '🗑 Удалена тема', description: `${who} удалил тему \`${p.split('/')[4]}\`.`, color: 0xf85149 };
+  if (/^\/api\/forum\/topics\/[\w-]+$/.test(p) && method === 'PATCH') return { title: '🛠 Изменена тема', description: `${who} обновил тему \`${p.split('/')[4]}\`.`, color: 0xd29922 };
+  if (/^\/api\/forum\/posts\/[\w-]+$/.test(p) && method === 'DELETE') return { title: '🗑 Удалён пост', description: `${who} удалил сообщение \`${p.split('/')[4]}\`.`, color: 0xf85149 };
+  if (/^\/api\/forum\/posts\/[\w-]+$/.test(p) && method === 'PATCH') return { title: '✏️ Отредактирован пост', description: `${who} изменил сообщение \`${p.split('/')[4]}\`.`, color: 0xd29922 };
+  if (/\/react$/.test(p) && method === 'POST') return { title: '👍 Реакция на сообщение', description: `${who} поставил реакцию **${body.emoji || '👍'}**.`, color: 0x58a6ff };
+  if (p === '/api/radio/requests' && method === 'POST') return { title: '🎵 Заказан трек на радио', description: `${who} заказал композицию в эфир.`, color: 0x3fb950 };
+  if (p === '/api/radio/greetings' && method === 'POST') return { title: '💌 Отправлен привет на радио', description: `${who} передал привет${body.to ? ` для **${String(body.to).slice(0, 50)}**` : ''}: «${String(body.text || '').slice(0, 140)}»`, color: 0xa371f7 };
+  if (/^\/api\/radio\/greetings\/[\w-]+\/review$/.test(p)) return { title: body.status === 'approved' ? '✅ Привет одобрен в эфир' : '❌ Привет отклонён', description: `${who} проверил привет.`, color: body.status === 'approved' ? 0x3fb950 : 0xf85149 };
+  if (p === '/api/radio/reports' && method === 'POST') return { title: '⚠️ Жалоба на трек радио', description: `${who} пожаловался на трек (${body.issue || 'other'}).`, color: 0xd29922 };
+  if (p.startsWith('/api/support') && method === 'POST') return { title: '🎫 Действие в поддержке', description: `${who} отправил запрос/сообщение в тикетах.`, color: 0x58a6ff };
+  if (/^\/api\/admin\/users\/[\w-]+\/ban$/.test(p)) return { title: resData.banned ? '🔒 Бан участника' : '🔓 Разбан участника', description: `${who} ${resData.banned ? 'заблокировал' : 'разблокировал'} **${resData.targetName || resData.targetId || '—'}**.`, color: resData.banned ? 0xf85149 : 0x3fb950 };
+  if (/^\/api\/admin\/users\/[\w-]+\/delete-topics$/.test(p)) return { title: '🧹 Удалены все темы игрока', description: `${who} удалил темы игрока (${resData.deletedTopics || 0} тем).`, color: 0xf85149 };
+  if (p === '/api/profile' && (method === 'POST' || method === 'PATCH')) return { title: '👤 Обновлён профиль', description: `${who} изменил данные своего профиля.`, color: 0x58a6ff };
+  if (p === '/api/notifications/read') return null;
+  if (p === '/api/radio/player/duration') return null;
+  return { title: `⚡ Действие: ${method} ${p}`, description: `${who} выполнил запрос \`${method} ${p}\`.`, color: 0x8b949e };
+}
 
 async function sendDiscordSpamLog({ channelId, title, description, color = 0xf85149, fields = [], components = [], url }) {
   const targetChannelId = String(channelId || DISCORD_SPAM_LOG_CHANNEL_ID || '').trim();
@@ -1270,6 +1364,13 @@ async function authCallback(req, res, u) {
     createSession(res, user.id);
     scheduleSave(); broadcast('change');
     if (rolesChanged) broadcast('notify');
+    sendDiscordActivityLog({
+      title: '🟢 Вход на форум через Discord',
+      description: `${formatActorLabel(user, '')} авторизовался на форуме.`,
+      color: 0x3fb950,
+      actor: user,
+      ip: clientIp(req)
+    });
     redirect(res, '/#/');
   } catch (e) { console.error('Ошибка входа через Discord:', e.message, e.data || ''); fail('failed'); }
 }
@@ -2232,6 +2333,15 @@ const server = http.createServer(async (req, res) => {
       const sid = cookies(req).sid; const u0 = sessionUser(req); if (u0) u0.lastSeenAt = 0;
       if (sid) { delete db.sessions[sha(sid)]; scheduleSave(); }
       setCookie(res, 'sid', '', 0);
+      if (u0) {
+        sendDiscordActivityLog({
+          title: '🔴 Выход с форума',
+          description: `${formatActorLabel(u0, ip)} вышел из аккаунта.`,
+          color: 0xf85149,
+          actor: u0,
+          ip
+        });
+      }
       return send(res, 200, { ok: true });
     }
     if ((p === '/auth/register' || p === '/auth/login') && req.method === 'POST') {
@@ -2377,19 +2487,40 @@ const server = http.createServer(async (req, res) => {
 
       /* ── радио ── */
       if (p === '/api/radio/listeners') {
+        const lid = String(body && body.listenerId || '');
+        const wasListening = lid ? radioListeners.has(lid) : false;
         const result = radioListenerRoute(req.method, p, body);
+        if (result.status < 400 && typeof body.listening === 'boolean') {
+          if (!wasListening && body.listening) {
+            sendDiscordActivityLog({ title: '🎧 Включил радио', description: `${formatActorLabel(me, ip)} включил прослушивание радио.`, color: 0x3fb950, actor: me, ip });
+          } else if (wasListening && !body.listening) {
+            sendDiscordActivityLog({ title: '🔇 Выключил радио', description: `${formatActorLabel(me, ip)} выключил радио.`, color: 0x8b949e, actor: me, ip });
+          }
+        }
         return send(res, result.status, result.data);
       }
       if (p === '/api/radio/player' || p.startsWith('/api/radio/player/')) {
         const result = radioPlayerRoute(req.method, p, me, body);
+        if (req.method !== 'GET' && result.status < 400) {
+          const info = describeRadioAction(req.method, p, body, result.data, me);
+          if (info) sendDiscordActivityLog({ ...info, actor: me, ip });
+        }
         return send(res, result.status, result.data);
       }
       if (p === '/api/radio/live' || p.startsWith('/api/radio/live/')) {
         const result = radioLiveRoute(req.method, p, u.searchParams, me, body);
+        if (req.method !== 'GET' && result.status < 400) {
+          const info = describeRadioAction(req.method, p, body, result.data, me);
+          if (info) sendDiscordActivityLog({ ...info, actor: me, ip });
+        }
         return send(res, result.status, result.data);
       }
       if (p === '/api/radio/schedule' || p.startsWith('/api/radio/schedule/')) {
         const result = radioScheduleRoute(req.method, p, me, body);
+        if (req.method !== 'GET' && result.status < 400) {
+          const info = describeRadioAction(req.method, p, body, result.data, me);
+          if (info) sendDiscordActivityLog({ ...info, actor: me, ip });
+        }
         return send(res, result.status, result.data);
       }
       if (p === '/api/radio/requests' && req.method === 'POST' && radioWinterState.active) {
@@ -2402,6 +2533,7 @@ const server = http.createServer(async (req, res) => {
         try { await delBlob(result.data.fileId); } catch (e) { console.error('Не удалось удалить аудиофайл радио:', e.message); }
         if (result.data.coverFileId) { try { await delBlob(result.data.coverFileId); } catch (e) { console.error('Не удалось удалить обложку радио:', e.message); } }
         scheduleSave(); broadcast('change');
+        sendDiscordActivityLog({ title: '🗑 Удалён трек с радио', description: `${formatActorLabel(me, ip)} удалил трек \`${radioDelete[1]}\`.`, color: 0xf85149, actor: me, ip });
         return send(res, 200, { ok: true });
       }
       const radioWinterToggle = p.match(/^\/api\/radio\/tracks\/([\w-]+)\/winter$/);
@@ -2410,6 +2542,7 @@ const server = http.createServer(async (req, res) => {
         if (result.status >= 400) return send(res, result.status, result.data);
         ensureRadioPlayer();
         scheduleSave(); broadcast('change'); broadcast('radio');
+        sendDiscordActivityLog({ title: '❄ Метка «Зимний вайб» у трека', description: `${formatActorLabel(me, ip)} обновил новогоднюю метку трека \`${radioWinterToggle[1]}\`.`, color: 0x7dd3fc, actor: me, ip });
         return send(res, 200, result.data);
       }
       const radioSubmissionReview = p.match(/^\/api\/radio\/submissions\/([\w-]+)\/review$/);
@@ -2420,6 +2553,7 @@ const server = http.createServer(async (req, res) => {
           try { await delBlob(id); } catch (e) { console.error('Не удалось удалить отклонённый трек радио:', e.message); }
         }
         ensureRadioPlayer(); scheduleSave(); broadcast('change'); broadcast('radio'); broadcast('notify');
+        sendDiscordActivityLog({ title: body.status === 'approved' ? '✅ Одобрена заявка трека' : '❌ Отклонена заявка трека', description: `${formatActorLabel(me, ip)} проверил загруженный трек \`${radioSubmissionReview[1]}\`.`, color: body.status === 'approved' ? 0x3fb950 : 0xf85149, actor: me, ip });
         return send(res, 200, { ok: true, submission: result.data.submission });
       }
 
@@ -2731,7 +2865,21 @@ const server = http.createServer(async (req, res) => {
           }).catch(() => {});
         }
       }
+      if (req.method === 'GET' && p === '/api/me' && r.status === 200) {
+        const visitKey = (me && me.id) ? `u:${me.id}` : `ip:${ip}`;
+        if (shouldLogForumVisit(visitKey)) {
+          sendDiscordActivityLog({
+            title: '🌐 Зашёл на форум',
+            description: `${formatActorLabel(me, ip)} открыл форум.`,
+            color: 0x58a6ff,
+            actor: me,
+            ip
+          });
+        }
+      }
       if (req.method !== 'GET' && r.status < 400) {
+        const info = describeCoreApiActivity(req.method, p, body, r.data, me);
+        if (info) sendDiscordActivityLog({ ...info, actor: me, ip });
         collectFiles();
         if (p.startsWith('/api/admin/notifications')) broadcast('notify');
         else if (p.startsWith('/api/radio/requests') || p.startsWith('/api/radio/reports') || p.startsWith('/api/radio/greetings')) broadcast('radio');
