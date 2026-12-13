@@ -970,7 +970,11 @@ function formatRadioClock(ms) {
 function updateRadioTrackProgress() {
   const state = radioPlayerUi.state;
   const track = state && state.active ? state.track : null;
-  const audio = document.getElementById('radioSharedAudio');
+  const shared = document.getElementById('radioSharedAudio');
+  const next = document.getElementById('radioNextAudio');
+  const fade = radioPlayerUi.fade;
+  const candidates = [fade && fade.outgoing, fade && fade.incoming, shared, next].filter(Boolean);
+  const audio = track ? (candidates.find(el => el.dataset && el.dataset.trackId === track.id) || shared) : shared;
   const fill = document.getElementById('radioProgressFill');
   const thumb = document.getElementById('radioProgressThumb');
   const elapsedEl = document.getElementById('radioTimeElapsed');
@@ -984,10 +988,20 @@ function updateRadioTrackProgress() {
     if (totalEl) totalEl.textContent = '--:--';
     return;
   }
-  const audioDurMs = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? Math.round(audio.duration * 1000) : 0;
+  const audioDurMs = audio && audio.dataset && audio.dataset.trackId === track.id && Number.isFinite(audio.duration) && audio.duration > 0
+    ? Math.round(audio.duration * 1000) : 0;
   const durationMs = Math.max(Number(track.durationMs) || 0, audioDurMs);
+  const transitionSpanMs = state.nextTrack && state.transitionAt && state.startedAt && Number(state.transitionAt) > Number(state.startedAt)
+    ? Math.max(1000, Number(state.transitionAt) - Number(state.startedAt))
+    : (state.nextTrack && Number(state.crossfadeMs) > 0 && durationMs > Number(state.crossfadeMs)
+      ? Math.max(1000, durationMs - Number(state.crossfadeMs))
+      : durationMs);
+  const effectiveDurationMs = durationMs > 0 ? Math.min(durationMs, transitionSpanMs || durationMs) : 0;
   let elapsedMs = 0;
-  if (audio && !audio.paused && !audio.ended && Number.isFinite(audio.currentTime) && audio.currentTime > 0 && audio.dataset.trackId === track.id) {
+  const isTrackEnded = !!(audio && audio.dataset && audio.dataset.trackId === track.id && audio.ended);
+  if (isTrackEnded && durationMs > 0) {
+    elapsedMs = durationMs;
+  } else if (audio && !audio.paused && !audio.ended && Number.isFinite(audio.currentTime) && audio.currentTime > 0 && audio.dataset.trackId === track.id) {
     elapsedMs = Math.round(audio.currentTime * 1000);
   } else {
     const basePos = Math.max(0, Number(state.positionMs) || 0);
@@ -995,11 +1009,12 @@ function updateRadioTrackProgress() {
     elapsedMs = basePos + drift;
   }
   if (durationMs > 0) elapsedMs = Math.min(durationMs, Math.max(0, elapsedMs));
-  const pct = durationMs > 0 ? Math.min(100, Math.max(0, (elapsedMs / durationMs) * 100)) : 0;
+  const pct = effectiveDurationMs > 0 ? Math.min(100, Math.max(0, (elapsedMs / effectiveDurationMs) * 100)) : 0;
+  const shownElapsedMs = (pct >= 99.8 || isTrackEnded) && durationMs > 0 ? durationMs : elapsedMs;
   if (fill) fill.style.width = pct.toFixed(2) + '%';
   if (thumb) thumb.style.left = pct.toFixed(2) + '%';
   if (footerFill) footerFill.style.width = pct.toFixed(2) + '%';
-  if (elapsedEl) elapsedEl.textContent = formatRadioClock(elapsedMs);
+  if (elapsedEl) elapsedEl.textContent = formatRadioClock(shownElapsedMs);
   if (totalEl) totalEl.textContent = durationMs > 0 ? formatRadioClock(durationMs) : 'LIVE';
 }
 function startRadioProgressLoop() {
@@ -1242,7 +1257,7 @@ function applyRadioPlayerState(state) {
     });
   } else if (!audio.paused && Number.isFinite(audio.duration)) {
     const target = Math.max(0, Number(state.positionMs || 0) / 1000);
-    if (Math.abs(audio.currentTime - target) > 5) {
+    if (Math.abs(audio.currentTime - target) > 1.5) {
       try { audio.currentTime = Math.min(target, Math.max(0, audio.duration - .25)); } catch {}
     }
   }
@@ -1328,12 +1343,15 @@ function startRadioBackgroundSync() {
   refreshRadioPlayer();
   reportRadioListening();
   radioLiveUi.timer = setInterval(() => {
+    const onRadioPage = parseHash().page === 'radio';
     if (document.hidden && !radioPlaybackEnabled) return;
+    if (!onRadioPage && !radioPlaybackEnabled) return;
+    if (liveConnected && !radioPlaybackEnabled) return;
     refreshRadioLiveCard();
     refreshRadioPlayer();
     monitorRadioPlayback($('#radioSharedAudio'));
     monitorRadioPlayback($('#radioNextAudio'));
-  }, 5000);
+  }, 15000);
   radioListeningUi.timer = setInterval(reportRadioListening, 15000);
   window.addEventListener('pagehide', () => {
     if (DEMO || !radioListeningUi.listenerId) return;
@@ -2910,7 +2928,7 @@ function isUserComposing() {
   }
   return false;
 }
-function liveRefresh() { clearTimeout(liveTimer); liveTimer = setTimeout(doLiveRefresh, 300); }
+function liveRefresh() { clearTimeout(liveTimer); liveTimer = setTimeout(doLiveRefresh, 1200); }
 async function doLiveRefresh() {
   if (document.hidden) { livePending = true; return; }
   const { page, id } = parseHash();
@@ -2918,7 +2936,7 @@ async function doLiveRefresh() {
     livePending = false;
     return syncTopic();
   }
-  if (isUserComposing()) { livePending = true; return; }
+  if (isUserComposing() || window.scrollY > 180) { livePending = true; return; }
   livePending = false;
   if (['', 'section', 'hot', 'my', 'members', 'team', 'player', 'media'].includes(page || '')) route(true);
 }
@@ -2928,7 +2946,13 @@ function startLive() {
     addEventListener('storage', e => { if (e.key === 'prpDemoDb' && e.newValue) { try { demoDb = JSON.parse(e.newValue); } catch {} liveRefresh(); loadNotifs(); } });
   } else if ('EventSource' in window) {
     const es = new EventSource('/api/events');
-    es.onopen = () => { liveConnected = true; };
+    es.onopen = () => {
+      liveConnected = true;
+      if (radioPlaybackEnabled || parseHash().page === 'radio') {
+        refreshRadioPlayer();
+        refreshRadioLiveCard();
+      }
+    };
     es.onmessage = e => {
       let type = 'change'; try { type = JSON.parse(e.data).type; } catch {}
       if (type === 'notify') loadNotifs();
