@@ -1013,6 +1013,14 @@ const FORUM_BOT_COMMANDS = [
     ]
   },
   {
+    name: 'warn',
+    description: 'Выдать предупреждение игроку на весь экран форума',
+    options: [
+      { name: 'user', description: 'Упоминание (@игрок), Discord ID или ник', type: 3, required: true },
+      { name: 'reason', description: 'Причина предупреждения', type: 3, required: true }
+    ]
+  },
+  {
     name: 'status',
     description: 'Сводка по форуму и радио в реальном времени'
   }
@@ -1209,6 +1217,45 @@ function attachForumBotHandlers(client) {
           ] : []
         }).catch(() => {});
         return interaction.reply({ content: isBan ? `✅ **${r.data.targetName}** заблокирован${hours > 0 ? ` на ${hours} ч.` : ' бессрочно'}.` : `✅ **${r.data.targetName}** разблокирован.`, ephemeral: true });
+      }
+      if (cmd === 'warn') {
+        const actorRole = (db.roles || []).find(x => x.id === actor.roleId);
+        const perms = new Set([...(actorRole && actorRole.perms || [])]);
+        for (const rid of (actor.extraRoles || [])) {
+          const er = (db.roles || []).find(x => x.id === rid);
+          if (er && Array.isArray(er.perms)) er.perms.forEach(p => perms.add(p));
+        }
+        const canWarn = actor.roleId === 'owner' || perms.has('*') || perms.has('ban') || perms.has('mod') || perms.has('admin');
+        if (!canWarn) return interaction.reply({ content: '⛔ У вас нет прав на выдачу предупреждений.', ephemeral: true });
+        const q = interaction.options.getString('user', true);
+        const reason = String(interaction.options.getString('reason', true) || '').trim().slice(0, 300);
+        if (!reason) return interaction.reply({ content: 'Укажите причину предупреждения.', ephemeral: true });
+        const target = findForumUserForBot(q);
+        if (!target || target.system) return interaction.reply({ content: 'Участник не найден на форуме.', ephemeral: true });
+        const byName = actor.displayName || actor.username || 'Модератор';
+        const warning = { id: 'w_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), by: byName, byId: actor.id, reason, createdAt: Date.now() };
+        target.activeWarning = warning;
+        if (!Array.isArray(target.warnings)) target.warnings = [];
+        target.warnings.push(warning);
+        if (target.warnings.length > 20) target.warnings = target.warnings.slice(-20);
+        scheduleSave();
+        broadcast('warn');
+        broadcast('notify');
+        sendDiscordSpamLog({
+          channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+          title: '⚠️ Предупреждение игроку (команда /warn)',
+          description: `Модератор **${byName}** (<@${actor.id}>) выдал предупреждение **${target.displayName || target.username}** (<@${target.id}>).`,
+          color: 0xf59e0b,
+          fields: [{ name: 'Причина', value: reason, inline: false }]
+        }).catch(() => {});
+        sendDiscordActivityLog({
+          title: '⚠️ Предупреждение (/warn)',
+          description: `Модератор **${byName}** (<@${actor.id}>) предупредил **${target.displayName || target.username}** (<@${target.id}>).`,
+          color: 0xf59e0b,
+          actor,
+          fields: [{ name: 'Причина', value: reason, inline: false }]
+        });
+        return interaction.reply({ content: `⚠️ Предупреждение отправлено игроку **${target.displayName || target.username}** (<@${target.id}>).\nПричина: ${reason}`, ephemeral: true });
       }
       if (cmd === 'clear-topics') {
         const q = interaction.options.getString('user', true);
@@ -2694,6 +2741,15 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { ok: true });
       }
 
+      if (p === '/api/me/warning/ack' && req.method === 'POST') {
+        if (!me) return send(res, 401, { error: 'Требуется авторизация' });
+        if (me.activeWarning) {
+          me.activeWarning = null;
+          scheduleSave();
+        }
+        return send(res, 200, { ok: true });
+      }
+
       /* ── основная бизнес-логика (валидация внутри Core.handle) ── */
       const topicModMatch = p.match(/^\/api\/forum\/topics\/([\w-]+)$/);
       const topicBefore = (topicModMatch && (req.method === 'PATCH' || req.method === 'DELETE'))
@@ -2866,6 +2922,7 @@ const server = http.createServer(async (req, res) => {
         }
       }
       if (req.method === 'GET' && p === '/api/me' && r.status === 200) {
+        if (r.data && r.data.user && me) r.data.user.activeWarning = me.activeWarning || null;
         const visitKey = (me && me.id) ? `u:${me.id}` : `ip:${ip}`;
         if (shouldLogForumVisit(visitKey)) {
           sendDiscordActivityLog({

@@ -2083,6 +2083,7 @@ async function route(keepScroll) {
     updateRadioPlaybackToggle();
     if (radioPlaybackEnabled && radioPlayerUi.state) applyRadioPlayerState(radioPlayerUi.state);
     drawShell();
+    if (me && me.activeWarning) showFullscreenWarning(me.activeWarning);
     if (page === 'login') {
       showMaintenance(false);
       if (me) return location.replace('#/');
@@ -2940,6 +2941,33 @@ async function doLiveRefresh() {
   livePending = false;
   if (['', 'section', 'hot', 'my', 'members', 'team', 'player', 'media'].includes(page || '')) route(true);
 }
+function showFullscreenWarning(warn) {
+  if (!warn || !warn.reason) return;
+  const existing = $('#prpWarnOverlay');
+  if (existing && existing.dataset.warnId === String(warn.id || '')) return;
+  if (existing) existing.remove();
+  const ov = document.createElement('div');
+  ov.id = 'prpWarnOverlay';
+  ov.className = 'warn-fullscreen-overlay';
+  ov.dataset.warnId = String(warn.id || '');
+  ov.setAttribute('role', 'alertdialog');
+  ov.setAttribute('aria-modal', 'true');
+  ov.innerHTML = `<div class="warn-fullscreen-card">
+    <div class="warn-fs-icon" aria-hidden="true">⚠️</div>
+    <span class="warn-fs-badge">ОФИЦИАЛЬНОЕ ПРЕДУПРЕЖДЕНИЕ</span>
+    <h2>Внимание!</h2>
+    <p class="warn-fs-msg">Предупреждение от <b>${esc(warn.by || 'модератора')}</b> за «<b>${esc(warn.reason)}</b>» — не нарушайте!<br>В случае повторного нарушения будет выдана блокировка!</p>
+    <button type="button" class="primary warn-fs-btn" id="prpWarnAckBtn">Понятно, больше не нарушаю</button>
+  </div>`;
+  document.body.appendChild(ov);
+  const btn = $('#prpWarnAckBtn', ov);
+  if (btn) btn.onclick = async () => {
+    btn.disabled = true;
+    try { await api('POST', '/me/warning/ack', {}); } catch {}
+    if (me) me.activeWarning = null;
+    ov.remove();
+  };
+}
 function startLive() {
   if (DEMO) {
     // Демо: синхронизация между вкладками одного браузера.
@@ -2956,6 +2984,14 @@ function startLive() {
     es.onmessage = e => {
       let type = 'change'; try { type = JSON.parse(e.data).type; } catch {}
       if (type === 'notify') loadNotifs();
+      else if (type === 'warn') {
+        api('GET', '/me').then(r => {
+          if (r && r.user) {
+            me = r.user;
+            if (me.activeWarning) showFullscreenWarning(me.activeWarning);
+          }
+        }).catch(() => {});
+      }
       else if (type === 'radio') {
         refreshRadioPlayer();
         refreshRadioLiveCard();

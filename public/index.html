@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@700&amp;family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Playfair+Display:ital,wght@0,700;1,600&amp;family=Rubik:wght@600;700&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="d10731651944af87===
+  <style data-stitch-css-vh="e012476247364751===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -284,6 +284,8 @@ body::before { content: &#34;&#34;; position: fixed; inset: 0; z-index: -1; poin
 .checks label { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; }
 .checks input { width: auto; }
 input[type=color] { height: 42px; padding: 4px; }
+input[type=range] { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+input[type=range]:focus, input[type=range]:focus-visible { outline: none; box-shadow: none; }
 details.card summary { cursor: pointer; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 details.card[open] summary { margin-bottom: 12px; }
 
@@ -3646,8 +3648,10 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 .rsh-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .rsh-info span { font-size: 12.5px; color: var(--text-muted); }
 .rsh-live-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; background: rgba(63,185,80,.2); color: #56d364; font-size: 10px; font-weight: 800; vertical-align: middle; }
-.radio-schedule-form { display: grid; grid-template-columns: 1.5fr 1.1fr auto auto auto; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
-@media (max-width: 860px) { .radio-schedule-form { grid-template-columns: 1fr; } }
+.radio-schedule-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.radio-schedule-form &gt; * { min-width: 0; width: 100%; box-sizing: border-box; }
+.radio-schedule-form #radioSchedTitle { grid-column: 1 / -1; }
+@media (max-width: 560px) { .radio-schedule-form { grid-template-columns: 1fr; } }
 
 .radio-announce-toast {
   position: fixed; left: 50%; top: 76px; z-index: 9996;
@@ -3878,7 +3882,8 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 .radio-hero-play-btn .radio-icon-svg { width:17px; height:17px; }
 .radio-hero-vol { display:inline-flex; align-items:center; gap:9px; min-height:44px; padding:6px 14px; border:1px solid rgba(185,199,245,.18); border-radius:999px; background:rgba(255,255,255,.06); backdrop-filter:blur(10px); color:#dbe5ff; font-size:12px; }
 .radio-hero-vol .radio-icon-svg { width:16px; height:16px; color:var(--radio-cyan); }
-.radio-hero-vol input { width:96px; margin:0; accent-color:var(--radio-cyan); cursor:pointer; }
+.radio-hero-vol input { width:96px; height:22px; margin:0; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; outline:none; accent-color:var(--radio-cyan); cursor:pointer; }
+.radio-hero-vol input:focus, .radio-hero-vol input:focus-visible { outline:none; box-shadow:none; }
 .radio-hero-vol b { min-width:34px; text-align:right; font-variant-numeric:tabular-nums; font-size:11px; color:#fff; }
 .radio-visualizer { display:block; width:min(100%,420px); height:52px; margin-top:16px; border-radius:12px; background:rgba(255,255,255,.035); border:1px solid rgba(185,199,245,.1); padding:4px 8px; }
 .radio-tabs { display:flex; flex-wrap:wrap; gap:8px; padding:6px; border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb,var(--surface) 88%,var(--bg)); backdrop-filter:blur(10px); }
@@ -3963,6 +3968,32 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 .radio-studio-subtab.active { border-color:var(--accent); background:var(--accent-bg); color:var(--accent); }
 .radio-studio-subpanel { display:grid; gap:16px; }
 .radio-studio-subpanel.hidden { display:none; }
+.warn-fullscreen-overlay {
+  position:fixed; inset:0; z-index:10050;
+  display:grid; place-items:center; padding:24px;
+  background:radial-gradient(circle at 50% 35%, rgba(239,68,68,.26), rgba(8,10,18,.94) 72%);
+  backdrop-filter:blur(14px);
+}
+.warn-fullscreen-card {
+  width:min(560px, 100%); padding:34px 28px;
+  border-radius:24px; text-align:center;
+  background:linear-gradient(160deg, rgba(30,18,24,.98), rgba(15,18,30,.98));
+  border:1.5px solid rgba(248,113,113,.55);
+  box-shadow:0 32px 90px rgba(0,0,0,.72), 0 0 0 1px rgba(248,113,113,.15) inset;
+  display:grid; gap:14px; justify-items:center;
+}
+.warn-fs-icon {
+  width:68px; height:68px; border-radius:20px; display:grid; place-items:center;
+  font-size:34px; background:rgba(248,113,113,.16); border:1px solid rgba(248,113,113,.38);
+}
+.warn-fs-badge {
+  padding:4px 12px; border-radius:999px; font-size:11px; font-weight:900; letter-spacing:.08em;
+  background:rgba(248,113,113,.2); color:#fca5a5;
+}
+.warn-fullscreen-card h2 { margin:0; font-size:26px; font-weight:900; color:#fff; }
+.warn-fs-msg { margin:0; font-size:16px; line-height:1.6; color:#e2e8f0; }
+.warn-fs-msg b { color:#fef08a; }
+.warn-fs-btn { margin-top:6px; min-height:46px; padding:11px 24px; border-radius:14px; font-size:14px; font-weight:800; }
 ">
 :root {
   color-scheme: dark;
@@ -4232,6 +4263,8 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-even
 .checks label { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; }
 .checks input { width: auto; }
 input[type=color] { height: 42px; padding: 4px; }
+input[type=range] { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+input[type=range]:focus, input[type=range]:focus-visible { outline: none; box-shadow: none; }
 details.card summary { cursor: pointer; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 details.card[open] summary { margin-bottom: 12px; }
 
@@ -7594,8 +7627,10 @@ body.auth-mode #auth { margin: 36px auto 24px; animation: wowRise .35s cubic-bez
 .rsh-info { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .rsh-info span { font-size: 12.5px; color: var(--text-muted); }
 .rsh-live-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; background: rgba(63,185,80,.2); color: #56d364; font-size: 10px; font-weight: 800; vertical-align: middle; }
-.radio-schedule-form { display: grid; grid-template-columns: 1.5fr 1.1fr auto auto auto; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
-@media (max-width: 860px) { .radio-schedule-form { grid-template-columns: 1fr; } }
+.radio-schedule-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.radio-schedule-form > * { min-width: 0; width: 100%; box-sizing: border-box; }
+.radio-schedule-form #radioSchedTitle { grid-column: 1 / -1; }
+@media (max-width: 560px) { .radio-schedule-form { grid-template-columns: 1fr; } }
 
 .radio-announce-toast {
   position: fixed; left: 50%; top: 76px; z-index: 9996;
@@ -7826,7 +7861,8 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 .radio-hero-play-btn .radio-icon-svg { width:17px; height:17px; }
 .radio-hero-vol { display:inline-flex; align-items:center; gap:9px; min-height:44px; padding:6px 14px; border:1px solid rgba(185,199,245,.18); border-radius:999px; background:rgba(255,255,255,.06); backdrop-filter:blur(10px); color:#dbe5ff; font-size:12px; }
 .radio-hero-vol .radio-icon-svg { width:16px; height:16px; color:var(--radio-cyan); }
-.radio-hero-vol input { width:96px; margin:0; accent-color:var(--radio-cyan); cursor:pointer; }
+.radio-hero-vol input { width:96px; height:22px; margin:0; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; outline:none; accent-color:var(--radio-cyan); cursor:pointer; }
+.radio-hero-vol input:focus, .radio-hero-vol input:focus-visible { outline:none; box-shadow:none; }
 .radio-hero-vol b { min-width:34px; text-align:right; font-variant-numeric:tabular-nums; font-size:11px; color:#fff; }
 .radio-visualizer { display:block; width:min(100%,420px); height:52px; margin-top:16px; border-radius:12px; background:rgba(255,255,255,.035); border:1px solid rgba(185,199,245,.1); padding:4px 8px; }
 .radio-tabs { display:flex; flex-wrap:wrap; gap:8px; padding:6px; border:1px solid var(--border); border-radius:16px; background:color-mix(in srgb,var(--surface) 88%,var(--bg)); backdrop-filter:blur(10px); }
@@ -7911,6 +7947,32 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 .radio-studio-subtab.active { border-color:var(--accent); background:var(--accent-bg); color:var(--accent); }
 .radio-studio-subpanel { display:grid; gap:16px; }
 .radio-studio-subpanel.hidden { display:none; }
+.warn-fullscreen-overlay {
+  position:fixed; inset:0; z-index:10050;
+  display:grid; place-items:center; padding:24px;
+  background:radial-gradient(circle at 50% 35%, rgba(239,68,68,.26), rgba(8,10,18,.94) 72%);
+  backdrop-filter:blur(14px);
+}
+.warn-fullscreen-card {
+  width:min(560px, 100%); padding:34px 28px;
+  border-radius:24px; text-align:center;
+  background:linear-gradient(160deg, rgba(30,18,24,.98), rgba(15,18,30,.98));
+  border:1.5px solid rgba(248,113,113,.55);
+  box-shadow:0 32px 90px rgba(0,0,0,.72), 0 0 0 1px rgba(248,113,113,.15) inset;
+  display:grid; gap:14px; justify-items:center;
+}
+.warn-fs-icon {
+  width:68px; height:68px; border-radius:20px; display:grid; place-items:center;
+  font-size:34px; background:rgba(248,113,113,.16); border:1px solid rgba(248,113,113,.38);
+}
+.warn-fs-badge {
+  padding:4px 12px; border-radius:999px; font-size:11px; font-weight:900; letter-spacing:.08em;
+  background:rgba(248,113,113,.2); color:#fca5a5;
+}
+.warn-fullscreen-card h2 { margin:0; font-size:26px; font-weight:900; color:#fff; }
+.warn-fs-msg { margin:0; font-size:16px; line-height:1.6; color:#e2e8f0; }
+.warn-fs-msg b { color:#fef08a; }
+.warn-fs-btn { margin-top:6px; min-height:46px; padding:11px 24px; border-radius:14px; font-size:14px; font-weight:800; }
 </style>
 </head>
 <body style="min-height:100vh;display:flex;flex-direction:column;">
