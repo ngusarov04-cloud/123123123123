@@ -1909,6 +1909,125 @@
       return { ok: true, targetId: t.id, targetName: nameOf(t), targetUsername: t.username || '', deletedTopics, deletedPosts };
     }
 
+    if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/delete-all$/))) {
+      need(can(db, me, 'delete') || can(db, me, 'users'), 403, 'Нет доступа');
+      const t = db.users[m[1]]; need(t && !t.system, 404, 'Участник не найден');
+      const mr = highestRole(db, me);
+      if (t.id !== me.id) need(mr.id === OWNER || highestRole(db, t).rank < mr.rank, 403, 'Нельзя удалить материалы участника с рангом не ниже вашего');
+
+      const targetTopics = (db.topics || []).filter(x => x.authorId === t.id);
+      const topicIds = new Set(targetTopics.map(x => x.id));
+      const deletedTopics = targetTopics.length;
+
+      const removedPostIds = new Set();
+      const touchedTopicIds = new Set();
+      let deletedPosts = 0;
+      const nextPosts = [];
+      for (const x of (db.posts || [])) {
+        if (topicIds.has(x.topicId) || x.authorId === t.id) {
+          removedPostIds.add(x.id);
+          deletedPosts++;
+          if (!topicIds.has(x.topicId)) touchedTopicIds.add(x.topicId);
+        } else {
+          nextPosts.push(x);
+        }
+      }
+      db.posts = nextPosts;
+
+      const emptyTopicIds = new Set();
+      if (touchedTopicIds.size) {
+        const postsByTopic = new Map();
+        for (const x of db.posts) {
+          if (!touchedTopicIds.has(x.topicId)) continue;
+          let arr = postsByTopic.get(x.topicId);
+          if (!arr) { arr = []; postsByTopic.set(x.topicId, arr); }
+          arr.push(x);
+        }
+        for (const topic of (db.topics || [])) {
+          if (!touchedTopicIds.has(topic.id)) continue;
+          const arr = postsByTopic.get(topic.id) || [];
+          if (!arr.length) {
+            emptyTopicIds.add(topic.id);
+          } else {
+            arr.sort((a, b) => a.createdAt - b.createdAt);
+            const last = arr[arr.length - 1];
+            topic.postCount = arr.length;
+            topic.lastPostAt = last.createdAt;
+            topic.lastAuthorId = last.authorId;
+          }
+        }
+      }
+      const allRemovedTopicIds = new Set([...topicIds, ...emptyTopicIds]);
+      const finalDeletedTopics = deletedTopics + emptyTopicIds.size;
+      if (allRemovedTopicIds.size) {
+        db.topics = (db.topics || []).filter(x => !allRemovedTopicIds.has(x.id));
+      }
+
+      for (const f of Object.values(db.files || {})) {
+        if (f && (f.userId === t.id || allRemovedTopicIds.has(f.topicId) || removedPostIds.has(f.postId))) {
+          f.dead = true;
+        }
+      }
+
+      const prevTickets = Array.isArray(db.supportTickets) ? db.supportTickets.length : 0;
+      if (Array.isArray(db.supportTickets)) {
+        db.supportTickets = db.supportTickets.filter(x => x && x.userId !== t.id && x.discordId !== t.id);
+      }
+      const deletedTickets = prevTickets - (Array.isArray(db.supportTickets) ? db.supportTickets.length : 0);
+
+      let deletedMedia = 0;
+      if (Array.isArray(db.mediaSubmissions)) {
+        const keepMedia = [];
+        for (const s of db.mediaSubmissions) {
+          if (s && s.userId === t.id) {
+            deletedMedia++;
+            if (s.fileId && db.files && db.files[s.fileId]) db.files[s.fileId].dead = true;
+          } else {
+            keepMedia.push(s);
+          }
+        }
+        db.mediaSubmissions = keepMedia;
+      }
+
+      const prevReq = Array.isArray(db.radioRequests) ? db.radioRequests.length : 0;
+      if (Array.isArray(db.radioRequests)) {
+        db.radioRequests = db.radioRequests.filter(x => x && x.userId !== t.id);
+      }
+      const deletedRadioRequests = prevReq - (Array.isArray(db.radioRequests) ? db.radioRequests.length : 0);
+
+      const prevGreet = Array.isArray(db.radioGreetings) ? db.radioGreetings.length : 0;
+      if (Array.isArray(db.radioGreetings)) {
+        db.radioGreetings = db.radioGreetings.filter(x => x && x.userId !== t.id);
+      }
+      const deletedRadioGreetings = prevGreet - (Array.isArray(db.radioGreetings) ? db.radioGreetings.length : 0);
+
+      const prevRep = Array.isArray(db.radioReports) ? db.radioReports.length : 0;
+      if (Array.isArray(db.radioReports)) {
+        db.radioReports = db.radioReports.filter(x => x && x.userId !== t.id);
+      }
+      const deletedRadioReports = prevRep - (Array.isArray(db.radioReports) ? db.radioReports.length : 0);
+
+      if (Array.isArray(db.notifications)) {
+        db.notifications = db.notifications.filter(n => n && n.userId !== t.id && n.authorId !== t.id && !allRemovedTopicIds.has(n.topicId));
+      }
+
+      const totalDeleted = finalDeletedTopics + deletedPosts + deletedTickets + deletedMedia + deletedRadioRequests + deletedRadioGreetings + deletedRadioReports;
+      return {
+        ok: true,
+        targetId: t.id,
+        targetName: nameOf(t),
+        targetUsername: t.username || '',
+        deletedTopics: finalDeletedTopics,
+        deletedPosts,
+        deletedTickets,
+        deletedMedia,
+        deletedRadioRequests,
+        deletedRadioGreetings,
+        deletedRadioReports,
+        totalDeleted
+      };
+    }
+
     /* --- управление: настройки --- */
     if (GET && p === '/admin/config') {
       need(can(db, me, 'settings'), 403, 'Нет доступа');

@@ -382,6 +382,7 @@ function describeCoreApiActivity(method, p, body = {}, resData = {}, actor = nul
   if (p.startsWith('/api/support') && method === 'POST') return { title: '🎫 Действие в поддержке', description: `${who} отправил запрос/сообщение в тикетах.`, color: 0x58a6ff };
   if (/^\/api\/admin\/users\/[\w-]+\/ban$/.test(p)) return { title: resData.banned ? '🔒 Бан участника' : '🔓 Разбан участника', description: `${who} ${resData.banned ? 'заблокировал' : 'разблокировал'} **${resData.targetName || resData.targetId || '—'}**.`, color: resData.banned ? 0xf85149 : 0x3fb950 };
   if (/^\/api\/admin\/users\/[\w-]+\/delete-topics$/.test(p)) return { title: '🧹 Удалены все темы игрока', description: `${who} удалил темы игрока (${resData.deletedTopics || 0} тем).`, color: 0xf85149 };
+  if (/^\/api\/admin\/users\/[\w-]+\/delete-all$/.test(p)) return { title: '🧹 Удалено всё от игрока', description: `${who} удалил все материалы игрока **${resData.targetName || resData.targetId || '—'}** (всего: ${resData.totalDeleted || 0}).`, color: 0xf85149 };
   if (p === '/api/profile' && (method === 'POST' || method === 'PATCH')) return { title: '👤 Обновлён профиль', description: `${who} изменил данные своего профиля.`, color: 0x58a6ff };
   if (p === '/api/notifications/read') return null;
   if (p === '/api/radio/player/duration') return null;
@@ -2867,6 +2868,20 @@ const server = http.createServer(async (req, res) => {
           ]
         }).catch(() => {});
       }
+      if (req.method === 'POST' && r.status < 400 && /^\/api\/admin\/users\/[\w-]+\/delete-all$/.test(p)) {
+        const d = r.data || {};
+        sendDiscordSpamLog({
+          channelId: DISCORD_MOD_LOG_CHANNEL_ID,
+          title: '🧹 Полная очистка материалов игрока',
+          description: `Модератор **${me ? (me.displayName || me.username || me.id) : 'Система'}** удалил всё от игрока **${d.targetName || d.targetId}**.`,
+          color: 0xf85149,
+          fields: [
+            { name: 'Игрок', value: `${d.targetName || '—'} (<@${d.targetId || ''}>)`, inline: true },
+            { name: 'Темы / Посты', value: `${d.deletedTopics || 0} / ${d.deletedPosts || 0}`, inline: true },
+            { name: 'Тикеты / Медиа / Радио', value: `${d.deletedTickets || 0} / ${d.deletedMedia || 0} / ${(d.deletedRadioRequests || 0) + (d.deletedRadioGreetings || 0) + (d.deletedRadioReports || 0)}`, inline: true }
+          ]
+        }).catch(() => {});
+      }
       if (topicBefore && r.status < 400) {
         if (req.method === 'DELETE') {
           sendDiscordSpamLog({
@@ -2946,6 +2961,7 @@ const server = http.createServer(async (req, res) => {
         collectFiles();
         if (p.startsWith('/api/admin/notifications')) broadcast('notify');
         else if (p.startsWith('/api/radio/requests') || p.startsWith('/api/radio/reports') || p.startsWith('/api/radio/greetings')) broadcast('radio');
+        else if (/^\/api\/admin\/users\/[\w-]+\/delete-all$/.test(p)) { broadcast('change'); broadcast('notify'); broadcast('radio'); broadcast('support'); }
         else if (p !== '/api/notifications/read') { broadcast('change'); broadcast('notify'); }
       }
       return send(res, r.status, r.data);

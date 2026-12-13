@@ -1197,29 +1197,31 @@ function initRadioVisualizer() {
       radioAudioFx.analyser.getByteFrequencyData(bins);
       for (let i = 0; i < bins.length; i++) if (bins[i] > 2) { hasData = true; break; }
     }
-    phase += playing ? 0.08 : 0.025;
-    const count = Math.max(24, Math.min(44, Math.floor(w / 12)));
-    const gap = 4;
+    phase += playing ? 0.085 : 0.028;
+    const count = Math.max(30, Math.min(54, Math.floor(w / 10)));
+    const gap = 3.5;
     const barW = Math.max(3, (w - gap * (count - 1)) / count);
-    const activeBins = Math.min(28, bins.length);
+    const activeBins = Math.min(18, bins.length);
+    const mid = (count - 1) / 2;
     for (let i = 0; i < count; i++) {
-      let norm = 0.14 + 0.08 * Math.sin(phase + i * 0.42);
+      const dist = Math.abs(i - mid) / Math.max(1, mid);
+      const env = 1 - dist * 0.42;
+      let norm = (0.14 + 0.1 * Math.sin(phase + i * 0.38)) * env;
       if (hasData) {
-        const t = i / Math.max(1, count - 1);
-        const binIdx = Math.min(activeBins - 1, Math.floor(Math.pow(t, 1.15) * (activeBins - 1)));
-        const raw = bins[binIdx] / 255;
-        const floorWave = 0.12 + 0.06 * Math.abs(Math.sin(phase * 1.2 + i * 0.35));
-        norm = Math.max(floorWave, raw);
+        const binIdx = Math.min(activeBins - 1, Math.floor(Math.pow(dist, 0.85) * (activeBins - 1)));
+        const raw = (bins[binIdx] / 255) * (0.75 + 0.35 * (1 - dist));
+        const floorWave = (0.12 + 0.07 * Math.abs(Math.sin(phase * 1.2 + i * 0.34))) * env;
+        norm = Math.max(floorWave, Math.min(1, raw));
       } else if (playing) {
-        norm = Math.max(0.14, 0.28 + 0.52 * Math.abs(Math.sin(phase * 1.4 + i * 0.48) * Math.cos(phase * 0.7 + i * 0.22)));
+        norm = Math.max(0.15, (0.34 + 0.56 * Math.abs(Math.sin(phase * 1.35 + i * 0.44) * Math.cos(phase * 0.68 + dist * 2.2))) * env);
       }
-      const bh = Math.max(4, Math.round(norm * (h - 4)));
+      const bh = Math.max(4, Math.round(norm * (h - 6)));
       const x = i * (barW + gap);
       const y = h - bh;
       const grad = ctx2d.createLinearGradient(0, y, 0, h);
       grad.addColorStop(0, '#7dd3fc');
-      grad.addColorStop(0.55, '#60a5fa');
-      grad.addColorStop(1, 'rgba(139,92,246,.5)');
+      grad.addColorStop(0.5, '#818cf8');
+      grad.addColorStop(1, 'rgba(192,132,252,.45)');
       ctx2d.fillStyle = grad;
       ctx2d.beginPath();
       if (ctx2d.roundRect) ctx2d.roundRect(x, y, barW, bh, 3);
@@ -2428,7 +2430,7 @@ async function viewPlayer(id, keepScroll = false) {
     </section>
     ${roleEditor}
     ${u.about ? `<section class="panel profile-activity"><h2>О себе</h2><p class="profile-about">${formatMessage(u.about)}</p></section>` : u.isMe ? `<section class="panel profile-activity">${emptyBox('Расскажите о себе', '<a href="#/settings/profile">Заполните профиль</a> — добавьте статус, игровой ник и пару слов о себе.')}</section>` : ''}
-    <section class="panel profile-activity"><div class="toolbar"><h2>Последние темы игрока</h2><div class="btnrow flush"><span class="tag">${u.topics} всего</span>${u.canDeleteTopics && u.topics > 0 ? `<button type="button" class="sm danger" id="deleteAllUserTopics">🗑 Удалить все темы</button>` : ''}</div></div>
+    <section class="panel profile-activity"><div class="toolbar"><h2>Последние темы игрока</h2><div class="btnrow flush"><span class="tag">${u.topics} всего</span>${u.canDeleteTopics && u.topics > 0 ? `<button type="button" class="sm danger" id="deleteAllUserTopics">🗑 Удалить все темы</button>` : ''}${u.canDeleteTopics && u.id !== me.id ? `<button type="button" class="sm danger" id="deleteAllFromUser" title="Удалить темы, сообщения, тикеты, медиа-заявки и активность на радио">🧹 Удалить всё от игрока</button>` : ''}</div></div>
       ${u.recentTopics.length ? u.recentTopics.map(t => `<a class="recent profile-topic" href="#/topic/${esc(t.id)}"><b>${esc(t.title)}</b><span>${esc(t.sectionTitle)} · ${ago(t.createdAt)} · ${t.replies} ответов</span></a>`).join('') : emptyBox('Пока без тем', 'Когда игрок создаст свою первую тему, она появится здесь.')}
     </section>`, keepScroll);
   const roleForm = $('#profileRolesForm');
@@ -2461,6 +2463,16 @@ async function viewPlayer(id, keepScroll = false) {
     let res = null;
     if (await act(delTopicsBtn, async () => { res = await api('POST', '/admin/users/' + enc(u.id) + '/delete-topics', {}); }, '')) {
       toast(`Удалено тем: ${res ? res.deletedTopics : 0}`, 'ok');
+      await viewPlayer(id, true);
+    }
+  };
+  const delAllBtn = $('#deleteAllFromUser');
+  if (delAllBtn) delAllBtn.onclick = async () => {
+    if (!confirm(`Удалить ВСЁ от игрока ${u.name}?\nБудут удалены: темы, сообщения, тикеты поддержки, медиа-заявки, заказы/приветы/жалобы на радио и файлы. Это действие нельзя отменить.`)) return;
+    let res = null;
+    if (await act(delAllBtn, async () => { res = await api('POST', '/admin/users/' + enc(u.id) + '/delete-all', {}); }, '')) {
+      const r = res || {};
+      toast(`Удалено: ${r.totalDeleted || 0} (тем: ${r.deletedTopics || 0}, сообщений: ${r.deletedPosts || 0}, тикетов: ${r.deletedTickets || 0})`, 'ok');
       await viewPlayer(id, true);
     }
   };
@@ -3186,7 +3198,7 @@ async function viewUsers(query = '') {
           <div class="grow">${nick(u, 'b')} ${u.banned ? '<span class="tag p-ban">Заблокирован</span>' : ''} ${u.pending ? '<span class="tag pin">Ждёт входа</span>' : ''}<div class="small muted">${esc(u.username)} · ${esc(u.id)}${u.lastLogin ? ' · вход ' + ago(u.lastLogin) : ''}</div>
             <div class="tags">${ids.map(id => colorTag(roleById(id))).join('')}</div></div>
           ${editable ? `<details class="role-pop"><summary class="btn sm">🎖 Роли</summary><form class="role-pop-body">${roleChecks(ids, 'r', u.discordRoleIds || [])}<div class="btnrow flush"><button type="submit" class="primary sm">Сохранить роли</button></div></form></details>` : ''}
-          ${editable && u.id !== me.id ? `<button class="sm danger" data-delete-topics="${esc(u.id)}" title="Удалить все темы игрока">🗑 Темы</button><button class="sm ${u.banned ? '' : 'danger'}" data-ban="${u.banned ? '' : '1'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
+          ${editable && u.id !== me.id ? `<button class="sm danger" data-delete-topics="${esc(u.id)}" title="Удалить все темы игрока">🗑 Темы</button><button class="sm danger" data-delete-all="${esc(u.id)}" title="Удалить всё от игрока (темы, сообщения, тикеты, медиа, радио)">🧹 Удалить всё</button><button class="sm ${u.banned ? '' : 'danger'}" data-ban="${u.banned ? '' : '1'}">${u.banned ? 'Разблокировать' : 'Заблокировать'}</button>` : ''}
         </div>`; }).join('') : emptyBox('Никого не нашлось', 'Измените запрос.')}
     </div>
     <div class="panel">
@@ -3228,7 +3240,7 @@ async function viewUsers(query = '') {
   };
   $$('.user-row', content).forEach(row => {
     const url = '/admin/users/' + enc(row.dataset.id);
-    const pop = $('.role-pop form', row), ban = $('[data-ban]', row), delTopics = $('[data-delete-topics]', row);
+    const pop = $('.role-pop form', row), ban = $('[data-ban]', row), delTopics = $('[data-delete-topics]', row), delAll = $('[data-delete-all]', row);
     if (pop) pop.onsubmit = async e => {
       e.preventDefault();
       // Отправляем только роли, которыми вы управляете; более высокие сервер сохранит сам.
@@ -3250,6 +3262,15 @@ async function viewUsers(query = '') {
       let res = null;
       if (await act(delTopics, async () => { res = await api('POST', url + '/delete-topics', {}); }, '')) {
         toast(`Удалено тем: ${res ? res.deletedTopics : 0}`, 'ok');
+        again();
+      }
+    };
+    if (delAll) delAll.onclick = async () => {
+      if (!confirm('Удалить ВСЁ от этого игрока?\nБудут удалены: темы, сообщения, тикеты поддержки, медиа-заявки, заказы/приветы/жалобы на радио и файлы. Это действие нельзя отменить.')) return;
+      let res = null;
+      if (await act(delAll, async () => { res = await api('POST', url + '/delete-all', {}); }, '')) {
+        const r = res || {};
+        toast(`Удалено: ${r.totalDeleted || 0} (тем: ${r.deletedTopics || 0}, сообщений: ${r.deletedPosts || 0}, тикетов: ${r.deletedTickets || 0})`, 'ok');
         again();
       }
     };
@@ -3914,8 +3935,12 @@ async function viewRadio() {
     <section class="panel radio-intro">
       <div class="radio-cover-backdrop" id="radioCoverBackdrop" aria-hidden="true"><img id="radioCoverBackdropImage" alt=""></div>
       <div class="radio-winter-snow" aria-hidden="true"></div>
+      <div class="radio-vibe-float-layer" id="radioVibeFloatLayer" aria-hidden="true"></div>
       <div class="radio-intro-copy">
-        <span class="radio-eyebrow" id="radioHeroEyebrow">${radioIcon('signal')} ${winterActive ? 'PODOLSK RP <i></i> ❄ ЗИМНИЙ ВАЙБ' : player.activeShow ? `PODOLSK RP <i></i> ${esc(player.activeShow.title)}` : 'PODOLSK RP <i></i> RADIO'}</span>
+        <div class="radio-fm-strip">
+          <span class="radio-fm-badge"><span class="radio-eq-mini" aria-hidden="true"><i></i><i></i><i></i></span> 104.7 FM · ПОДОЛЬСК</span>
+          <span class="radio-eyebrow" id="radioHeroEyebrow">${radioIcon('signal')} ${winterActive ? 'PODOLSK RP <i></i> ❄ ЗИМНИЙ ВАЙБ' : player.activeShow ? `PODOLSK RP <i></i> ${esc(player.activeShow.title)}` : 'PODOLSK RP <i></i> RADIO'}</span>
+        </div>
         <h1 id="radioHeroTitle">${winterActive ? 'Зимний вайб.<br><em>Новогодний эфир.</em>' : 'Твоя волна.<br><em>Твой Подольск.</em>'}</h1>
         <p id="radioHeroSubtitle">${winterActive ? 'Праздничный музыкальный блок с особыми джинглами и зимней атмосферой города.' : 'Выбирай трек, передавай приветы и лови настроение города — музыка звучит без перезагрузок.'}</p>
         <div class="radio-hero-meta"><span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : winterActive && player.track ? '❄ ЗИМНИЙ ВАЙБ В ЭФИРЕ' : player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span><span class="radio-listener-stat"><i></i><b id="radioListenerCountHome">${radioListenerLabel(player.listenerCount)}</b></span></div>
@@ -3928,17 +3953,41 @@ async function viewRadio() {
           </label>
           <button type="button" class="sm radio-hero-greet-btn" id="radioHeroGreetBtn">${radioIcon('spark')} <span>Привет в эфир</span></button>
         </div>
+        <div class="radio-vibe-bar" aria-label="Реакции на эфир">
+          <span class="radio-vibe-lbl">Вайб эфира:</span>
+          <button type="button" class="radio-vibe-btn" data-radio-vibe="🔥">🔥 <span>Огонь</span> <b data-vibe-cnt>0</b></button>
+          <button type="button" class="radio-vibe-btn" data-radio-vibe="❤️">❤️ <span>Любовь</span> <b data-vibe-cnt>0</b></button>
+          <button type="button" class="radio-vibe-btn" data-radio-vibe="❄️">❄️ <span>Зима</span> <b data-vibe-cnt>0</b></button>
+          <button type="button" class="radio-vibe-btn" data-radio-vibe="🎉">🎉 <span>Топ</span> <b data-vibe-cnt>0</b></button>
+        </div>
+        <div class="radio-hero-moods" aria-label="Атмосфера волны">
+          <span class="radio-vibe-lbl">Атмосфера:</span>
+          ${['auto', 'ny2027', 'holiday', 'drive', 'lofi', 'party'].map(key => {
+            const info = moodMeta[key];
+            return info ? `<button type="button" class="radio-hero-mood-pill ${activeMood === key ? 'is-active' : ''}" data-hero-mood="${key}">${info.icon} ${info.label}</button>` : '';
+          }).join('')}
+        </div>
         <div class="radio-progress-wrap" id="radioProgressWrap">
           <span class="radio-progress-time" id="radioTimeElapsed">0:00</span>
           <div class="radio-progress-track" aria-label="Прогресс композиции"><div class="radio-progress-fill" id="radioProgressFill"></div><span class="radio-progress-thumb" id="radioProgressThumb"></span></div>
           <span class="radio-progress-time" id="radioTimeTotal">${player.track && player.track.durationMs ? formatRadioClock(player.track.durationMs) : '--:--'}</span>
         </div>
-        <canvas id="radioVisualizerCanvas" width="480" height="52" class="radio-visualizer" aria-hidden="true"></canvas>
+        <canvas id="radioVisualizerCanvas" width="540" height="64" class="radio-visualizer" aria-hidden="true"></canvas>
       </div>
       <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
         <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
-        <div class="radio-vinyl-wrap"><div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div></div>
-        <span class="radio-stage-caption" id="radioStageCaption">${winterActive ? '<b>ЗИМНИЙ ВАЙБ</b><small>PODOLSK · NEW YEAR</small>' : '<b>PODOLSK</b><small>RADIO · ON AIR</small>'}</span>
+        <div class="radio-vinyl-wrap">
+          <div class="radio-vinyl-ring"></div>
+          <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div>
+        </div>
+        <svg class="radio-tonearm" viewBox="0 0 80 120" fill="none">
+          <circle cx="58" cy="18" r="12" fill="#1e293b" stroke="rgba(148,163,184,.5)" stroke-width="2"/>
+          <circle cx="58" cy="18" r="4.5" fill="#7dd3fc"/>
+          <path d="M58 18 L48 76 L32 96" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="24" y="92" width="14" height="20" rx="3" transform="rotate(28 31 102)" fill="#38bdf8"/>
+        </svg>
+        <div class="radio-stage-notes"><span>♪</span><span>♫</span><span>✦</span></div>
+        <span class="radio-stage-caption" id="radioStageCaption">${winterActive ? '<b>ЗИМНИЙ ВАЙБ</b><small>104.7 FM · NEW YEAR</small>' : '<b>PODOLSK</b><small>104.7 FM · ON AIR</small>'}</span>
       </div>
       <div class="radio-onair-grid">
         <article class="radio-onair-item radio-current-card" id="radioCurrentCard"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioCurrentSymbol">${radioIcon(currentIsAdvertisement ? 'megaphone' : currentIsJingle ? 'spark' : 'signal')}</span><span class="radio-onair-label" id="radioCurrentLabel">${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? currentIsJingle ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><i class="radio-onair-dot ${player.track ? 'is-live' : ''}" id="radioCurrentDot"></i></div><strong class="radio-current-title" id="radioCurrentTitle">${esc(player.track ? player.track.title : 'Ожидаем трек')}</strong><span class="radio-onair-detail" id="radioCurrentDetail">${esc(currentIsAdvertisement ? 'Рекламный ролик · тихая музыкальная подложка' : currentIsJingle ? 'Заставка перед композицией' : player.track && player.track.artist || 'Авто-Диджей')}</span></article>
@@ -3953,7 +4002,6 @@ async function viewRadio() {
     <div class="radio-tab-panel ${radioActiveTab === 'air' ? '' : 'hidden'}" data-radio-panel="air">
       ${queuePanel}
       <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
-      ${volumeControl}
     </div>
     <div class="radio-tab-panel ${radioActiveTab === 'community' ? '' : 'hidden'}" data-radio-panel="community">
       <div class="radio-community-grid">${greetingsPanel}${schedulePanel}</div>
@@ -4449,11 +4497,41 @@ async function viewRadio() {
       if (page) page.dataset.radioMood = mood;
       initRadioAtmosphereFx(mood);
       $$('.radio-mood-btn[data-radio-mood]', content).forEach(b => b.classList.toggle('active', b === btn));
+      $$('.radio-hero-mood-pill[data-hero-mood]', content).forEach(b => b.classList.toggle('is-active', b.dataset.heroMood === mood));
       toast('Атмосфера плеера обновлена', 'ok');
     } catch (err) {
       toast(err.message || 'Не удалось сменить атмосферу', 'err');
     } finally {
       if (btn.isConnected) btn.disabled = false;
+    }
+  });
+  $$('.radio-vibe-btn[data-radio-vibe]', content).forEach(btn => btn.onclick = () => {
+    const emoji = btn.dataset.radioVibe || '🔥';
+    const cntEl = btn.querySelector('[data-vibe-cnt]');
+    if (cntEl) cntEl.textContent = String((Number(cntEl.textContent) || 0) + 1);
+    const layer = $('#radioVibeFloatLayer');
+    if (layer) {
+      for (let i = 0; i < 3; i++) {
+        const p = document.createElement('span');
+        p.className = 'radio-vibe-float';
+        p.textContent = emoji;
+        p.style.left = (16 + Math.random() * 68).toFixed(1) + '%';
+        p.style.setProperty('--dx', ((Math.random() - 0.5) * 60).toFixed(0) + 'px');
+        p.style.animationDelay = (i * 75) + 'ms';
+        layer.appendChild(p);
+        setTimeout(() => { if (p.parentNode) p.remove(); }, 1800);
+      }
+    }
+  });
+  $$('.radio-hero-mood-pill[data-hero-mood]', content).forEach(btn => btn.onclick = async () => {
+    const mood = btn.dataset.heroMood || 'auto';
+    const page = $('.radio-page');
+    if (page) page.dataset.radioMood = mood;
+    initRadioAtmosphereFx(mood);
+    $$('.radio-hero-mood-pill[data-hero-mood]', content).forEach(b => b.classList.toggle('is-active', b === btn));
+    $$('.radio-mood-btn[data-radio-mood]', content).forEach(b => b.classList.toggle('active', b.dataset.radioMood === mood));
+    if (canManageRadio && !DEMO) {
+      try { await api('POST', '/radio/player/mood', { mood }); } catch {}
     }
   });
   const announceForm = $('#radioAnnounceForm');

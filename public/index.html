@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@700&amp;family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Playfair+Display:ital,wght@0,700;1,600&amp;family=Rubik:wght@600;700&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="2cd1d1326198ac7b===
+  <style data-stitch-css-vh="b88a6181232365f6===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -2391,6 +2391,7 @@ button.primary:hover:not(:disabled) {
 }
 .sup-item {
   width: 100%;
+  flex-shrink: 0;
   text-align: left;
   padding: 13px 15px;
   border-radius: 12px;
@@ -4137,7 +4138,56 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 .radio-progress-track { position:relative; flex:1; height:6px; border-radius:999px; background:rgba(255,255,255,.12); overflow:visible; }
 .radio-progress-fill { width:0%; height:100%; border-radius:999px; background:linear-gradient(90deg,#38bdf8,#818cf8,#c084fc); transition:width .25s linear; }
 .radio-progress-thumb { position:absolute; top:50%; left:0%; width:12px; height:12px; border-radius:50%; background:#fff; box-shadow:0 0 10px rgba(125,211,252,.85); transform:translate(-50%,-50%); transition:left .25s linear; pointer-events:none; }
-.radio-page-v2 .radio-visualizer { width:min(100%,480px); margin-top:12px; }
+.radio-page-v2 .radio-visualizer { width:min(100%,540px); height:64px; margin-top:14px; border:0; border-radius:0; background:transparent; padding:0; }
+.radio-fm-strip { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; }
+.radio-fm-badge { display:inline-flex; align-items:center; gap:7px; padding:5px 11px; border-radius:999px; border:1px solid rgba(124,236,255,.35); background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(139,92,246,.16)); color:#e0f2fe; font:800 10.5px/1 var(--font); letter-spacing:.12em; text-transform:uppercase; box-shadow:0 4px 16px rgba(56,189,248,.18); }
+.radio-eq-mini { display:inline-flex; align-items:flex-end; gap:2px; height:11px; }
+.radio-eq-mini i { display:block; width:2.5px; border-radius:2px; background:#38bdf8; height:4px; animation:radioEqBar .9s ease-in-out infinite alternate; }
+.radio-eq-mini i:nth-child(2) { animation-delay:.22s; height:9px; background:#818cf8; }
+.radio-eq-mini i:nth-child(3) { animation-delay:.44s; height:6px; background:#c084fc; }
+@keyframes radioEqBar { from { transform:scaleY(.35); } to { transform:scaleY(1); } }
+
+.radio-page-v2 .radio-stage { min-height:280px; }
+.radio-page-v2 .radio-vinyl-wrap { position:relative; width:min(52vw,224px); }
+.radio-page-v2 .radio-stage .orbit-one { width:282px; }
+.radio-page-v2 .radio-stage .orbit-two { width:234px; }
+.radio-vinyl-ring { position:absolute; inset:-10px; border-radius:50%; background:conic-gradient(from 0deg,rgba(56,189,248,.55),rgba(168,85,247,.5),rgba(236,72,153,.45),rgba(56,189,248,.55)); filter:blur(10px); opacity:.35; transition:opacity .4s; pointer-events:none; animation:radioOrbit 9s linear infinite; }
+.radio-stage.is-playing .radio-vinyl-ring { opacity:.82; }
+.radio-tonearm { position:absolute; top:14px; right:18px; width:74px; height:116px; transform-origin:56px 18px; transform:rotate(-26deg); transition:transform .55s cubic-bezier(.22,1,.36,1); pointer-events:none; z-index:4; filter:drop-shadow(0 8px 14px rgba(0,0,0,.55)); }
+.radio-stage.is-playing .radio-tonearm { transform:rotate(4deg); }
+.radio-stage-notes { position:absolute; inset:0; pointer-events:none; overflow:visible; }
+.radio-stage-notes span { position:absolute; font-size:15px; opacity:0; color:#7dd3fc; text-shadow:0 0 12px rgba(56,189,248,.65); }
+.radio-stage.is-playing .radio-stage-notes span { animation:radioNoteRise 3.6s ease-out infinite; }
+.radio-stage.is-playing .radio-stage-notes span:nth-child(1) { left:16%; bottom:24%; animation-delay:0s; }
+.radio-stage.is-playing .radio-stage-notes span:nth-child(2) { right:14%; bottom:32%; animation-delay:1.2s; color:#c084fc; }
+.radio-stage.is-playing .radio-stage-notes span:nth-child(3) { left:28%; bottom:14%; animation-delay:2.3s; color:#fbbf24; }
+@keyframes radioNoteRise {
+  0% { opacity:0; transform:translateY(8px) scale(.7) rotate(-8deg); }
+  25% { opacity:.9; }
+  100% { opacity:0; transform:translateY(-64px) scale(1.15) rotate(12deg); }
+}
+
+.radio-vibe-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:14px; }
+.radio-vibe-lbl { font:800 10px/1 var(--font); letter-spacing:.1em; text-transform:uppercase; color:#9ba9d0; margin-right:2px; }
+.radio-vibe-btn { display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 11px; border-radius:999px; border:1px solid rgba(185,199,245,.18); background:rgba(255,255,255,.05); color:#eef3ff; font:700 11.5px var(--font); cursor:pointer; transition:transform .14s ease,border-color .16s ease,background .16s ease; }
+.radio-vibe-btn:hover { transform:translateY(-1px); border-color:rgba(124,236,255,.45); background:rgba(124,236,255,.12); }
+.radio-vibe-btn:active { transform:scale(.94); }
+.radio-vibe-btn b { font-size:10.5px; color:#93c5fd; font-variant-numeric:tabular-nums; }
+.radio-vibe-float-layer { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:6; }
+.radio-vibe-float { position:absolute; bottom:18px; font-size:22px; pointer-events:none; filter:drop-shadow(0 4px 12px rgba(0,0,0,.45)); animation:radioVibeFloat 1.55s cubic-bezier(.16,1,.3,1) forwards; }
+@keyframes radioVibeFloat {
+  0% { opacity:0; transform:translateY(0) scale(.6); }
+  18% { opacity:1; transform:translateY(-24px) scale(1.18); }
+  100% { opacity:0; transform:translateY(-170px) scale(.9) translateX(var(--dx, 14px)); }
+}
+
+.radio-hero-moods { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px; }
+.radio-hero-mood-pill { height:27px; padding:0 10px; border-radius:999px; border:1px solid rgba(185,199,245,.16); background:rgba(10,16,32,.45); color:#cbd5e1; font:700 11px var(--font); cursor:pointer; transition:border-color .15s,background .15s,color .15s,transform .14s; }
+.radio-hero-mood-pill:hover { color:#fff; border-color:rgba(124,236,255,.45); transform:translateY(-1px); }
+.radio-hero-mood-pill.is-active { border-color:rgba(56,189,248,.6); background:linear-gradient(135deg,rgba(56,189,248,.24),rgba(139,92,246,.24)); color:#fff; box-shadow:0 4px 14px rgba(56,189,248,.22); }
+
+.radio-page-v2 .panel:not(.radio-intro) { background:linear-gradient(180deg,color-mix(in srgb,var(--surface-2) 60%,var(--surface)),var(--surface)); border-color:color-mix(in srgb,var(--accent) 16%,var(--border)); box-shadow:0 14px 36px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.04); }
+.radio-page-v2 .radio-current-card { border-color:rgba(56,189,248,.34); background:linear-gradient(120deg,rgba(56,189,248,.14),rgba(139,92,246,.08),rgba(255,255,255,.03)); }
 .radio-winter-pill-sm { display:inline-block; margin-left:4px; font-size:11px; color:#7dd3fc; }
 .radio-footer { position:relative; overflow:hidden; }
 .radio-footer-progress { position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.08); pointer-events:none; }
@@ -6715,6 +6765,7 @@ button.primary:hover:not(:disabled) {
 }
 .sup-item {
   width: 100%;
+  flex-shrink: 0;
   text-align: left;
   padding: 13px 15px;
   border-radius: 12px;
@@ -8461,7 +8512,56 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 .radio-progress-track { position:relative; flex:1; height:6px; border-radius:999px; background:rgba(255,255,255,.12); overflow:visible; }
 .radio-progress-fill { width:0%; height:100%; border-radius:999px; background:linear-gradient(90deg,#38bdf8,#818cf8,#c084fc); transition:width .25s linear; }
 .radio-progress-thumb { position:absolute; top:50%; left:0%; width:12px; height:12px; border-radius:50%; background:#fff; box-shadow:0 0 10px rgba(125,211,252,.85); transform:translate(-50%,-50%); transition:left .25s linear; pointer-events:none; }
-.radio-page-v2 .radio-visualizer { width:min(100%,480px); margin-top:12px; }
+.radio-page-v2 .radio-visualizer { width:min(100%,540px); height:64px; margin-top:14px; border:0; border-radius:0; background:transparent; padding:0; }
+.radio-fm-strip { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; }
+.radio-fm-badge { display:inline-flex; align-items:center; gap:7px; padding:5px 11px; border-radius:999px; border:1px solid rgba(124,236,255,.35); background:linear-gradient(135deg,rgba(56,189,248,.16),rgba(139,92,246,.16)); color:#e0f2fe; font:800 10.5px/1 var(--font); letter-spacing:.12em; text-transform:uppercase; box-shadow:0 4px 16px rgba(56,189,248,.18); }
+.radio-eq-mini { display:inline-flex; align-items:flex-end; gap:2px; height:11px; }
+.radio-eq-mini i { display:block; width:2.5px; border-radius:2px; background:#38bdf8; height:4px; animation:radioEqBar .9s ease-in-out infinite alternate; }
+.radio-eq-mini i:nth-child(2) { animation-delay:.22s; height:9px; background:#818cf8; }
+.radio-eq-mini i:nth-child(3) { animation-delay:.44s; height:6px; background:#c084fc; }
+@keyframes radioEqBar { from { transform:scaleY(.35); } to { transform:scaleY(1); } }
+
+.radio-page-v2 .radio-stage { min-height:280px; }
+.radio-page-v2 .radio-vinyl-wrap { position:relative; width:min(52vw,224px); }
+.radio-page-v2 .radio-stage .orbit-one { width:282px; }
+.radio-page-v2 .radio-stage .orbit-two { width:234px; }
+.radio-vinyl-ring { position:absolute; inset:-10px; border-radius:50%; background:conic-gradient(from 0deg,rgba(56,189,248,.55),rgba(168,85,247,.5),rgba(236,72,153,.45),rgba(56,189,248,.55)); filter:blur(10px); opacity:.35; transition:opacity .4s; pointer-events:none; animation:radioOrbit 9s linear infinite; }
+.radio-stage.is-playing .radio-vinyl-ring { opacity:.82; }
+.radio-tonearm { position:absolute; top:14px; right:18px; width:74px; height:116px; transform-origin:56px 18px; transform:rotate(-26deg); transition:transform .55s cubic-bezier(.22,1,.36,1); pointer-events:none; z-index:4; filter:drop-shadow(0 8px 14px rgba(0,0,0,.55)); }
+.radio-stage.is-playing .radio-tonearm { transform:rotate(4deg); }
+.radio-stage-notes { position:absolute; inset:0; pointer-events:none; overflow:visible; }
+.radio-stage-notes span { position:absolute; font-size:15px; opacity:0; color:#7dd3fc; text-shadow:0 0 12px rgba(56,189,248,.65); }
+.radio-stage.is-playing .radio-stage-notes span { animation:radioNoteRise 3.6s ease-out infinite; }
+.radio-stage.is-playing .radio-stage-notes span:nth-child(1) { left:16%; bottom:24%; animation-delay:0s; }
+.radio-stage.is-playing .radio-stage-notes span:nth-child(2) { right:14%; bottom:32%; animation-delay:1.2s; color:#c084fc; }
+.radio-stage.is-playing .radio-stage-notes span:nth-child(3) { left:28%; bottom:14%; animation-delay:2.3s; color:#fbbf24; }
+@keyframes radioNoteRise {
+  0% { opacity:0; transform:translateY(8px) scale(.7) rotate(-8deg); }
+  25% { opacity:.9; }
+  100% { opacity:0; transform:translateY(-64px) scale(1.15) rotate(12deg); }
+}
+
+.radio-vibe-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:14px; }
+.radio-vibe-lbl { font:800 10px/1 var(--font); letter-spacing:.1em; text-transform:uppercase; color:#9ba9d0; margin-right:2px; }
+.radio-vibe-btn { display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 11px; border-radius:999px; border:1px solid rgba(185,199,245,.18); background:rgba(255,255,255,.05); color:#eef3ff; font:700 11.5px var(--font); cursor:pointer; transition:transform .14s ease,border-color .16s ease,background .16s ease; }
+.radio-vibe-btn:hover { transform:translateY(-1px); border-color:rgba(124,236,255,.45); background:rgba(124,236,255,.12); }
+.radio-vibe-btn:active { transform:scale(.94); }
+.radio-vibe-btn b { font-size:10.5px; color:#93c5fd; font-variant-numeric:tabular-nums; }
+.radio-vibe-float-layer { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:6; }
+.radio-vibe-float { position:absolute; bottom:18px; font-size:22px; pointer-events:none; filter:drop-shadow(0 4px 12px rgba(0,0,0,.45)); animation:radioVibeFloat 1.55s cubic-bezier(.16,1,.3,1) forwards; }
+@keyframes radioVibeFloat {
+  0% { opacity:0; transform:translateY(0) scale(.6); }
+  18% { opacity:1; transform:translateY(-24px) scale(1.18); }
+  100% { opacity:0; transform:translateY(-170px) scale(.9) translateX(var(--dx, 14px)); }
+}
+
+.radio-hero-moods { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px; }
+.radio-hero-mood-pill { height:27px; padding:0 10px; border-radius:999px; border:1px solid rgba(185,199,245,.16); background:rgba(10,16,32,.45); color:#cbd5e1; font:700 11px var(--font); cursor:pointer; transition:border-color .15s,background .15s,color .15s,transform .14s; }
+.radio-hero-mood-pill:hover { color:#fff; border-color:rgba(124,236,255,.45); transform:translateY(-1px); }
+.radio-hero-mood-pill.is-active { border-color:rgba(56,189,248,.6); background:linear-gradient(135deg,rgba(56,189,248,.24),rgba(139,92,246,.24)); color:#fff; box-shadow:0 4px 14px rgba(56,189,248,.22); }
+
+.radio-page-v2 .panel:not(.radio-intro) { background:linear-gradient(180deg,color-mix(in srgb,var(--surface-2) 60%,var(--surface)),var(--surface)); border-color:color-mix(in srgb,var(--accent) 16%,var(--border)); box-shadow:0 14px 36px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.04); }
+.radio-page-v2 .radio-current-card { border-color:rgba(56,189,248,.34); background:linear-gradient(120deg,rgba(56,189,248,.14),rgba(139,92,246,.08),rgba(255,255,255,.03)); }
 .radio-winter-pill-sm { display:inline-block; margin-left:4px; font-size:11px; color:#7dd3fc; }
 .radio-footer { position:relative; overflow:hidden; }
 .radio-footer-progress { position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(255,255,255,.08); pointer-events:none; }
@@ -8894,8 +8994,8 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 
 <script src="legal.js"></script>
 <script src="rules.js"></script>
-<script src="core.js"></script>
-<script src="app.js?v=winter-6"></script>
+<script src="core.js?v=winter-8"></script>
+<script src="app.js?v=winter-8"></script>
 
 <script>
 (function() {
