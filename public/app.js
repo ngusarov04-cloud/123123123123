@@ -62,7 +62,7 @@ function formatMessage(value) {
 }
 const enc = encodeURIComponent;
 let me = null, meta = { roles: [], prefixes: [], perms: {}, site: {} };
-const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, peers: new Map(),
+const radioVoice = { mode: 'idle', sessionId: '', peerId: '', stream: null, rawStream: null, micCtx: null, voiceOutCtx: null, voiceOutGain: null, peers: new Map(),
   pollTimer: 0, heartbeatTimer: 0, pollBusy: false, joining: false, joinRetryAt: 0,
   remoteStream: null, pendingCandidates: [], voiceActive: false };
 const radioLiveUi = { timer: 0, busy: false, advertisementBusy: false };
@@ -72,6 +72,7 @@ let radioIdentityLoaded = false, radioPlaybackEnabled = false, radioHostSubTab =
 const radioPlayerUi = { busy: false, pendingRefresh: false, trackId: '', unlocked: false, playbackBlocked: false, live: null, state: null, syncedAt: 0, progressTimer: 0, volume: 0.7,
   volumeEditing: false, volumeSaving: 0, volumeSave: Promise.resolve(), volumeEditRevision: 0,
   localVolume: 1, crossfadeTimer: 0, crossfadeFrame: 0, fade: null, historyKey: '', resumeTimer: 0,
+  switchSeq: 0, endRetryTimer: 0, trackEndTimer: 0,
   watchdogKey: '', watchdogLastTime: 0, watchdogLastProgressAt: 0, watchdogWaitingAt: 0, skipRequestedKey: '' };
 const ICON_DS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.3 4.4A19 19 0 0 0 15.5 3l-.3.6a14 14 0 0 1 4.4 1.4 15 15 0 0 0-3.3-1 15.6 15.6 0 0 0-4.6 0 15 15 0 0 0-3.3 1A14 14 0 0 1 8.8 3.6L8.5 3A19 19 0 0 0 3.7 4.4 19.5 19.5 0 0 0 .1 19a19.3 19.3 0 0 0 5.9 3l.7-1.4a12 12 0 0 1-1.9-.9l.5-.4a13.5 13.5 0 0 0 13.4 0l.5.4a12 12 0 0 1-1.9.9l.7 1.4a19.3 19.3 0 0 0 5.9-3 19.5 19.5 0 0 0-3.6-14.6ZM8 16c-.8 0-1.5-.7-1.5-1.6S7.2 12.8 8 12.8s1.5.7 1.5 1.6S8.8 16 8 16Zm8 0c-.8 0-1.5-.7-1.5-1.6s.7-1.6 1.5-1.6 1.5.7 1.5 1.6S16.8 16 16 16Z"/></svg>';
 const ICON_TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.2l-4.8-1.5c-1-.3-1.1-1 .2-1.5L20.5 2.9c.9-.3 1.7.2 1.4 1.4Z"/></svg>';
@@ -482,14 +483,15 @@ function closeRadioPeer(peerId) {
 function showRadioRemoteAudio() {
   const target = $('#radioRemoteAudio');
   if (!target || !radioVoice.remoteStream) return;
+  const voiceVol = radioVoiceVolume();
   const existing = $('audio', target);
   if (existing && existing.srcObject === radioVoice.remoteStream) {
     if (!radioAutoPlayAllowed()) {
       existing.pause();
       existing.volume = 0;
-    } else if (existing.paused) {
-      existing.volume = radioMusicVolume();
-      existing.play().catch(() => $('#radioEnableSound')?.classList.remove('hidden'));
+    } else {
+      existing.volume = voiceVol;
+      if (existing.paused) existing.play().catch(() => $('#radioEnableSound')?.classList.remove('hidden'));
     }
     return;
   }
@@ -498,12 +500,33 @@ function showRadioRemoteAudio() {
   audio.className = 'radio-voice-player'; audio.controls = false;
   audio.setAttribute('aria-label', 'Голос ведущего'); audio.srcObject = radioVoice.remoteStream;
   target.appendChild(audio);
+  if (radioVoice.voiceOutCtx) {
+    try { radioVoice.voiceOutCtx.close(); } catch {}
+    radioVoice.voiceOutCtx = null;
+    radioVoice.voiceOutGain = null;
+  }
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      const ctx = new Ctx();
+      const src = ctx.createMediaStreamSource(radioVoice.remoteStream);
+      const gain = ctx.createGain();
+      gain.gain.value = voiceVol > 0 ? 1.85 : 0;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      radioVoice.voiceOutCtx = ctx;
+      radioVoice.voiceOutGain = gain;
+      audio.muted = true;
+    }
+  } catch {
+    audio.muted = false;
+  }
   if (!radioAutoPlayAllowed()) {
     audio.pause();
     audio.volume = 0;
     return;
   }
-  audio.volume = radioMusicVolume();
+  audio.volume = voiceVol;
   audio.play().catch(() => {
     const status = $('#radioLiveStatus');
     const enable = $('#radioEnableSound');
@@ -1218,10 +1241,14 @@ function initRadioVisualizer() {
       const bh = Math.max(4, Math.round(norm * (h - 6)));
       const x = i * (barW + gap);
       const y = h - bh;
+      const pageStyle = getComputedStyle(document.querySelector('.radio-page') || document.documentElement);
+      const eqA = pageStyle.getPropertyValue('--eq-a').trim() || '#38bdf8';
+      const eqB = pageStyle.getPropertyValue('--eq-b').trim() || '#818cf8';
+      const eqC = pageStyle.getPropertyValue('--eq-c').trim() || 'rgba(192,132,252,.55)';
       const grad = ctx2d.createLinearGradient(0, y, 0, h);
-      grad.addColorStop(0, '#7dd3fc');
-      grad.addColorStop(0.5, '#818cf8');
-      grad.addColorStop(1, 'rgba(192,132,252,.45)');
+      grad.addColorStop(0, eqA);
+      grad.addColorStop(0.55, eqB);
+      grad.addColorStop(1, eqC);
       ctx2d.fillStyle = grad;
       ctx2d.beginPath();
       if (ctx2d.roundRect) ctx2d.roundRect(x, y, barW, bh, 3);
@@ -1251,7 +1278,21 @@ function applyRadioPlayerState(state) {
     if (radioPlaybackEnabled) playRadioSoundboardEffect(state.latestSoundboard.effect);
   }
   const page = $('.radio-page');
-  if (page && state && state.mood) page.dataset.radioMood = state.mood;
+  if (page && state && state.mood) {
+    if (page.dataset.radioMood !== state.mood) {
+      page.dataset.radioMood = state.mood;
+      initRadioAtmosphereFx(state.mood);
+    }
+    const heroMoodBadge = $('#radioHeroMoodBadge');
+    if (heroMoodBadge) {
+      const mLabels = {
+        auto: '✨ Авто-режим', ny2027: '🎆 Новый год 2027', holiday: '❄ Зимний вайб',
+        victory: '🎖 9 Мая · Салют', halloween: '🎃 Хэллоуин', love: '💖 Романтика',
+        party: '🔥 Клубный сет', lofi: '🌙 Ночной лоу-фай', drive: '⚡ Утренний драйв', chill: '🎧 Спокойный вечер'
+      };
+      heroMoodBadge.textContent = mLabels[state.mood] || mLabels.auto;
+    }
+  }
   if (!audio || !title) return;
   const previousTrack = radioPlayerUi.state && radioPlayerUi.state.track;
   radioPlayerUi.state = state;
@@ -1285,6 +1326,8 @@ function applyRadioPlayerState(state) {
     if (cover) { cover.removeAttribute('src'); cover.classList.add('hidden'); }
     clearTimeout(radioPlayerUi.crossfadeTimer);
     radioPlayerUi.crossfadeTimer = 0;
+    clearTimeout(radioPlayerUi.trackEndTimer);
+    radioPlayerUi.trackEndTimer = 0;
     if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
     if (radioPlayerUi.fade) {
       radioPlayerUi.fade.outgoing.pause();
@@ -1307,7 +1350,11 @@ function applyRadioPlayerState(state) {
   if (announcementTransition) {
     if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
     radioPlayerUi.crossfadeFrame = 0;
-    radioPlayerUi.fade = null;
+    if (radioPlayerUi.fade) {
+      radioPlayerUi.fade.outgoing.pause();
+      radioPlayerUi.fade.incoming.pause();
+      radioPlayerUi.fade = null;
+    }
     clearRadioNextAudio();
   }
   title.textContent = track.title;
@@ -1341,11 +1388,14 @@ function applyRadioPlayerState(state) {
   }
   const isNewPlayback = audio.dataset.trackId !== track.id || Number(audio.dataset.radioStartedAt) !== Number(state.startedAt);
   if (isNewPlayback) {
+    clearTimeout(radioPlayerUi.endRetryTimer);
+    radioPlayerUi.endRetryTimer = 0;
     clearTimeout(radioPlayerUi.crossfadeTimer);
     radioPlayerUi.crossfadeTimer = 0;
     if (radioPlayerUi.crossfadeFrame) cancelAnimationFrame(radioPlayerUi.crossfadeFrame);
     if (radioPlayerUi.fade) {
       radioPlayerUi.fade.outgoing.pause();
+      radioPlayerUi.fade.incoming.pause();
       radioPlayerUi.fade = null;
       radioPlayerUi.crossfadeFrame = 0;
     }
@@ -1385,6 +1435,9 @@ function applyRadioPlayerState(state) {
         if (enable) enable.classList.remove('hidden');
       });
     } else if (enable) enable.classList.remove('hidden');
+  } else if (audio.ended && radioAutoPlayAllowed()) {
+    clearTimeout(radioPlayerUi.endRetryTimer);
+    radioPlayerUi.endRetryTimer = setTimeout(refreshRadioPlayer, 450);
   } else if (audio.paused && !audio.ended && !radioPlayerUi.playbackBlocked && radioAutoPlayAllowed()) {
     audio.play().then(() => {
       radioPlayerUi.playbackBlocked = false;
@@ -1464,7 +1517,14 @@ function startRadioBackgroundSync() {
     audio.addEventListener('waiting', () => monitorRadioPlayback(audio, 'waiting'));
     audio.addEventListener('stalled', () => monitorRadioPlayback(audio, 'stalled'));
     audio.addEventListener('error', () => monitorRadioPlayback(audio, 'error'));
-    audio.addEventListener('ended', refreshRadioPlayer);
+    audio.addEventListener('ended', () => {
+      const finishedId = audio.dataset.trackId;
+      refreshRadioPlayer();
+      clearTimeout(radioPlayerUi.endRetryTimer);
+      radioPlayerUi.endRetryTimer = setTimeout(() => {
+        if (radioPlayerUi.trackId === finishedId) refreshRadioPlayer();
+      }, 450);
+    });
     audio.addEventListener('pause', reportRadioListening);
   });
   const enable = $('#radioEnableSound');
@@ -1758,13 +1818,37 @@ async function startRadioVoice() {
     toast('Браузер не поддерживает голосовой эфир', 'err'); return;
   }
   const button = $('#radioStartLive'); if (button) { button.disabled = true; button.textContent = 'Запрашиваем микрофон…'; }
-  let stream;
+  let rawStream, stream, micCtx = null;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
+    rawStream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, latency: { ideal: 0.02 } },
       video: false
     });
-    for (const track of stream.getAudioTracks()) {
+    stream = rawStream;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) {
+        micCtx = new Ctx();
+        const src = micCtx.createMediaStreamSource(rawStream);
+        const comp = micCtx.createDynamicsCompressor();
+        comp.threshold.value = -24;
+        comp.knee.value = 18;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.005;
+        comp.release.value = 0.15;
+        const gain = micCtx.createGain();
+        gain.gain.value = 2.2;
+        const dest = micCtx.createMediaStreamDestination();
+        src.connect(comp);
+        comp.connect(gain);
+        gain.connect(dest);
+        stream = dest.stream;
+      }
+    } catch {
+      if (micCtx) { try { micCtx.close(); } catch {} micCtx = null; }
+      stream = rawStream;
+    }
+    for (const track of [...rawStream.getAudioTracks(), ...stream.getAudioTracks()]) {
       track.enabled = false;
       track.addEventListener('ended', () => {
         if (radioVoice.mode !== 'host' || radioVoice.stream !== stream) return;
@@ -1773,11 +1857,15 @@ async function startRadioVoice() {
       });
     }
     const result = await api('POST', '/radio/live/start', {});
-    radioVoice.mode = 'host'; radioVoice.sessionId = result.sessionId; radioVoice.stream = stream; radioVoice.signalErrorShown = false;
+    radioVoice.mode = 'host'; radioVoice.sessionId = result.sessionId; radioVoice.stream = stream; radioVoice.rawStream = rawStream; radioVoice.micCtx = micCtx; radioVoice.signalErrorShown = false;
     startRadioTimers(); await viewRadio();
   } catch (error) {
     if (radioVoice.mode !== 'idle') await stopRadioVoice(true);
-    else if (stream) stream.getTracks().forEach(track => track.stop());
+    else {
+      if (micCtx) { try { micCtx.close(); } catch {} }
+      if (rawStream) rawStream.getTracks().forEach(track => track.stop());
+      if (stream && stream !== rawStream) stream.getTracks().forEach(track => track.stop());
+    }
     if (button) { button.disabled = false; button.textContent = 'Начать эфир'; }
     const messages = {
       NotAllowedError: 'Разрешите сайту доступ к микрофону в настройках браузера.',
@@ -1821,8 +1909,13 @@ async function stopRadioVoice(notifyServer = true) {
   }
   for (const id of radioVoice.peers.keys()) closeRadioPeer(id);
   if (radioVoice.stream) radioVoice.stream.getTracks().forEach(track => track.stop());
-  radioVoice.remoteStream = null; radioVoice.mode = 'idle'; radioVoice.voiceActive = false; applyRadioMusicVolume();
-  radioVoice.sessionId = ''; radioVoice.peerId = ''; radioVoice.stream = null; radioVoice.signalErrorShown = false; radioVoice.pendingCandidates = [];
+  if (radioVoice.rawStream) radioVoice.rawStream.getTracks().forEach(track => track.stop());
+  if (radioVoice.micCtx) { try { radioVoice.micCtx.close(); } catch {} }
+  if (radioVoice.voiceOutCtx) { try { radioVoice.voiceOutCtx.close(); } catch {} }
+  radioVoice.remoteStream = null; radioVoice.mode = 'idle'; radioVoice.voiceActive = false;
+  radioVoice.micCtx = null; radioVoice.voiceOutCtx = null; radioVoice.voiceOutGain = null;
+  applyRadioMusicVolume();
+  radioVoice.sessionId = ''; radioVoice.peerId = ''; radioVoice.stream = null; radioVoice.rawStream = null; radioVoice.signalErrorShown = false; radioVoice.pendingCandidates = [];
   radioVoice.joining = false;
   const target = $('#radioRemoteAudio'); if (target) target.innerHTML = '';
   return stopped;
@@ -3962,10 +4055,12 @@ async function viewRadio() {
         </div>
         <div class="radio-hero-moods" aria-label="Атмосфера волны">
           <span class="radio-vibe-lbl">Атмосфера:</span>
-          ${['auto', 'ny2027', 'holiday', 'drive', 'lofi', 'party'].map(key => {
-            const info = moodMeta[key];
-            return info ? `<button type="button" class="radio-hero-mood-pill ${activeMood === key ? 'is-active' : ''}" data-hero-mood="${key}">${info.icon} ${info.label}</button>` : '';
-          }).join('')}
+          ${canHostRadio
+            ? ['auto', 'ny2027', 'holiday', 'victory', 'halloween', 'love', 'party'].map(key => {
+                const info = moodMeta[key];
+                return info ? `<button type="button" class="radio-hero-mood-pill ${activeMood === key ? 'is-active' : ''}" data-hero-mood="${key}">${info.icon} ${info.label}</button>` : '';
+              }).join('')
+            : `<span class="radio-hero-mood-readonly" id="radioHeroMoodBadge">${(moodMeta[activeMood] || moodMeta.auto).icon} ${(moodMeta[activeMood] || moodMeta.auto).label}</span>`}
         </div>
         <div class="radio-progress-wrap" id="radioProgressWrap">
           <span class="radio-progress-time" id="radioTimeElapsed">0:00</span>
@@ -3977,6 +4072,12 @@ async function viewRadio() {
       <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
         <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
         <div class="radio-vinyl-wrap">
+          <svg class="radio-santa-hat" viewBox="0 0 120 96" fill="none" aria-hidden="true">
+            <path d="M18 70 C24 28, 56 12, 92 24 C102 28, 108 38, 104 46 C94 42, 82 46, 78 58 L20 74 Z" fill="#dc2626"/>
+            <path d="M22 68 C32 32, 60 18, 92 26" stroke="#ef4444" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+            <rect x="10" y="64" width="76" height="18" rx="9" transform="rotate(-12 48 73)" fill="#f8fafc"/>
+            <circle cx="104" cy="43" r="11" fill="#ffffff"/>
+          </svg>
           <div class="radio-vinyl-ring"></div>
           <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div>
         </div>
@@ -4524,14 +4625,16 @@ async function viewRadio() {
     }
   });
   $$('.radio-hero-mood-pill[data-hero-mood]', content).forEach(btn => btn.onclick = async () => {
+    if (!canHostRadio) return;
     const mood = btn.dataset.heroMood || 'auto';
     const page = $('.radio-page');
     if (page) page.dataset.radioMood = mood;
     initRadioAtmosphereFx(mood);
     $$('.radio-hero-mood-pill[data-hero-mood]', content).forEach(b => b.classList.toggle('is-active', b === btn));
     $$('.radio-mood-btn[data-radio-mood]', content).forEach(b => b.classList.toggle('active', b.dataset.radioMood === mood));
-    if (canManageRadio && !DEMO) {
-      try { await api('POST', '/radio/player/mood', { mood }); } catch {}
+    if (!DEMO) {
+      try { await api('POST', '/radio/player/mood', { mood }); toast('Атмосфера эфира обновлена', 'ok'); }
+      catch (err) { toast(err.message || 'Не удалось сменить атмосферу', 'err'); }
     }
   });
   const announceForm = $('#radioAnnounceForm');
