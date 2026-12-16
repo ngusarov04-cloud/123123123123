@@ -4922,10 +4922,10 @@ async function viewRadio() {
 
 /* ---------- правила сервера ---------- */
 function punClass(p) {
-  if (/Бан|Кик/.test(p)) return 'p-ban';
-  if (/Увал|Снятие/.test(p)) return 'p-fire';
-  if (/Деморган|КПЗ/i.test(p)) return 'p-kpz';
-  if (/Мут/.test(p)) return 'p-mute';
+  if (/PermBan|\bBan\b|\bKick\b|Бан|Кик/i.test(p)) return 'p-ban';
+  if (/Увал|Снятие/i.test(p)) return 'p-fire';
+  if (/Demorgan|Деморган|КПЗ/i.test(p)) return 'p-kpz';
+  if (/\bMute\b|Мут/i.test(p)) return 'p-mute';
   return 'p-warn';
 }
 function hl(text, q) {
