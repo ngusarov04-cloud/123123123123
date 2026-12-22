@@ -151,8 +151,10 @@
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 16;
+  const MIG = 17;
   const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Ведущий радио', emoji: '🎙️', color: '#bc8cff', rank: 55, perms: [] };
+  const OBZVON_HOST_ROLE = { id: 'obzvon_host', name: 'Проводящий обзвон', emoji: '🎙️', color: '#a855f7', rank: 6, perms: [] };
+  const OBZVON_CANDIDATE_ROLE = { id: 'obzvon_candidate', name: 'Обзваниваемый', emoji: '🦕', color: '#22d3ee', rank: 5, perms: [] };
   const LEADER_RECRUITMENT_SECTION = {
     id: 'leader-recruitment', cat: 'Организации', order: 65, icon: '👑', title: 'Набор на лидера',
     desc: 'Открытый набор руководителей фракций и организаций — темы видны всем участникам',
@@ -185,6 +187,8 @@
     db.site = Object.assign({}, DEFAULT_SITE, db.site || {});
     if (!db.roles.some(r => r.id === 'webdev')) db.roles.push(JSON.parse(JSON.stringify(WEBDEV_ROLE)));
     if (!db.roles.some(r => r.id === RADIO_HOST_ROLE.id)) db.roles.push(JSON.parse(JSON.stringify(RADIO_HOST_ROLE)));
+    if (!db.roles.some(r => r.id === OBZVON_HOST_ROLE.id)) db.roles.push(JSON.parse(JSON.stringify(OBZVON_HOST_ROLE)));
+    if (!db.roles.some(r => r.id === OBZVON_CANDIDATE_ROLE.id)) db.roles.push(JSON.parse(JSON.stringify(OBZVON_CANDIDATE_ROLE)));
     const wd = db.roles.find(r => r.id === 'webdev');
     if (wd && !(wd.perms || []).includes('notify')) wd.perms = (wd.perms || []).concat('notify');
     if (wd && !(wd.perms || []).includes('mediaReview')) wd.perms = (wd.perms || []).concat('mediaReview');
@@ -222,6 +226,7 @@
     if (!Array.isArray(db.radioHistory)) db.radioHistory = [];
     if (!Array.isArray(db.radioReports)) db.radioReports = [];
     if (!Array.isArray(db.radioSchedule)) db.radioSchedule = [];
+    if (!Array.isArray(db.obzvonSessions)) db.obzvonSessions = [];
     if (!db.radioAnnouncement || typeof db.radioAnnouncement !== 'object') db.radioAnnouncement = null;
     if (!db.radioSettings || typeof db.radioSettings !== 'object' || Array.isArray(db.radioSettings)) db.radioSettings = {};
     const radioVolume = Number(db.radioSettings.volume);
@@ -245,7 +250,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSchedule: [], radioAnnouncement: null, radioSettings: { volume: 0.7, mood: 'auto' }, discordRoleMap: {},
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSchedule: [], obzvonSessions: [], radioAnnouncement: null, radioSettings: { volume: 0.7, mood: 'auto' }, discordRoleMap: {},
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
@@ -256,7 +261,9 @@
         { id: 'helper', name: 'Хелпер', emoji: '✨', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
         { id: 'leader', name: 'Лидер', emoji: '🏅', color: '#bc8cff', rank: 30, perms: [] },
         { id: 'media', name: 'Создатель медиа', emoji: '🎥', color: '#ff7ab8', rank: 20, perms: [] },
-        { id: 'player', name: 'Игрок', emoji: '🎮', color: '#8b98a8', rank: 10, perms: [] }
+        { id: 'player', name: 'Игрок', emoji: '🎮', color: '#8b98a8', rank: 10, perms: [] },
+        JSON.parse(JSON.stringify(OBZVON_HOST_ROLE)),
+        JSON.parse(JSON.stringify(OBZVON_CANDIDATE_ROLE))
       ],
       prefixes: [
         { id: 'question', name: 'Вопрос', color: '#4a9eff', staffOnly: false },
@@ -303,7 +310,7 @@
     mk('rules', 'Важное обновление правил — ознакомьтесь с актуальной редакцией', 'Мы обновили формулировки и уточнили отдельные положения правил. Перед следующей игровой сессией загляните на страницу «Правила» и проверьте актуальную редакцию.\n\nЕсли заметили противоречие или хотите уточнить пункт — задайте вопрос в соответствующем разделе форума.', { pinned: true });
     LEADER_TOPICS.forEach((lt, idx) => mk(LEADERS_SECTION.id, lt.title, lt.content, { createdAt: t - (2 - idx * 0.1) * H, lastPostAt: t - (2 - idx * 0.1) * H }));
     if (opts.demo) {
-      const demo = [['owner', 'Владелец'], ['webdev', 'Web Developer'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['radiohost', 'Ведущий радио'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок']];
+      const demo = [['owner', 'Владелец'], ['webdev', 'Web Developer'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['radiohost', 'Ведущий радио'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок'], ['obzvon_host', 'Проводящий обзвон'], ['obzvon_candidate', 'Обзваниваемый']];
       demo.forEach(([r, n]) => { db.users['demo-' + r] = { id: 'demo-' + r, username: 'demo_' + r, displayName: n + ' (демо)', avatar: null, roleId: r, createdAt: t - 5 * 24 * H }; });
     }
     return db;
@@ -356,10 +363,14 @@
   const canMaint = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => MAINT_ROLES.includes(id));
   const canManageRadio = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes('webdev');
   const canHostRadio = (db, u) => canManageRadio(db, u) || !!u && !u.banned && roleIdsOf(db, u).includes(RADIO_HOST_ROLE.id);
+  const isObzvonHost = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes(OBZVON_HOST_ROLE.id);
+  const isObzvonCandidate = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes(OBZVON_CANDIDATE_ROLE.id);
 
   /** Публичные поля пользователя. Имя экранируется (защита в глубину). */
   function pubUser(db, u) {
     const role = highestRole(db, u);
+    const hostObzvon = isObzvonHost(db, u);
+    const candObzvon = isObzvonCandidate(db, u);
     return {
       id: u.id,
       name: escapeHtml(nameOf(u)),
@@ -376,7 +387,10 @@
       staff: !u.banned && isStaffUser(db, u),
       canMaintenance: canMaint(db, u),
       canManageRadio: canManageRadio(db, u),
-      canHostRadio: canHostRadio(db, u)
+      canHostRadio: canHostRadio(db, u),
+      canHostObzvon: hostObzvon,
+      isObzvonCandidate: candObzvon,
+      canAccessObzvon: hostObzvon || candObzvon
     };
   }
   const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: escapeHtml(db.site.maintenanceMsg || ''), maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
@@ -1364,6 +1378,90 @@
         reason ? `Администратор ${nameOf(me)} ограничил отправку обращений: ${reason}` : `Администратор ${nameOf(me)} ограничил отправку обращений в поддержку.`, '#/support');
       return { ok: true, userId: target.id, supportBanned: true };
     }
+    if (GET && p === '/obzvon/sessions') {
+      need(isObzvonHost(db, me), 403, 'Доступно только проводящим обзвон');
+      const sessions = (db.obzvonSessions || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      return { sessions };
+    }
+    if (method === 'POST' && p === '/obzvon/sessions') {
+      need(isObzvonHost(db, me), 403, 'Доступно только проводящим обзвон');
+      db.obzvonSessions = db.obzvonSessions || [];
+      const discordNick = sanitize(body.discordNick || '', 80);
+      need(discordNick.length >= 2, 400, 'Укажите ник кандидата в Discord');
+      const now = Date.now();
+      const rawId = typeof body.id === 'string' && /^[\w-]{2,40}$/.test(body.id) ? body.id : '';
+      let item = rawId ? db.obzvonSessions.find(s => s.id === rawId) : null;
+      const cleanMap = (obj, maxVal) => {
+        const out = {};
+        if (obj && typeof obj === 'object') {
+          Object.keys(obj).forEach(k => {
+            if (/^\d{1,2}$/.test(k)) {
+              const v = Number(obj[k]);
+              if (Number.isFinite(v)) out[k] = Math.max(0, Math.min(maxVal, Math.round(v)));
+            }
+          });
+        }
+        return out;
+      };
+      const cleanNotes = obj => {
+        const out = {};
+        if (obj && typeof obj === 'object') {
+          Object.keys(obj).forEach(k => {
+            if (/^\d{1,2}$/.test(k)) {
+              const val = sanitize(obj[k] || '', 500);
+              if (val) out[k] = val;
+            }
+          });
+        }
+        return out;
+      };
+      const prepChecks = {};
+      if (body.prepChecks && typeof body.prepChecks === 'object') {
+        Object.keys(body.prepChecks).forEach(k => { if (/^\d{1,2}$/.test(k) && body.prepChecks[k]) prepChecks[k] = true; });
+      }
+      const theoryScores = cleanMap(body.theoryScores, 1);
+      const situationalScores = cleanMap(body.situationalScores, 2);
+      const theoryTotal = Object.values(theoryScores).reduce((a, b) => a + b, 0);
+      const situationalTotal = Object.values(situationalScores).reduce((a, b) => a + b, 0);
+      const totalScore = theoryTotal + situationalTotal;
+      const verdict = totalScore >= 60 ? 'passed' : totalScore >= 50 ? 'review' : 'failed';
+      const payload = {
+        discordNick,
+        candidateName: sanitize(body.candidateName || '', 80),
+        prepChecks,
+        theoryScores,
+        theoryNotes: cleanNotes(body.theoryNotes),
+        situationalScores,
+        situationalNotes: cleanNotes(body.situationalNotes),
+        generalNotes: sanitize(body.generalNotes || '', 1500),
+        theoryTotal,
+        situationalTotal,
+        totalScore,
+        maxScore: 70,
+        verdict,
+        status: body.status === 'completed' ? 'completed' : 'in_progress',
+        hostId: me.id,
+        hostName: nameOf(me),
+        updatedAt: now
+      };
+      if (item) {
+        Object.assign(item, payload);
+      } else {
+        item = Object.assign({ id: nextId(db, 'obz'), createdAt: now }, payload);
+        db.obzvonSessions.unshift(item);
+        if (db.obzvonSessions.length > 200) db.obzvonSessions.length = 200;
+      }
+      return { ok: true, session: item };
+    }
+    if ((method === 'DELETE' && (m = p.match(/^\/obzvon\/sessions\/([\w-]+)$/))) ||
+        (method === 'POST' && (m = p.match(/^\/obzvon\/sessions\/([\w-]+)\/delete$/)))) {
+      need(isObzvonHost(db, me), 403, 'Доступно только проводящим обзвон');
+      db.obzvonSessions = db.obzvonSessions || [];
+      const idx = db.obzvonSessions.findIndex(s => s.id === m[1]);
+      need(idx !== -1, 404, 'Запись обзвона не найдена');
+      const removed = db.obzvonSessions.splice(idx, 1)[0];
+      return { ok: true, deletedId: removed.id };
+    }
     if (method === 'POST' && (m = p.match(/^\/support\/users\/([\w-]+)\/unblock$/))) {
       need(canSupportReview(me), 403, 'Только администрация может разблокировать пользователей в поддержке');
       const target = db.users[m[1]];
@@ -2226,6 +2324,8 @@
     gcFiles,
     canManageRadio,
     canHostRadio,
+    isObzvonHost,
+    isObzvonCandidate,
     createSystemNotification,
     syncPunishmentExpiry,
     queueGameCommand,

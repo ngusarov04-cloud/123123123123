@@ -15,7 +15,7 @@
   <script>try { if (localStorage.getItem("prpTheme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
   <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@700&amp;family=JetBrains+Mono:wght@600&amp;family=Manrope:wght@400;600;700;800&amp;family=Playfair+Display:ital,wght@0,700;1,600&amp;family=Rubik:wght@600;700&amp;family=Unbounded:wght@700;800&amp;display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
-  <style data-stitch-css-vh="b56975a097c93e57===
+  <style data-stitch-css-vh="941f5ccb721382f2===
 :root {
   color-scheme: dark;
   --bg: #12151d; --header: #181c27; --surface: #1b202c; --surface-2: #232a3a; --surface-3: #2c354a;
@@ -4486,6 +4486,92 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
 @media (prefers-reduced-motion:reduce) {
   .radio-garland i, .radio-santa-hat { animation:none; }
   .radio-atmo-canvas { display:none; }
+}
+
+/* ---------- Обзвон (кандидат + проводящий) ---------- */
+.obz-page { display:grid; gap:14px; }
+.obz-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.obz-role-badge { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; font-size:12px; font-weight:800; border:1px solid color-mix(in srgb,var(--accent) 40%,var(--border)); background:var(--accent-bg); color:var(--accent); }
+.obz-role-badge.host { border-color:rgba(168,85,247,.45); background:rgba(168,85,247,.14); color:#c084fc; }
+.obz-role-badge.cand { border-color:rgba(34,211,238,.45); background:rgba(34,211,238,.14); color:#22d3ee; }
+
+/* Динозаврик */
+.obz-dino-card { display:grid; gap:12px; padding:clamp(14px,2.5vw,20px); }
+.obz-dino-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.obz-dino-scores { display:flex; align-items:center; gap:14px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px; font-weight:800; }
+.obz-dino-scores span { color:var(--text-muted); }
+.obz-dino-scores b { color:var(--text); }
+.obz-dino-stage { position:relative; width:100%; border:1px solid var(--border); border-radius:14px; overflow:hidden; background:linear-gradient(180deg,color-mix(in srgb,var(--surface-2) 85%,transparent),var(--surface)); touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+.obz-dino-canvas { display:block; width:100%; height:auto; aspect-ratio:16/6; min-height:170px; max-height:280px; cursor:pointer; touch-action:manipulation; }
+.obz-dino-overlay { position:absolute; inset:0; display:grid; place-items:center; text-align:center; padding:16px; background:rgba(8,12,24,.46); backdrop-filter:blur(2px); pointer-events:none; }
+.obz-dino-overlay.hidden { display:none; }
+.obz-dino-overlay-box { display:grid; gap:6px; padding:14px 18px; border-radius:14px; border:1px solid var(--border); background:color-mix(in srgb,var(--surface) 92%,transparent); box-shadow:0 12px 32px rgba(0,0,0,.35); }
+.obz-dino-overlay-box strong { font-size:16px; }
+.obz-dino-overlay-box span { font-size:12.5px; color:var(--text-muted); }
+.obz-dino-controls { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.obz-dino-btn { min-height:48px; border-radius:12px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-weight:800; font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; touch-action:manipulation; user-select:none; -webkit-tap-highlight-color:transparent; transition:transform .08s,border-color .15s,background .15s; }
+.obz-dino-btn:active { transform:scale(.97); border-color:var(--accent); background:var(--accent-bg); }
+.obz-dino-btn.jump { border-color:color-mix(in srgb,var(--accent) 42%,var(--border)); background:var(--accent-bg); color:var(--accent); }
+.obz-cand-rules { display:grid; gap:8px; margin:0; padding-left:18px; font-size:13px; color:var(--text-muted); line-height:1.5; }
+.obz-cand-rules li b { color:var(--text); }
+
+/* Панель проводящего */
+.obz-host-bar { position:sticky; top:66px; z-index:40; display:grid; gap:10px; padding:12px 14px; border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border)); border-radius:16px; background:color-mix(in srgb,var(--surface) 94%,transparent); backdrop-filter:blur(14px); box-shadow:0 12px 30px rgba(0,0,0,.22); }
+.obz-host-inputs { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:8px; }
+.obz-host-inputs input { width:100%; min-height:40px; padding:8px 11px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:13.5px; }
+.obz-score-strip { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.obz-score-pills { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.obz-pill { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); font-size:12px; font-weight:800; }
+.obz-pill.total { border-color:color-mix(in srgb,var(--accent) 45%,var(--border)); background:var(--accent-bg); color:var(--accent); }
+.obz-verdict { padding:5px 10px; border-radius:10px; font-size:12px; font-weight:800; border:1px solid var(--border); }
+.obz-verdict.passed { color:#3fb950; border-color:rgba(63,185,80,.45); background:rgba(63,185,80,.13); }
+.obz-verdict.review { color:#d29922; border-color:rgba(210,153,34,.45); background:rgba(210,153,34,.13); }
+.obz-verdict.failed { color:#f85149; border-color:rgba(248,81,73,.45); background:rgba(248,81,73,.13); }
+.obz-host-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.obz-host-actions .btn { min-height:36px; padding:6px 11px; font-size:12.5px; }
+
+.obz-tabs { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.obz-tabs::-webkit-scrollbar { display:none; }
+.obz-tab { flex:0 0 auto; min-height:38px; padding:7px 13px; border-radius:11px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-muted); font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; transition:border-color .15s,color .15s,background .15s; }
+.obz-tab.active { border-color:var(--accent); background:var(--accent-bg); color:var(--accent); }
+
+.obz-checklist { display:grid; gap:8px; }
+.obz-check-item { display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); cursor:pointer; font-size:13.5px; line-height:1.45; }
+.obz-check-item input { width:18px; height:18px; margin:2px 0 0; flex:0 0 18px; accent-color:var(--accent); }
+.obz-check-item.done { border-color:rgba(63,185,80,.45); background:rgba(63,185,80,.08); }
+
+.obz-quote { padding:12px 14px; border-left:3px solid var(--accent); border-radius:10px; background:var(--surface-2); font-size:13.5px; line-height:1.55; white-space:pre-line; }
+
+.obz-block { border:1px solid var(--border); border-radius:14px; background:var(--surface); overflow:hidden; }
+.obz-block-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; background:var(--surface-2); cursor:pointer; font-weight:800; font-size:14px; list-style:none; }
+.obz-block-head::-webkit-details-marker { display:none; }
+.obz-block-body { display:grid; gap:10px; padding:12px; }
+.obz-q-card { display:grid; gap:8px; padding:11px 12px; border:1px solid var(--border); border-radius:12px; background:color-mix(in srgb,var(--surface-2) 65%,transparent); }
+.obz-q-card.scored-ok { border-color:rgba(63,185,80,.45); background:rgba(63,185,80,.06); }
+.obz-q-card.scored-mid { border-color:rgba(210,153,34,.45); background:rgba(210,153,34,.06); }
+.obz-q-card.scored-zero { border-color:rgba(248,81,73,.4); background:rgba(248,81,73,.05); }
+.obz-q-top { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.obz-q-text { font-size:13.5px; line-height:1.45; font-weight:600; }
+.obz-q-num { color:var(--accent); font-weight:800; margin-right:4px; }
+.obz-q-btns { display:flex; flex-shrink:0; gap:5px; }
+.obz-sbtn { min-width:42px; min-height:34px; padding:4px 9px; border-radius:9px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); font-size:12px; font-weight:800; cursor:pointer; touch-action:manipulation; }
+.obz-sbtn.active-ok { border-color:#3fb950; background:rgba(63,185,80,.18); color:#3fb950; }
+.obz-sbtn.active-mid { border-color:#d29922; background:rgba(210,153,34,.18); color:#d29922; }
+.obz-sbtn.active-zero { border-color:#f85149; background:rgba(248,81,73,.18); color:#f85149; }
+.obz-q-note { width:100%; min-height:36px; padding:7px 10px; border-radius:9px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12.5px; }
+
+.obz-history-list { display:grid; gap:10px; }
+.obz-history-item { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); }
+.obz-history-meta { display:grid; gap:3px; font-size:12.5px; color:var(--text-muted); }
+.obz-history-meta strong { font-size:14px; color:var(--text); }
+
+@media (max-width: 720px) {
+  .obz-host-bar { top:58px; padding:10px; border-radius:13px; }
+  .obz-host-inputs { grid-template-columns:1fr; }
+  .obz-q-top { flex-direction:column; }
+  .obz-q-btns { width:100%; }
+  .obz-sbtn { flex:1 1 0; min-height:38px; }
+  .obz-dino-canvas { min-height:150px; }
 }
 ">
 :root {
@@ -8959,6 +9045,92 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
   .radio-garland i, .radio-santa-hat { animation:none; }
   .radio-atmo-canvas { display:none; }
 }
+
+/* ---------- Обзвон (кандидат + проводящий) ---------- */
+.obz-page { display:grid; gap:14px; }
+.obz-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.obz-role-badge { display:inline-flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; font-size:12px; font-weight:800; border:1px solid color-mix(in srgb,var(--accent) 40%,var(--border)); background:var(--accent-bg); color:var(--accent); }
+.obz-role-badge.host { border-color:rgba(168,85,247,.45); background:rgba(168,85,247,.14); color:#c084fc; }
+.obz-role-badge.cand { border-color:rgba(34,211,238,.45); background:rgba(34,211,238,.14); color:#22d3ee; }
+
+/* Динозаврик */
+.obz-dino-card { display:grid; gap:12px; padding:clamp(14px,2.5vw,20px); }
+.obz-dino-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
+.obz-dino-scores { display:flex; align-items:center; gap:14px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:14px; font-weight:800; }
+.obz-dino-scores span { color:var(--text-muted); }
+.obz-dino-scores b { color:var(--text); }
+.obz-dino-stage { position:relative; width:100%; border:1px solid var(--border); border-radius:14px; overflow:hidden; background:linear-gradient(180deg,color-mix(in srgb,var(--surface-2) 85%,transparent),var(--surface)); touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+.obz-dino-canvas { display:block; width:100%; height:auto; aspect-ratio:16/6; min-height:170px; max-height:280px; cursor:pointer; touch-action:manipulation; }
+.obz-dino-overlay { position:absolute; inset:0; display:grid; place-items:center; text-align:center; padding:16px; background:rgba(8,12,24,.46); backdrop-filter:blur(2px); pointer-events:none; }
+.obz-dino-overlay.hidden { display:none; }
+.obz-dino-overlay-box { display:grid; gap:6px; padding:14px 18px; border-radius:14px; border:1px solid var(--border); background:color-mix(in srgb,var(--surface) 92%,transparent); box-shadow:0 12px 32px rgba(0,0,0,.35); }
+.obz-dino-overlay-box strong { font-size:16px; }
+.obz-dino-overlay-box span { font-size:12.5px; color:var(--text-muted); }
+.obz-dino-controls { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.obz-dino-btn { min-height:48px; border-radius:12px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-weight:800; font-size:14px; display:inline-flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; touch-action:manipulation; user-select:none; -webkit-tap-highlight-color:transparent; transition:transform .08s,border-color .15s,background .15s; }
+.obz-dino-btn:active { transform:scale(.97); border-color:var(--accent); background:var(--accent-bg); }
+.obz-dino-btn.jump { border-color:color-mix(in srgb,var(--accent) 42%,var(--border)); background:var(--accent-bg); color:var(--accent); }
+.obz-cand-rules { display:grid; gap:8px; margin:0; padding-left:18px; font-size:13px; color:var(--text-muted); line-height:1.5; }
+.obz-cand-rules li b { color:var(--text); }
+
+/* Панель проводящего */
+.obz-host-bar { position:sticky; top:66px; z-index:40; display:grid; gap:10px; padding:12px 14px; border:1px solid color-mix(in srgb,var(--accent) 32%,var(--border)); border-radius:16px; background:color-mix(in srgb,var(--surface) 94%,transparent); backdrop-filter:blur(14px); box-shadow:0 12px 30px rgba(0,0,0,.22); }
+.obz-host-inputs { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:8px; }
+.obz-host-inputs input { width:100%; min-height:40px; padding:8px 11px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); color:var(--text); font-size:13.5px; }
+.obz-score-strip { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.obz-score-pills { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.obz-pill { display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:10px; border:1px solid var(--border); background:var(--surface-2); font-size:12px; font-weight:800; }
+.obz-pill.total { border-color:color-mix(in srgb,var(--accent) 45%,var(--border)); background:var(--accent-bg); color:var(--accent); }
+.obz-verdict { padding:5px 10px; border-radius:10px; font-size:12px; font-weight:800; border:1px solid var(--border); }
+.obz-verdict.passed { color:#3fb950; border-color:rgba(63,185,80,.45); background:rgba(63,185,80,.13); }
+.obz-verdict.review { color:#d29922; border-color:rgba(210,153,34,.45); background:rgba(210,153,34,.13); }
+.obz-verdict.failed { color:#f85149; border-color:rgba(248,81,73,.45); background:rgba(248,81,73,.13); }
+.obz-host-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.obz-host-actions .btn { min-height:36px; padding:6px 11px; font-size:12.5px; }
+
+.obz-tabs { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+.obz-tabs::-webkit-scrollbar { display:none; }
+.obz-tab { flex:0 0 auto; min-height:38px; padding:7px 13px; border-radius:11px; border:1px solid var(--border); background:var(--surface-2); color:var(--text-muted); font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; transition:border-color .15s,color .15s,background .15s; }
+.obz-tab.active { border-color:var(--accent); background:var(--accent-bg); color:var(--accent); }
+
+.obz-checklist { display:grid; gap:8px; }
+.obz-check-item { display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); cursor:pointer; font-size:13.5px; line-height:1.45; }
+.obz-check-item input { width:18px; height:18px; margin:2px 0 0; flex:0 0 18px; accent-color:var(--accent); }
+.obz-check-item.done { border-color:rgba(63,185,80,.45); background:rgba(63,185,80,.08); }
+
+.obz-quote { padding:12px 14px; border-left:3px solid var(--accent); border-radius:10px; background:var(--surface-2); font-size:13.5px; line-height:1.55; white-space:pre-line; }
+
+.obz-block { border:1px solid var(--border); border-radius:14px; background:var(--surface); overflow:hidden; }
+.obz-block-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 14px; background:var(--surface-2); cursor:pointer; font-weight:800; font-size:14px; list-style:none; }
+.obz-block-head::-webkit-details-marker { display:none; }
+.obz-block-body { display:grid; gap:10px; padding:12px; }
+.obz-q-card { display:grid; gap:8px; padding:11px 12px; border:1px solid var(--border); border-radius:12px; background:color-mix(in srgb,var(--surface-2) 65%,transparent); }
+.obz-q-card.scored-ok { border-color:rgba(63,185,80,.45); background:rgba(63,185,80,.06); }
+.obz-q-card.scored-mid { border-color:rgba(210,153,34,.45); background:rgba(210,153,34,.06); }
+.obz-q-card.scored-zero { border-color:rgba(248,81,73,.4); background:rgba(248,81,73,.05); }
+.obz-q-top { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.obz-q-text { font-size:13.5px; line-height:1.45; font-weight:600; }
+.obz-q-num { color:var(--accent); font-weight:800; margin-right:4px; }
+.obz-q-btns { display:flex; flex-shrink:0; gap:5px; }
+.obz-sbtn { min-width:42px; min-height:34px; padding:4px 9px; border-radius:9px; border:1px solid var(--border); background:var(--surface); color:var(--text-muted); font-size:12px; font-weight:800; cursor:pointer; touch-action:manipulation; }
+.obz-sbtn.active-ok { border-color:#3fb950; background:rgba(63,185,80,.18); color:#3fb950; }
+.obz-sbtn.active-mid { border-color:#d29922; background:rgba(210,153,34,.18); color:#d29922; }
+.obz-sbtn.active-zero { border-color:#f85149; background:rgba(248,81,73,.18); color:#f85149; }
+.obz-q-note { width:100%; min-height:36px; padding:7px 10px; border-radius:9px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-size:12.5px; }
+
+.obz-history-list { display:grid; gap:10px; }
+.obz-history-item { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); }
+.obz-history-meta { display:grid; gap:3px; font-size:12.5px; color:var(--text-muted); }
+.obz-history-meta strong { font-size:14px; color:var(--text); }
+
+@media (max-width: 720px) {
+  .obz-host-bar { top:58px; padding:10px; border-radius:13px; }
+  .obz-host-inputs { grid-template-columns:1fr; }
+  .obz-q-top { flex-direction:column; }
+  .obz-q-btns { width:100%; }
+  .obz-sbtn { flex:1 1 0; min-height:38px; }
+  .obz-dino-canvas { min-height:150px; }
+}
 </style>
 </head>
 <body style="min-height:100vh;display:flex;flex-direction:column;">
@@ -9016,6 +9188,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
       <a href="#/radio" data-nav="radio"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">radio</span><span>Радио</span></a>
       <a href="#/members" data-nav="members"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">group</span><span>Игроки</span></a>
       <a href="#/team" data-nav="team"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">shield_person</span><span>Команда</span></a>
+      <a href="#/obzvon" data-nav="obzvon" id="navObzvon" class="hidden"><span class="material-symbols-outlined" style="font-size:18px;" aria-hidden="true">mic</span><span>Обзвон</span></a>
     </nav>
   </aside>
 
@@ -9186,6 +9359,7 @@ body:not(.ny-off) .members .user-row.member-link:hover { border-color:color-mix(
   <a class="mob-tab" href="#/rules" data-tab="rules"><span class="material-symbols-outlined" aria-hidden="true">gavel</span><span>Правила</span></a>
   <a class="mob-tab" href="#/radio" data-tab="radio"><span class="material-symbols-outlined" aria-hidden="true">radio</span><span>Радио</span></a>
   <a class="mob-tab" href="#/members" data-tab="members"><span class="material-symbols-outlined" aria-hidden="true">group</span><span>Игроки</span></a>
+  <a class="mob-tab hidden" href="#/obzvon" data-tab="obzvon" id="mobTabObzvon"><span class="material-symbols-outlined" aria-hidden="true">mic</span><span>Обзвон</span></a>
 </nav>
 
 <script src="legal.js"></script>

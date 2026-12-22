@@ -131,7 +131,7 @@ function paint(text, s, tag = 'span', extra = '') {
 const nick = (u, tag = 'span', extra = '') => paint(u.name, u.style, tag, 'nick ' + extra);
 /** Тег сервера из Discord (Server Tag) рядом с ником. */
 const tagBadge = u => u && u.gtag && u.gtag.tag ? `<span class="gtag" title="Тег сервера в Discord">${u.gtag.badge ? `<img src="${esc(u.gtag.badge)}" alt="" referrerpolicy="no-referrer">` : ''}${esc(u.gtag.tag)}</span>` : '';
-const ROLE_ICONS = { owner:'👑', webdev:'💻', admin:'🛡️', moderator:'⚔️', helper:'✨', leader:'🏅', media:'🎥', player:'🎮' };
+const ROLE_ICONS = { owner:'👑', webdev:'💻', admin:'🛡️', moderator:'⚔️', radiohost:'🎙️', helper:'✨', leader:'🏅', media:'🎥', player:'🎮', obzvon_host:'🎙️', obzvon_candidate:'🦕' };
 const colorTag = x => {
   if (!x) return '';
   const icon = x.emoji || ROLE_ICONS[x.id] || '';
@@ -2201,9 +2201,9 @@ function setTitle(t) {
   document.title = t + ' · Podolsk RP';
 }
 function setActive(key) {
-  const top = ['rules', 'members', 'team', 'hot', 'media', 'radio'].includes(key) ? key
+  const top = ['rules', 'members', 'team', 'hot', 'media', 'radio', 'obzvon'].includes(key) ? key
     : key === 'home' || key === 'my' || key.startsWith('section/') ? 'home' : '';
-  $$('.mainnav a, .sidebar a').forEach(a => {
+  $$('.mainnav a, .sidebar a, .tw-nav a[data-nav]').forEach(a => {
     const active = a.dataset.nav === top;
     a.classList.toggle('active', active);
     if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -2222,6 +2222,10 @@ const crumbs = list => `<nav class="crumbs">${list.map(c => c.href ? `<a href="$
 const emptyBox = (title, text) => `<div class="empty"><b>${esc(title)}</b>${text}</div>`;
 
 const hasPanel = () => !!me && !me.banned && (me.canMaintenance || can('users') || can('settings') || can('notify'));
+const hasRoleId = id => !!me && !me.banned && ((me.roles || []).some(r => r.id === id) || (me.role && me.role.id === id));
+const canHostObzvon = () => !!me && !me.banned && (!!me.canHostObzvon || hasRoleId('obzvon_host'));
+const isObzvonCandidate = () => !!me && !me.banned && !canHostObzvon() && (!!me.isObzvonCandidate || hasRoleId('obzvon_candidate'));
+const canAccessObzvon = () => canHostObzvon() || isObzvonCandidate();
 function drawShell() {
   const userLinks = [me && ['player/' + enc(me.id), '👤 Мой профиль'], me && !me.banned && ['settings/profile', '✏️ Редактировать профиль'], me && ['my', '🗂 Мои темы']].filter(Boolean);
   const adminLinks = [
@@ -2231,6 +2235,10 @@ function drawShell() {
   ].filter(Boolean);
   $('#socialLinks').innerHTML = socialButtons();
   $('#maintBar').classList.toggle('hidden', !(meta.site && meta.site.maintenance && me && me.staff));
+  const showObzvon = canAccessObzvon();
+  const navObz = $('#navObzvon'), mobObz = $('#mobTabObzvon');
+  if (navObz) navObz.classList.toggle('hidden', !showObzvon);
+  if (mobObz) mobObz.classList.toggle('hidden', !showObzvon);
   $('#userbar').innerHTML = me
     ? `<details class="menu"><summary aria-label="Меню аккаунта">${avatar(me.name, me.avatar, 'sm', me.deco)}${nick(me)}<span class="menu-caret material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
         <div class="menu-list"><div class="menu-head">${nick(me, 'b')}<span class="tags" style="margin:0">${roleTags(me)}</span></div>
@@ -2343,6 +2351,7 @@ async function route(keepScroll) {
     else if (page === 'rules') viewRules();
     else if (page === 'media') viewMedia();
     else if (page === 'radio') await viewRadio();
+    else if (page === 'obzvon') await viewObzvon();
     else if (page === 'admin' && id === 'users') await viewUsers();
     else if (page === 'admin' && ['roles', 'prefixes', 'sections'].includes(id)) await viewConfig(id, keepScroll);
     else await viewHome();
@@ -5132,6 +5141,909 @@ async function watchServerBoot() {
     } catch { /* временная недоступность во время деплоя */ }
   };
   await check(); setInterval(check, 12000);
+}
+
+/* ---------- Обзвон (кандидат: динозаврик, проводящий: регламент и оценка) ---------- */
+const OBZVON_DATA = {
+  title: 'РЕГЛАМЕНТ ПРОВЕДЕНИЯ ОБЗВОНА Podolsk RP | Набор на должность хелпера',
+  prepSteps: [
+    'Проверить, что кандидат находится в голосовом канале.',
+    'Убедиться, что у кандидата работает микрофон.',
+    'Попросить кандидата включить демонстрацию всего экрана, а не отдельного окна.',
+    'Попросить закрыть посторонние программы и вкладки, которые не относятся к обзвону.',
+    'Попросить открыть браузер Google Chrome.',
+    'Попросить кандидата открыть игру Google Dinosaur (динозаврик Chrome) и начать играть. Во время всего обзвона кандидат должен самостоятельно управлять динозавриком с помощью клавиатуры, одновременно отвечая на вопросы проводящего.',
+    'Проверить, что демонстрация экрана видна и не зависает.',
+    'После проверки перейти непосредственно к вопросам.'
+  ],
+  startNotice: [
+    'обзвон состоит из теоретической и ситуационной частей;',
+    'отвечать нужно самостоятельно, без помощи посторонних;',
+    'во время всего обзвона необходимо продолжать играть в Google Dinosaur;',
+    'демонстрация экрана должна оставаться включённой;',
+    'при возникновении технических проблем нужно сразу сообщить проводящему.'
+  ],
+  hostDuties: [
+    'Задавать вопросы по очереди.',
+    'Давать кандидату достаточно времени для ответа.',
+    'Не подсказывать правильные ответы.',
+    'Не перебивать кандидата без необходимости.',
+    'Следить за демонстрацией экрана и самостоятельной игрой кандидата.',
+    'Фиксировать правильность и полноту ответов.',
+    'При необходимости задавать дополнительные вопросы.'
+  ],
+  candidateBans: [
+    'пользоваться подсказками и помощью других участников;',
+    'передавать управление игрой другому человеку;',
+    'отключать демонстрацию экрана без разрешения;',
+    'намеренно скрывать происходящее на экране.'
+  ],
+  greeting: '«Здравствуйте! Вы находитесь на обзвоне на должность хелпера проекта Podolsk RP.\nДля начала расскажите немного о себе: как вас зовут, сколько вам лет и чем занимаетесь в свободное время?»\n\n«Хорошо, спасибо. Тогда перейдём к самому обзвону. Я буду задавать вам вопросы по правилам проекта и различные ситуации. Постарайтесь отвечать подробно. Если вопрос будет непонятен, можете попросить меня повторить его».',
+  theoryBlocks: [
+    {
+      id: 'b1', title: 'Блок 1. Общие обязанности хелпера',
+      questions: [
+        [1, 'Кто такой хелпер и в чём заключается его основная задача?'],
+        [2, 'Чем обязанности хелпера отличаются от обязанностей администратора?'],
+        [3, 'Какие качества должны быть у хорошего хелпера?'],
+        [4, 'Как хелпер должен общаться с игроками?'],
+        [5, 'Может ли хелпер использовать свои полномочия в личных целях?'],
+        [6, 'Должен ли хелпер помогать игроку, если тот обращается с простым вопросом?'],
+        [7, 'Что должен сделать хелпер, если не знает ответа на вопрос игрока?'],
+        [8, 'Может ли хелпер самостоятельно изменять правила сервера?'],
+        [9, 'Почему важно сохранять нейтралитет при рассмотрении конфликтов?'],
+        [10, 'Что должен делать хелпер, если заметил нарушение со стороны другого сотрудника?']
+      ]
+    },
+    {
+      id: 'b2', title: 'Блок 2. Правила сервера и нарушения',
+      questions: [
+        [11, 'Что такое NonRP?'],
+        [12, 'Что такое PowerGaming (PG)?'],
+        [13, 'Что такое MetaGaming (MG)?'],
+        [14, 'Что такое DeathMatch (DM)?'],
+        [15, 'Что такое DriveBy (DB)?'],
+        [16, 'Что такое Revenge Kill (RK)?'],
+        [17, 'Что такое Spawn Kill (SK)?'],
+        [18, 'Что такое TeamKill (TK)?'],
+        [19, 'Что такое уход от RP-ситуации?'],
+        [20, 'Что такое OOC-общение и чем оно отличается от IC-общения?']
+      ]
+    },
+    {
+      id: 'b3', title: 'Блок 3. Наказания и разбор нарушений',
+      questions: [
+        [21, 'Какие виды наказаний существуют на сервере?'],
+        [22, 'Чем мут отличается от бана?'],
+        [23, 'Что такое Demorgan?'],
+        [24, 'Что необходимо установить перед выдачей наказания?'],
+        [25, 'Можно ли выдавать наказание без доказательств, если нарушение кажется очевидным?'],
+        [26, 'Что делать, если нарушение невозможно однозначно определить?'],
+        [27, 'Почему важно правильно выбирать пункт правил?'],
+        [28, 'Можно ли выдавать наказание строже установленной нормы?'],
+        [29, 'Что делать, если после выдачи наказания выяснилось, что оно было ошибочным?'],
+        [30, 'Как следует объяснять игроку причину выданного наказания?']
+      ]
+    },
+    {
+      id: 'b4', title: 'Блок 4. Общение с игроками и работа с обращениями',
+      questions: [
+        [31, 'Как нужно реагировать на жалобу игрока?'],
+        [32, 'Что делать, если игрок оскорбляет хелпера?'],
+        [33, 'Как поступить, если игрок не согласен с решением хелпера?'],
+        [34, 'Может ли хелпер вступать в конфликт с игроком?'],
+        [35, 'Что делать, если игрок обращается за помощью во время активной RP-ситуации?'],
+        [36, 'Как правильно отвечать на повторяющиеся вопросы игроков?'],
+        [37, 'Что делать, если обращение игрока не относится к компетенции хелпера?'],
+        [38, 'Как поступить, если игрок пытается спровоцировать сотрудника?'],
+        [39, 'Почему нельзя игнорировать обращения игроков?'],
+        [40, 'В каких случаях необходимо передать обращение старшей администрации?']
+      ]
+    },
+    {
+      id: 'b5', title: 'Блок 5. Ответственность и работа в команде',
+      questions: [
+        [41, 'Что делать, если хелпер случайно нарушил правило сервера?'],
+        [42, 'Можно ли покрывать нарушения друзей или знакомых?'],
+        [43, 'Как поступить, если друг просит не выдавать ему наказание?'],
+        [44, 'Что делать, если два сотрудника по-разному трактуют одно и то же правило?'],
+        [45, 'Можно ли разглашать внутреннюю информацию администрации?'],
+        [46, 'Что делать, если сотрудник использует полномочия для личной выгоды?'],
+        [47, 'Как следует реагировать на замечания от старшей администрации?'],
+        [48, 'Почему важно соблюдать субординацию?'],
+        [49, 'Что делать, если хелпер временно не может выполнять свои обязанности?'],
+        [50, 'Почему хелпер должен знать правила сервера и регулярно следить за их обновлениями?']
+      ]
+    }
+  ],
+  situations: [
+    [1, 'Игрок обращается к тебе с вопросом, ответ на который ты не знаешь. Как поступишь?'],
+    [2, 'Два игрока начали оскорблять друг друга в общем чате. Как будешь действовать?'],
+    [3, 'Твой друг нарушил правила сервера. Он просит тебя не выдавать ему наказание. Что сделаешь?'],
+    [4, 'Игрок утверждает, что ты выдал ему наказание неправильно, и начинает спорить. Как поступишь?'],
+    [5, 'Ты заметил, что другой сотрудник нарушает правила сервера. Как будешь действовать?'],
+    [6, 'Игрок сообщает о нарушении, но у него нет доказательств. Как поступишь?'],
+    [7, 'Игрок постоянно отправляет обращения с вопросами, на которые уже получал ответы. Как будешь действовать?'],
+    [8, 'Во время помощи игроку ты замечаешь другое нарушение, которое не относится к твоим непосредственным обязанностям. Что сделаешь?'],
+    [9, 'Игрок начинает провоцировать тебя, оскорблять и угрожать жалобой. Как поступишь?'],
+    [10, 'Ты выдал игроку наказание, но позже понял, что неправильно определил пункт правил. Что будешь делать?']
+  ],
+  finishSteps: [
+    'Поблагодарить кандидата за участие.',
+    'Сообщить, что результаты будут рассмотрены администрацией.',
+    'Не обещать принятие на должность до вынесения окончательного решения.',
+    'Завершить обзвон и зафиксировать результаты.'
+  ],
+  criteria: [
+    'правильность ответов;',
+    'знание правил сервера;',
+    'умение разбираться в ситуациях;',
+    'грамотность и адекватность общения;',
+    'самостоятельность;',
+    'способность сохранять концентрацию во время игры и ответов на вопросы.'
+  ]
+};
+
+const obzvonUi = {
+  subTab: 'prep',
+  draft: null,
+  sessions: [],
+  loaded: false,
+  dinoCleanup: null
+};
+
+function obzvonBlankDraft() {
+  return {
+    id: '',
+    discordNick: '',
+    candidateName: '',
+    prepChecks: {},
+    theoryScores: {},
+    theoryNotes: {},
+    situationalScores: {},
+    situationalNotes: {},
+    generalNotes: '',
+    status: 'in_progress'
+  };
+}
+
+function obzvonLoadDraft() {
+  if (obzvonUi.draft) return obzvonUi.draft;
+  try {
+    const raw = store.get('prp.obzvon.draft.' + (me ? me.id : 'host'));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        obzvonUi.draft = Object.assign(obzvonBlankDraft(), parsed);
+        return obzvonUi.draft;
+      }
+    }
+  } catch {}
+  obzvonUi.draft = obzvonBlankDraft();
+  return obzvonUi.draft;
+}
+
+function obzvonSaveDraftLocal() {
+  try {
+    store.set('prp.obzvon.draft.' + (me ? me.id : 'host'), JSON.stringify(obzvonLoadDraft()));
+  } catch {}
+}
+
+function obzvonCalcScores(d) {
+  const theory = Object.values(d.theoryScores || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+  const sit = Object.values(d.situationalScores || {}).reduce((s, v) => s + (Number(v) || 0), 0);
+  const total = theory + sit;
+  const verdict = total >= 60
+    ? { key: 'passed', label: 'Кандидат подходит (60–70)' }
+    : total >= 50
+      ? { key: 'review', label: 'Требуется доп. рассмотрение (50–59)' }
+      : { key: 'failed', label: 'Не проходит обзвон (< 50)' };
+  return { theory, sit, total, verdict };
+}
+
+function initObzvonDino(rootEl) {
+  if (obzvonUi.dinoCleanup) { obzvonUi.dinoCleanup(); obzvonUi.dinoCleanup = null; }
+  const canvas = $('#obzDinoCanvas', rootEl);
+  const overlay = $('#obzDinoOverlay', rootEl);
+  const ovTitle = $('#obzDinoOvTitle', rootEl);
+  const ovSub = $('#obzDinoOvSub', rootEl);
+  const scoreEl = $('#obzDinoScore', rootEl);
+  const hiEl = $('#obzDinoHi', rootEl);
+  const jumpBtn = $('#obzDinoJumpBtn', rootEl);
+  const duckBtn = $('#obzDinoDuckBtn', rootEl);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = 720, H = 260, GROUND_Y = 216;
+  canvas.width = W; canvas.height = H;
+
+  const hiKey = 'prp.obzvon.dinoHi.' + (me ? me.id : 'guest');
+  let hiScore = Number(store.get(hiKey) || 0) || 0;
+  if (hiEl) hiEl.textContent = String(hiScore).padStart(5, '0');
+
+  let state = 'idle'; // idle | running | over
+  let score = 0, speed = 6.2, frame = 0, raf = 0, lastTs = 0;
+  let obstacles = [], clouds = [{ x: 140, y: 52, w: 46 }, { x: 420, y: 38, w: 58 }, { x: 630, y: 68, w: 40 }];
+  let groundOffset = 0, spawnTimer = 55;
+  const dino = { x: 64, y: GROUND_Y - 44, vy: 0, w: 40, h: 44, duck: false, onGround: true };
+
+  const setOverlay = (show, title, sub) => {
+    if (!overlay) return;
+    overlay.classList.toggle('hidden', !show);
+    if (ovTitle && title) ovTitle.textContent = title;
+    if (ovSub && sub) ovSub.textContent = sub;
+  };
+
+  const resetGame = () => {
+    score = 0; speed = 6.2; frame = 0; obstacles = []; spawnTimer = 48;
+    dino.y = GROUND_Y - 44; dino.vy = 0; dino.h = 44; dino.duck = false; dino.onGround = true;
+    if (scoreEl) scoreEl.textContent = '00000';
+  };
+
+  const jump = () => {
+    if (state === 'idle' || state === 'over') {
+      resetGame();
+      state = 'running';
+      setOverlay(false);
+    }
+    if (dino.onGround) {
+      dino.vy = -12.6;
+      dino.onGround = false;
+      dino.duck = false;
+    }
+  };
+
+  const setDuck = on => {
+    if (state !== 'running') return;
+    dino.duck = !!on;
+    if (on && !dino.onGround && dino.vy < 6) dino.vy = 6;
+  };
+
+  const spawnObstacle = () => {
+    const canFly = score > 220 && Math.random() < 0.28;
+    if (canFly) {
+      const high = Math.random() < 0.5;
+      obstacles.push({ type: 'bird', x: W + 20, y: high ? GROUND_Y - 68 : GROUND_Y - 42, w: 42, h: 26 });
+    } else {
+      const tall = Math.random() < 0.45;
+      const group = Math.random() < 0.35 ? 2 : 1;
+      const w = (tall ? 24 : 20) * group + (group > 1 ? 4 : 0);
+      const h = tall ? 48 : 34;
+      obstacles.push({ type: 'cactus', x: W + 20, y: GROUND_Y - h, w, h, group });
+    }
+  };
+
+  const drawDino = (fg, accent) => {
+    const dh = dino.duck && dino.onGround ? 26 : 44;
+    const dw = dino.duck && dino.onGround ? 52 : 38;
+    const dy = dino.onGround ? GROUND_Y - dh : dino.y;
+    ctx.fillStyle = accent;
+    if (dino.duck && dino.onGround) {
+      ctx.fillRect(dino.x, dy + 4, dw - 8, dh - 8);
+      ctx.fillRect(dino.x + dw - 18, dy, 18, 16);
+      ctx.fillStyle = '#0b1020';
+      ctx.fillRect(dino.x + dw - 8, dy + 4, 4, 4);
+    } else {
+      // Body & head
+      ctx.fillRect(dino.x + 8, dy + 14, 22, 20);
+      ctx.fillRect(dino.x + 16, dy, 22, 18);
+      // Tail
+      ctx.fillRect(dino.x, dy + 18, 10, 10);
+      // Eye
+      ctx.fillStyle = '#0b1020';
+      ctx.fillRect(dino.x + 28, dy + 4, 4, 4);
+      // Legs
+      ctx.fillStyle = accent;
+      const legSwap = state === 'running' && dino.onGround && Math.floor(frame / 6) % 2 === 0;
+      ctx.fillRect(dino.x + 11, dy + 34, 6, legSwap ? 10 : 6);
+      ctx.fillRect(dino.x + 21, dy + 34, 6, legSwap ? 6 : 10);
+    }
+    return { x: dino.x + 4, y: dy + 3, w: dw - 10, h: dh - 6 };
+  };
+
+  const step = ts => {
+    if (!document.body.contains(canvas)) return;
+    const dt = lastTs ? Math.min(2.2, (ts - lastTs) / 16.667) : 1;
+    lastTs = ts;
+
+    const cs = getComputedStyle(document.documentElement);
+    const fg = cs.getPropertyValue('--text').trim() || '#e6edf3';
+    const muted = cs.getPropertyValue('--text-muted').trim() || '#8b949e';
+    const accent = cs.getPropertyValue('--accent').trim() || '#38bdf8';
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Clouds
+    ctx.fillStyle = muted;
+    ctx.globalAlpha = 0.25;
+    clouds.forEach(c => {
+      if (state === 'running') c.x -= speed * 0.22 * dt;
+      if (c.x + c.w < 0) { c.x = W + 30; c.y = 28 + Math.random() * 55; }
+      ctx.fillRect(c.x, c.y, c.w, 12);
+      ctx.fillRect(c.x + 10, c.y - 7, c.w * 0.55, 9);
+    });
+    ctx.globalAlpha = 1;
+
+    // Ground
+    if (state === 'running') groundOffset = (groundOffset + speed * dt) % 36;
+    ctx.strokeStyle = muted;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, GROUND_Y);
+    ctx.lineTo(W, GROUND_Y);
+    ctx.stroke();
+    ctx.fillStyle = muted;
+    for (let gx = -groundOffset; gx < W; gx += 36) {
+      ctx.fillRect(gx, GROUND_Y + 6, 14, 2);
+      ctx.fillRect(gx + 20, GROUND_Y + 11, 6, 2);
+    }
+
+    if (state === 'running') {
+      frame += dt;
+      speed = Math.min(13.5, 6.2 + score / 280);
+      score += 0.22 * dt * (speed / 6.2);
+      const disp = Math.floor(score);
+      if (scoreEl) scoreEl.textContent = String(disp).padStart(5, '0');
+      if (disp > hiScore) {
+        hiScore = disp;
+        if (hiEl) hiEl.textContent = String(hiScore).padStart(5, '0');
+      }
+
+      // Physics
+      const targetH = dino.duck && dino.onGround ? 26 : 44;
+      dino.h = targetH;
+      dino.vy += 0.68 * dt;
+      dino.y += dino.vy * dt;
+      if (dino.y >= GROUND_Y - dino.h) {
+        dino.y = GROUND_Y - dino.h;
+        dino.vy = 0;
+        dino.onGround = true;
+      }
+
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnObstacle();
+        spawnTimer = Math.max(36, 78 - speed * 2.5) + Math.random() * 42;
+      }
+    }
+
+    const hitbox = drawDino(fg, accent);
+
+    // Obstacles
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      const o = obstacles[i];
+      if (state === 'running') o.x -= speed * dt;
+      if (o.type === 'bird') {
+        ctx.fillStyle = '#f59e0b';
+        const wingUp = Math.floor(frame / 8) % 2 === 0;
+        ctx.fillRect(o.x + 8, o.y + 8, 26, 10);
+        ctx.fillRect(o.x, o.y + 10, 10, 6);
+        ctx.fillRect(o.x + 14, wingUp ? o.y : o.y + 16, 12, 10);
+      } else {
+        ctx.fillStyle = '#3fb950';
+        ctx.fillRect(o.x + 4, o.y, o.w - 8, o.h);
+        ctx.fillRect(o.x, o.y + 10, 5, 14);
+        ctx.fillRect(o.x + o.w - 5, o.y + 6, 5, 14);
+      }
+      if (
+        state === 'running' &&
+        hitbox.x < o.x + o.w - 5 &&
+        hitbox.x + hitbox.w > o.x + 5 &&
+        hitbox.y < o.y + o.h - 4 &&
+        hitbox.y + hitbox.h > o.y + 4
+      ) {
+        state = 'over';
+        try { store.set(hiKey, String(hiScore)); } catch {}
+        setOverlay(true, 'Игра окончена · ' + Math.floor(score), 'Нажмите Пробел или коснитесь экрана, чтобы начать заново');
+      }
+      if (o.x + o.w < -30) obstacles.splice(i, 1);
+    }
+
+    raf = requestAnimationFrame(step);
+  };
+
+  const onKeyDown = e => {
+    if (['Space', 'ArrowUp', 'KeyW'].includes(e.code)) {
+      if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      e.preventDefault();
+      jump();
+    } else if (['ArrowDown', 'KeyS'].includes(e.code)) {
+      if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      e.preventDefault();
+      setDuck(true);
+    }
+  };
+  const onKeyUp = e => {
+    if (['ArrowDown', 'KeyS'].includes(e.code)) setDuck(false);
+  };
+
+  const onPointerDown = e => { e.preventDefault(); jump(); };
+  canvas.addEventListener('pointerdown', onPointerDown);
+  if (jumpBtn) jumpBtn.addEventListener('pointerdown', onPointerDown);
+  if (duckBtn) {
+    duckBtn.addEventListener('pointerdown', e => { e.preventDefault(); setDuck(true); });
+    duckBtn.addEventListener('pointerup', () => setDuck(false));
+    duckBtn.addEventListener('pointercancel', () => setDuck(false));
+    duckBtn.addEventListener('pointerleave', () => setDuck(false));
+  }
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
+  setOverlay(true, 'Google Dinosaur · Podolsk RP', 'Нажмите Пробел, ↑ или коснитесь экрана для старта');
+  raf = requestAnimationFrame(step);
+
+  obzvonUi.dinoCleanup = () => {
+    cancelAnimationFrame(raf);
+    canvas.removeEventListener('pointerdown', onPointerDown);
+    if (jumpBtn) jumpBtn.removeEventListener('pointerdown', onPointerDown);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('keyup', onKeyUp);
+  };
+}
+
+function obzvonRenderDinoCard(isPreview = false) {
+  return `
+    <div class="panel obz-dino-card">
+      <div class="obz-dino-top">
+        <div>
+          <h3 style="margin:0;">🦕 Google Dinosaur${isPreview ? ' (предпросмотр для ведущего)' : ''}</h3>
+          <p class="muted" style="margin:3px 0 0;font-size:12.5px;">Управление: <b>Пробел / ↑</b> — прыжок, <b>↓</b> — пригнуться, на телефоне — касание экрана или кнопки ниже.</p>
+        </div>
+        <div class="obz-dino-scores">
+          <span>HI <b id="obzDinoHi">00000</b></span>
+          <span>СЧЁТ <b id="obzDinoScore">00000</b></span>
+        </div>
+      </div>
+      <div class="obz-dino-stage">
+        <canvas id="obzDinoCanvas" class="obz-dino-canvas"></canvas>
+        <div id="obzDinoOverlay" class="obz-dino-overlay">
+          <div class="obz-dino-overlay-box">
+            <strong id="obzDinoOvTitle">Google Dinosaur</strong>
+            <span id="obzDinoOvSub">Нажмите Пробел или коснитесь экрана</span>
+          </div>
+        </div>
+      </div>
+      <div class="obz-dino-controls">
+        <button type="button" class="obz-dino-btn jump" id="obzDinoJumpBtn">⬆ Прыжок</button>
+        <button type="button" class="obz-dino-btn" id="obzDinoDuckBtn">⬇ Пригнуться</button>
+      </div>
+    </div>
+  `;
+}
+
+async function obzvonLoadSessions() {
+  if (!canHostObzvon()) return [];
+  if (DEMO) {
+    try { obzvonUi.sessions = JSON.parse(store.get('prp.obzvon.sessions') || '[]') || []; } catch { obzvonUi.sessions = []; }
+    obzvonUi.loaded = true;
+    return obzvonUi.sessions;
+  }
+  try {
+    const res = await api('GET', '/obzvon/sessions');
+    obzvonUi.sessions = Array.isArray(res.sessions) ? res.sessions : [];
+    obzvonUi.loaded = true;
+  } catch (e) {
+    obzvonUi.sessions = [];
+  }
+  return obzvonUi.sessions;
+}
+
+function obzvonFormatReport(d) {
+  const sc = obzvonCalcScores(d);
+  const lines = [
+    '📋 ОТЧЁТ ПО ОБЗВОНУ | Podolsk RP (Хелпер)',
+    `Кандидат (Discord): ${d.discordNick || '—'}`,
+    d.candidateName ? `Имя / ник на форуме: ${d.candidateName}` : '',
+    `Теория: ${sc.theory} / 50`,
+    `Ситуации: ${sc.sit} / 20`,
+    `Итого: ${sc.total} / 70 — ${sc.verdict.label}`,
+    d.generalNotes ? `\nКомментарий проводящего:\n${d.generalNotes}` : ''
+  ].filter(Boolean);
+  return lines.join('\n');
+}
+
+async function viewObzvon() {
+  setTitle('Обзвон'); setActive('obzvon');
+  if (obzvonUi.dinoCleanup) { obzvonUi.dinoCleanup(); obzvonUi.dinoCleanup = null; }
+
+  if (!canAccessObzvon()) {
+    render(`
+      <div class="panel obz-page">
+        ${crumbs([{ href: '#/', t: 'Форум' }, { t: 'Обзвон' }])}
+        ${emptyBox('Доступ ограничен', 'Вкладка «Обзвон» доступна только участникам с ролью <b>Обзваниваемый</b> или <b>Проводящий обзвон</b>. <a href="#/">Вернуться на форум</a>.')}
+      </div>
+    `);
+    return;
+  }
+
+  // Кандидат (Обзваниваемый): только динозаврик и памятка, никаких вопросов и ответов!
+  if (isObzvonCandidate()) {
+    render(`
+      <div class="obz-page" id="obzvonPage">
+        <div class="panel obz-head">
+          <div>
+            ${crumbs([{ href: '#/', t: 'Форум' }, { t: 'Обзвон' }])}
+            <h2 style="margin:6px 0 2px;">Обзвон на должность хелпера</h2>
+            <p class="muted" style="margin:0;font-size:13px;">Во время обзвона играйте в динозаврика и отвечайте на вопросы проводящего.</p>
+          </div>
+          <span class="obz-role-badge cand">🦕 Обзваниваемый</span>
+        </div>
+        ${obzvonRenderDinoCard(false)}
+        <div class="panel">
+          <h3 style="margin:0 0 8px;">Памятка участнику обзвона</h3>
+          <ul class="obz-cand-rules">
+            <li>Включите демонстрацию <b>всего экрана</b> в Discord (не отдельного окна) и закройте лишние вкладки.</li>
+            <li>Отвечайте <b>самостоятельно</b>, без подсказок и помощи других участников.</li>
+            <li>Во время всего обзвона продолжайте управлять динозавриком и не отключайте демонстрацию экрана.</li>
+            <li>При любых технических проблемах сразу сообщите проводящему.</li>
+          </ul>
+        </div>
+      </div>
+    `);
+    initObzvonDino(content);
+    return;
+  }
+
+  // Проводящий обзвон
+  if (!obzvonUi.loaded) await obzvonLoadSessions();
+  const d = obzvonLoadDraft();
+  const sc = obzvonCalcScores(d);
+  const tab = obzvonUi.subTab || 'prep';
+
+  const blockHtml = b => {
+    const bScore = b.questions.reduce((s, [num]) => s + (Number(d.theoryScores[num]) || 0), 0);
+    const answered = b.questions.filter(([num]) => d.theoryScores[num] === 0 || d.theoryScores[num] === 1).length;
+    return `
+      <details class="obz-block" open>
+        <summary class="obz-block-head">
+          <span>${esc(b.title)}</span>
+          <span class="obz-pill">${bScore} / ${b.questions.length} · отм. ${answered}/${b.questions.length}</span>
+        </summary>
+        <div class="obz-block-body">
+          ${b.questions.map(([num, qText]) => {
+            const val = d.theoryScores[num];
+            const cls = val === 1 ? 'scored-ok' : val === 0 ? 'scored-zero' : '';
+            const note = d.theoryNotes[num] || '';
+            return `
+              <div class="obz-q-card ${cls}" data-tq-card="${num}">
+                <div class="obz-q-top">
+                  <div class="obz-q-text"><span class="obz-q-num">${num}.</span>${esc(qText)}</div>
+                  <div class="obz-q-btns">
+                    <button type="button" class="obz-sbtn ${val === 1 ? 'active-ok' : ''}" data-tscore="${num}:1">✓ 1</button>
+                    <button type="button" class="obz-sbtn ${val === 0 ? 'active-zero' : ''}" data-tscore="${num}:0">✕ 0</button>
+                  </div>
+                </div>
+                <input type="text" class="obz-q-note" data-tnote="${num}" value="${esc(note)}" placeholder="Ответ / заметка по вопросу ${num}...">
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </details>
+    `;
+  };
+
+  let tabBody = '';
+  if (tab === 'prep') {
+    tabBody = `
+      <div class="panel">
+        <h3 style="margin:0 0 10px;">1. Подготовка к обзвону</h3>
+        <div class="obz-checklist">
+          ${OBZVON_DATA.prepSteps.map((st, idx) => {
+            const k = String(idx + 1);
+            const done = !!d.prepChecks[k];
+            return `
+              <label class="obz-check-item ${done ? 'done' : ''}">
+                <input type="checkbox" data-prep="${k}" ${done ? 'checked' : ''}>
+                <span><b>${idx + 1}.</b> ${esc(st)}</span>
+              </label>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      <div class="panel">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+          <h3 style="margin:0;">Приветственное сообщение</h3>
+          <button type="button" class="btn ghost" id="obzCopyGreeting">📋 Копировать приветствие</button>
+        </div>
+        <div class="obz-quote">${esc(OBZVON_DATA.greeting)}</div>
+      </div>
+      <div class="panel">
+        <h3 style="margin:0 0 8px;">9. Начало обзвона — что сообщить кандидату</h3>
+        <ul class="obz-cand-rules">${OBZVON_DATA.startNotice.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        <h3 style="margin:14px 0 8px;">3. Правила проведения (проводящий обязан)</h3>
+        <ul class="obz-cand-rules">${OBZVON_DATA.hostDuties.map((x, i) => `<li><b>${i + 1}.</b> ${esc(x)}</li>`).join('')}</ul>
+        <h3 style="margin:14px 0 8px;">Кандидату запрещается</h3>
+        <ul class="obz-cand-rules">${OBZVON_DATA.candidateBans.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+      </div>
+    `;
+  } else if (tab === 'theory') {
+    tabBody = `
+      <div class="panel" style="padding:12px 14px;">
+        <b>4. Теоретические вопросы</b> — 50 вопросов, по <b>1 баллу</b> за каждый правильный ответ (максимум 50).
+      </div>
+      ${OBZVON_DATA.theoryBlocks.map(blockHtml).join('')}
+    `;
+  } else if (tab === 'situations') {
+    tabBody = `
+      <div class="panel" style="padding:12px 14px;">
+        <b>5. Ситуационные задания</b> — 10 заданий, по <b>2 балла</b> за каждое обоснованное решение (максимум 20).
+      </div>
+      <div class="panel obz-block-body">
+        ${OBZVON_DATA.situations.map(([num, text]) => {
+          const val = d.situationalScores[num];
+          const cls = val === 2 ? 'scored-ok' : val === 1 ? 'scored-mid' : val === 0 ? 'scored-zero' : '';
+          const note = d.situationalNotes[num] || '';
+          return `
+            <div class="obz-q-card ${cls}" data-sq-card="${num}">
+              <div class="obz-q-top">
+                <div class="obz-q-text"><span class="obz-q-num">${num}.</span>${esc(text)}</div>
+                <div class="obz-q-btns">
+                  <button type="button" class="obz-sbtn ${val === 2 ? 'active-ok' : ''}" data-sscore="${num}:2">2</button>
+                  <button type="button" class="obz-sbtn ${val === 1 ? 'active-mid' : ''}" data-sscore="${num}:1">1</button>
+                  <button type="button" class="obz-sbtn ${val === 0 ? 'active-zero' : ''}" data-sscore="${num}:0">0</button>
+                </div>
+              </div>
+              <input type="text" class="obz-q-note" data-snote="${num}" value="${esc(note)}" placeholder="Ответ / разбор ситуации ${num}...">
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `;
+  } else if (tab === 'finish') {
+    tabBody = `
+      <div class="panel">
+        <h3 style="margin:0 0 8px;">6. Завершение обзвона</h3>
+        <ul class="obz-cand-rules">${OBZVON_DATA.finishSteps.map((x, i) => `<li><b>${i + 1}.</b> ${esc(x)}</li>`).join('')}</ul>
+        <h3 style="margin:14px 0 8px;">Оценивание кандидата</h3>
+        <ul class="obz-cand-rules">${OBZVON_DATA.criteria.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        <h3 style="margin:14px 0 8px;">Система оценки и результаты</h3>
+        <ul class="obz-cand-rules">
+          <li><b>60–70 баллов</b> — кандидат подходит.</li>
+          <li><b>50–59 баллов</b> — требуется дополнительное рассмотрение.</li>
+          <li><b>Менее 50 баллов</b> — кандидат не проходит обзвон.</li>
+          <li>Окончательное решение о принятии кандидата принимает ответственная администрация.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3 style="margin:0 0 8px;">Общий комментарий проводящего</h3>
+        <textarea id="obzGeneralNotes" rows="3" placeholder="Впечатление, замечания по демонстрации экрана, динозаврику и ответам...">${esc(d.generalNotes || '')}</textarea>
+      </div>
+      <div class="panel">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+          <h3 style="margin:0;">Сохранённые обзвоны (${obzvonUi.sessions.length})</h3>
+          <button type="button" class="btn ghost" id="obzReloadSessions">↻ Обновить</button>
+        </div>
+        ${obzvonUi.sessions.length ? `
+          <div class="obz-history-list">
+            ${obzvonUi.sessions.map(s => {
+              const vCls = s.verdict === 'passed' ? 'passed' : s.verdict === 'review' ? 'review' : 'failed';
+              const vTxt = s.verdict === 'passed' ? 'Подходит' : s.verdict === 'review' ? 'Доп. рассмотрение' : 'Не проходит';
+              return `
+                <div class="obz-history-item">
+                  <div class="obz-history-meta">
+                    <strong>${esc(s.discordNick || 'Без ника')}${s.candidateName ? ' · ' + esc(s.candidateName) : ''}</strong>
+                    <span>Теория: ${s.theoryTotal || 0}/50 · Ситуации: ${s.situationalTotal || 0}/20 · Итого: <b>${s.totalScore || 0}/70</b></span>
+                    <span>Проводил: ${esc(s.hostName || '—')} · ${s.updatedAt ? when(s.updatedAt) : ''}</span>
+                  </div>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                    <span class="obz-verdict ${vCls}">${vTxt}</span>
+                    <button type="button" class="btn ghost" data-obz-load="${esc(s.id)}">Открыть</button>
+                    <button type="button" class="btn ghost" data-obz-del="${esc(s.id)}">Удалить</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '<p class="muted" style="margin:0;">Пока нет сохранённых результатов обзвона.</p>'}
+      </div>
+    `;
+  } else if (tab === 'dino') {
+    tabBody = obzvonRenderDinoCard(true);
+  }
+
+  render(`
+    <div class="obz-page" id="obzvonPage">
+      <div class="panel obz-head">
+        <div>
+          ${crumbs([{ href: '#/', t: 'Форум' }, { t: 'Обзвон' }])}
+          <h2 style="margin:6px 0 2px;">Панель проведения обзвона</h2>
+          <p class="muted" style="margin:0;font-size:12.5px;">${esc(OBZVON_DATA.title)}</p>
+        </div>
+        <span class="obz-role-badge host">🎙️ Проводящий обзвон</span>
+      </div>
+
+      <div class="obz-host-bar">
+        <div class="obz-host-inputs">
+          <input type="text" id="obzDiscordNick" value="${esc(d.discordNick || '')}" placeholder="Ник кандидата в Discord (обязательно)...">
+          <input type="text" id="obzCandidateName" value="${esc(d.candidateName || '')}" placeholder="Ник на форуме / имя (необязательно)...">
+        </div>
+        <div class="obz-score-strip">
+          <div class="obz-score-pills">
+            <span class="obz-pill">Теория: <b id="obzTheoryVal">${sc.theory}</b>/50</span>
+            <span class="obz-pill">Ситуации: <b id="obzSitVal">${sc.sit}</b>/20</span>
+            <span class="obz-pill total">Итого: <b id="obzTotalVal">${sc.total}</b>/70</span>
+            <span class="obz-verdict ${sc.verdict.key}" id="obzVerdictBadge">${sc.verdict.label}</span>
+          </div>
+          <div class="obz-host-actions">
+            <button type="button" class="btn primary" id="obzSaveBtn">💾 Сохранить</button>
+            <button type="button" class="btn ghost" id="obzCopyReportBtn">📋 Отчёт</button>
+            <button type="button" class="btn ghost" id="obzResetBtn">↺ Новый</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="obz-tabs" role="tablist">
+        <button type="button" class="obz-tab ${tab === 'prep' ? 'active' : ''}" data-obz-tab="prep">1. Подготовка</button>
+        <button type="button" class="obz-tab ${tab === 'theory' ? 'active' : ''}" data-obz-tab="theory">2. Теория (${sc.theory}/50)</button>
+        <button type="button" class="obz-tab ${tab === 'situations' ? 'active' : ''}" data-obz-tab="situations">3. Ситуации (${sc.sit}/20)</button>
+        <button type="button" class="obz-tab ${tab === 'finish' ? 'active' : ''}" data-obz-tab="finish">4. Итоги и история</button>
+        <button type="button" class="obz-tab ${tab === 'dino' ? 'active' : ''}" data-obz-tab="dino">🦕 Динозаврик</button>
+      </div>
+
+      ${tabBody}
+    </div>
+  `);
+
+  if (tab === 'dino') initObzvonDino(content);
+
+  const updateScoreBar = () => {
+    const s = obzvonCalcScores(d);
+    const tv = $('#obzTheoryVal'), sv = $('#obzSitVal'), tot = $('#obzTotalVal'), vb = $('#obzVerdictBadge');
+    if (tv) tv.textContent = String(s.theory);
+    if (sv) sv.textContent = String(s.sit);
+    if (tot) tot.textContent = String(s.total);
+    if (vb) { vb.className = 'obz-verdict ' + s.verdict.key; vb.textContent = s.verdict.label; }
+    const tTab = $('[data-obz-tab="theory"]'), sTab = $('[data-obz-tab="situations"]');
+    if (tTab) tTab.textContent = `2. Теория (${s.theory}/50)`;
+    if (sTab) sTab.textContent = `3. Ситуации (${s.sit}/20)`;
+  };
+
+  $$('[data-obz-tab]', content).forEach(b => b.onclick = () => {
+    obzvonUi.subTab = b.dataset.obzTab;
+    viewObzvon();
+  });
+
+  const dn = $('#obzDiscordNick'), cn = $('#obzCandidateName'), gn = $('#obzGeneralNotes');
+  if (dn) dn.oninput = () => { d.discordNick = dn.value; obzvonSaveDraftLocal(); };
+  if (cn) cn.oninput = () => { d.candidateName = cn.value; obzvonSaveDraftLocal(); };
+  if (gn) gn.oninput = () => { d.generalNotes = gn.value; obzvonSaveDraftLocal(); };
+
+  $$('[data-prep]', content).forEach(cb => cb.onchange = () => {
+    d.prepChecks[cb.dataset.prep] = cb.checked;
+    cb.closest('.obz-check-item')?.classList.toggle('done', cb.checked);
+    obzvonSaveDraftLocal();
+  });
+
+  $$('[data-tscore]', content).forEach(btn => btn.onclick = () => {
+    const [num, valStr] = btn.dataset.tscore.split(':');
+    const val = Number(valStr);
+    if (d.theoryScores[num] === val) delete d.theoryScores[num];
+    else d.theoryScores[num] = val;
+    obzvonSaveDraftLocal();
+    const card = $(`[data-tq-card="${num}"]`, content);
+    if (card) {
+      card.classList.remove('scored-ok', 'scored-zero');
+      if (d.theoryScores[num] === 1) card.classList.add('scored-ok');
+      else if (d.theoryScores[num] === 0) card.classList.add('scored-zero');
+      $$(`[data-tscore^="${num}:"]`, card).forEach(b => {
+        const bv = Number(b.dataset.tscore.split(':')[1]);
+        b.classList.toggle('active-ok', d.theoryScores[num] === 1 && bv === 1);
+        b.classList.toggle('active-zero', d.theoryScores[num] === 0 && bv === 0);
+      });
+    }
+    updateScoreBar();
+  });
+
+  $$('[data-tnote]', content).forEach(inp => inp.oninput = () => {
+    d.theoryNotes[inp.dataset.tnote] = inp.value;
+    obzvonSaveDraftLocal();
+  });
+
+  $$('[data-sscore]', content).forEach(btn => btn.onclick = () => {
+    const [num, valStr] = btn.dataset.sscore.split(':');
+    const val = Number(valStr);
+    if (d.situationalScores[num] === val) delete d.situationalScores[num];
+    else d.situationalScores[num] = val;
+    obzvonSaveDraftLocal();
+    const card = $(`[data-sq-card="${num}"]`, content);
+    if (card) {
+      card.classList.remove('scored-ok', 'scored-mid', 'scored-zero');
+      if (d.situationalScores[num] === 2) card.classList.add('scored-ok');
+      else if (d.situationalScores[num] === 1) card.classList.add('scored-mid');
+      else if (d.situationalScores[num] === 0) card.classList.add('scored-zero');
+      $$(`[data-sscore^="${num}:"]`, card).forEach(b => {
+        const bv = Number(b.dataset.sscore.split(':')[1]);
+        b.classList.toggle('active-ok', d.situationalScores[num] === 2 && bv === 2);
+        b.classList.toggle('active-mid', d.situationalScores[num] === 1 && bv === 1);
+        b.classList.toggle('active-zero', d.situationalScores[num] === 0 && bv === 0);
+      });
+    }
+    updateScoreBar();
+  });
+
+  $$('[data-snote]', content).forEach(inp => inp.oninput = () => {
+    d.situationalNotes[inp.dataset.snote] = inp.value;
+    obzvonSaveDraftLocal();
+  });
+
+  const copyGreet = $('#obzCopyGreeting');
+  if (copyGreet) copyGreet.onclick = async () => {
+    try { await navigator.clipboard.writeText(OBZVON_DATA.greeting); toast('Приветствие скопировано', 'ok'); }
+    catch { toast('Не удалось скопировать', 'err'); }
+  };
+
+  const copyRep = $('#obzCopyReportBtn');
+  if (copyRep) copyRep.onclick = async () => {
+    try { await navigator.clipboard.writeText(obzvonFormatReport(d)); toast('Отчёт скопирован', 'ok'); }
+    catch { toast('Не удалось скопировать', 'err'); }
+  };
+
+  const resetBtn = $('#obzResetBtn');
+  if (resetBtn) resetBtn.onclick = () => {
+    if (!confirm('Очистить текущую форму обзвона и начать новый?')) return;
+    obzvonUi.draft = obzvonBlankDraft();
+    obzvonSaveDraftLocal();
+    viewObzvon();
+  };
+
+  const saveBtn = $('#obzSaveBtn');
+  if (saveBtn) saveBtn.onclick = async () => {
+    if (!String(d.discordNick || '').trim()) { toast('Укажите ник кандидата в Discord', 'err'); if (dn) dn.focus(); return; }
+    if (DEMO) {
+      const s = obzvonCalcScores(d);
+      const item = Object.assign({}, d, {
+        id: d.id || ('obz_' + Date.now()),
+        theoryTotal: s.theory, situationalTotal: s.sit, totalScore: s.total,
+        verdict: s.verdict.key, hostName: me ? me.name : 'Ведущий', updatedAt: Date.now()
+      });
+      d.id = item.id;
+      const idx = obzvonUi.sessions.findIndex(x => x.id === item.id);
+      if (idx >= 0) obzvonUi.sessions[idx] = item; else obzvonUi.sessions.unshift(item);
+      try { store.set('prp.obzvon.sessions', JSON.stringify(obzvonUi.sessions)); } catch {}
+      obzvonSaveDraftLocal();
+      toast('Результат обзвона сохранён', 'ok');
+      if (obzvonUi.subTab === 'finish') viewObzvon();
+      return;
+    }
+    let res = null;
+    if (await act(saveBtn, async () => { res = await api('POST', '/obzvon/sessions', Object.assign({}, d, { status: 'completed' })); }, 'Результат обзвона сохранён')) {
+      if (res && res.session) {
+        d.id = res.session.id;
+        const idx = obzvonUi.sessions.findIndex(x => x.id === res.session.id);
+        if (idx >= 0) obzvonUi.sessions[idx] = res.session; else obzvonUi.sessions.unshift(res.session);
+        obzvonSaveDraftLocal();
+        if (obzvonUi.subTab === 'finish') viewObzvon();
+      }
+    }
+  };
+
+  const reloadBtn = $('#obzReloadSessions');
+  if (reloadBtn) reloadBtn.onclick = async () => { await obzvonLoadSessions(); viewObzvon(); };
+
+  $$('[data-obz-load]', content).forEach(btn => btn.onclick = () => {
+    const item = obzvonUi.sessions.find(x => x.id === btn.dataset.obzLoad);
+    if (!item) return;
+    obzvonUi.draft = Object.assign(obzvonBlankDraft(), JSON.parse(JSON.stringify(item)));
+    obzvonSaveDraftLocal();
+    obzvonUi.subTab = 'theory';
+    toast('Запись загружена', 'info');
+    viewObzvon();
+  });
+
+  $$('[data-obz-del]', content).forEach(btn => btn.onclick = async () => {
+    if (!confirm('Удалить эту запись обзвона?')) return;
+    const id = btn.dataset.obzDel;
+    if (DEMO) {
+      obzvonUi.sessions = obzvonUi.sessions.filter(x => x.id !== id);
+      try { store.set('prp.obzvon.sessions', JSON.stringify(obzvonUi.sessions)); } catch {}
+      toast('Удалено', 'ok');
+      viewObzvon();
+      return;
+    }
+    if (await act(btn, () => api('DELETE', '/obzvon/sessions/' + enc(id)), 'Удалено')) {
+      obzvonUi.sessions = obzvonUi.sessions.filter(x => x.id !== id);
+      viewObzvon();
+    }
+  });
 }
 
 (function boot() {
