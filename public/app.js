@@ -3294,7 +3294,7 @@ async function viewUsers(query = '') {
       <form id="search" class="grid-form field"><div class="wide"><label for="uq">Поиск по имени или Discord ID (Enter)</label><input id="uq" type="search" value="${esc(query)}"></div></form>
       ${users.length ? users.map(u => {
         const ids = u.roleIds || [u.roleId];
-        const editable = isOwner || rankOf(u.roleId) < mine.rank;
+        const editable = isOwner || u.id === me.id || rankOf(u.roleId) < mine.rank;
         return `<div class="card user-row" data-id="${esc(u.id)}">
           ${avatar(u.name, u.avatar, '', u.deco)}
           <div class="grow">${nick(u, 'b')} ${u.banned ? '<span class="tag p-ban">Заблокирован</span>' : ''} ${u.pending ? '<span class="tag pin">Ждёт входа</span>' : ''}<div class="small muted">${esc(u.username)} · ${esc(u.id)}${u.lastLogin ? ' · вход ' + ago(u.lastLogin) : ''}</div>
@@ -3345,8 +3345,7 @@ async function viewUsers(query = '') {
     const pop = $('.role-pop form', row), ban = $('[data-ban]', row), delTopics = $('[data-delete-topics]', row), delAll = $('[data-delete-all]', row);
     if (pop) pop.onsubmit = async e => {
       e.preventDefault();
-      // Отправляем только роли, которыми вы управляете; более высокие сервер сохранит сам.
-      const roleIds = checked(pop, 'r').filter(id => grantable(roleById(id)));
+      const roleIds = checked(pop, 'r');
       let res = null;
       if (await act(e.submitter, async () => { res = await api('POST', url + '/roles', { roleIds }); }, '')) {
         if (res && res.discordSync && !res.discordSync.ok && res.discordSync.reason) {

@@ -1691,7 +1691,7 @@
           accent: u.accent || '',
           discordName: escapeHtml(u.username || ''),
           isMe: !!me && me.id === u.id,
-          canManageRoles: !!me && can(db, me, 'users') && (highestRole(db, me).id === OWNER || highestRole(db, u).rank < highestRole(db, me).rank),
+          canManageRoles: !!me && can(db, me, 'users') && (highestRole(db, me).id === OWNER || u.id === me.id || highestRole(db, u).rank < highestRole(db, me).rank),
           canDeleteTopics: !!me && (can(db, me, 'delete') || can(db, me, 'users')) && me.id !== u.id && (highestRole(db, me).id === OWNER || highestRole(db, u).rank < highestRole(db, me).rank),
           roleIds: roleIdsOf(db, u),
           discordRoleIds: discordRoleIdsOf(db, u),
@@ -1925,7 +1925,7 @@
       const manageable = r => isOwner || r.rank < mr.rank;
       const previousRoleIds = target ? roleIdsOf(db, target) : [];
       if (target) {
-        need(isOwner || highestRole(db, target).rank < mr.rank, 403, 'Нельзя менять роли участника с рангом не ниже вашего');
+        need(isOwner || target.id === me.id || highestRole(db, target).rank < mr.rank, 403, 'Нельзя менять роли участника с рангом не ниже вашего');
         if (p === '/admin/users') {
           need(roles.every(manageable), 403, 'Нельзя выдать роль не ниже вашей');
           const currentManual = manualRoleIdsOf(db, target);
