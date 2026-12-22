@@ -626,7 +626,7 @@ function securityHeaders(res, { html = false, api = false } = {}) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
   if (SECURE) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   if (html) {
     res.setHeader('Content-Security-Policy',
@@ -2794,6 +2794,9 @@ const server = http.createServer(async (req, res) => {
           }).catch(() => {});
         }
         delete r.data.previousRoleIds;
+      }
+      if (req.method === 'POST' && r.status < 400 && p === '/api/admin/ny2027') {
+        broadcast('ny2027');
       }
       if (req.method === 'POST' && r.status < 400 && r.data && r.data.punishment && (p === '/api/punishments' || p.endsWith('/revoke'))) {
         const wh = await sendPunishmentWebhook(r.data.punishment, p.endsWith('/revoke') ? 'revoked' : 'issued');

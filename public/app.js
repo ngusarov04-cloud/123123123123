@@ -2239,6 +2239,7 @@ function drawShell() {
   const navObz = $('#navObzvon'), mobObz = $('#mobTabObzvon');
   if (navObz) navObz.classList.toggle('hidden', !showObzvon);
   if (mobObz) mobObz.classList.toggle('hidden', !showObzvon);
+  if (typeof syncNy2027Event === 'function') syncNy2027Event();
   $('#userbar').innerHTML = me
     ? `<details class="menu"><summary aria-label="Меню аккаунта">${avatar(me.name, me.avatar, 'sm', me.deco)}${nick(me)}<span class="menu-caret material-symbols-outlined" aria-hidden="true">expand_more</span></summary>
         <div class="menu-list"><div class="menu-head">${nick(me, 'b')}<span class="tags" style="margin:0">${roleTags(me)}</span></div>
@@ -2733,6 +2734,14 @@ async function viewPanel() {
       <div class="muted small" style="margin-top:10px">Доступно только ролям «Владелец» и «Web Developer».</div>
     </div>
     <div class="panel">
+      <h2>🎆 Секретный запуск: 2027 год</h2>
+      <div class="muted small" style="margin-bottom:10px">При нажатии у всех посетителей форума экран мгновенно преобразится в праздничное шоу «2027», запустятся фейерверки и заиграет новогодняя музыка.</div>
+      <div class="btnrow">
+        <button type="button" class="big ${s.ny2027Active ? 'maint-off' : 'primary'}" id="ny2027PanelToggle" data-on="${s.ny2027Active ? '' : '1'}">${s.ny2027Active ? '⏹ Завершить событие 2027' : '🎆 Запустить 2027 год для всех'}</button>
+      </div>
+      <div class="muted small" style="margin-top:8px">Скрытая горячая клавиша: тройной клик по плашке «2027 · Зима» в шапке сайта.</div>
+    </div>
+    <div class="panel">
       <h2>💾 Хранилище данных</h2>
       <div id="storageBox" class="muted small">${DEMO ? 'В демо-режиме данные хранятся только в этом браузере.' : 'Проверяем…'}</div>
     </div>
@@ -2747,6 +2756,12 @@ async function viewPanel() {
     </div>` : ''}`);
   if (me.canMaintenance && !DEMO) loadStorage();
   if (can('notify')) mountNotifForm();
+  const nyBtn = $('#ny2027PanelToggle');
+  if (nyBtn) nyBtn.onclick = async () => {
+    const on = !!nyBtn.dataset.on;
+    await toggleNy2027Global(on, nyBtn);
+    reload();
+  };
   const tg = $('#mToggle');
   if (tg) tg.onclick = async () => {
     const on = !!tg.dataset.on;
@@ -3245,6 +3260,9 @@ function startLive() {
       else if (type === 'radio') {
         refreshRadioPlayer();
         refreshRadioLiveCard();
+      }
+      else if (type === 'ny2027') {
+        api('GET', '/meta').then(m => { if (m) { meta = m; syncNy2027Event(); } }).catch(() => {});
       }
       else liveRefresh();
     };
@@ -6045,8 +6063,260 @@ async function viewObzvon() {
   });
 }
 
+/* ---------- Эксклюзивное событие: 2027 год ---------- */
+const ny2027Event = {
+  active: false,
+  startedAt: 0,
+  minimized: false,
+  audio: null,
+  playing: false,
+  raf: 0,
+  bound: false,
+  sources: ['../../uploads/file-40bf05.mp3', '/file-40bf05.mp3', '/ny2027-song.mp3']
+};
+
+function ny2027UpdateAudioUi() {
+  const eq = $('#ny2027Eq'), meq = $('#ny2027MiniEq');
+  const st = $('#ny2027MusicStatus'), mst = $('#ny2027MiniStatus');
+  const btn = $('#ny2027AudioBtn'), mbtn = $('#ny2027MiniMuteBtn');
+  const playing = ny2027Event.playing && ny2027Event.audio && !ny2027Event.audio.paused && !ny2027Event.audio.muted;
+  if (eq) eq.classList.toggle('paused', !playing);
+  if (meq) meq.classList.toggle('paused', !playing);
+  if (st) st.textContent = playing ? 'Играет новогодний хит!' : 'Нажмите, чтобы включить звук';
+  if (mst) mst.textContent = playing ? 'Музыка играет' : 'Звук выключен';
+  if (btn) btn.textContent = playing ? '🔇 Выключить звук' : '🔊 Включить звук';
+  if (mbtn) mbtn.textContent = playing ? '🔊' : '🔇';
+}
+
+function playNy2027Music(fromGesture = false) {
+  if (!ny2027Event.audio) {
+    const a = new Audio();
+    a.loop = true;
+    a.volume = 0.65;
+    a.preload = 'auto';
+    let idx = 0;
+    const tryNext = () => {
+      if (idx < ny2027Event.sources.length) {
+        a.src = ny2027Event.sources[idx++];
+        a.load();
+      }
+    };
+    a.addEventListener('error', tryNext);
+    a.addEventListener('play', () => { ny2027Event.playing = true; ny2027UpdateAudioUi(); });
+    a.addEventListener('pause', () => { ny2027Event.playing = false; ny2027UpdateAudioUi(); });
+    ny2027Event.audio = a;
+    tryNext();
+  }
+  const a = ny2027Event.audio;
+  a.muted = false;
+  if (fromGesture && a.paused) {
+    a.play().catch(() => {});
+  } else if (a.paused) {
+    a.play().then(() => {
+      ny2027Event.playing = true;
+      ny2027UpdateAudioUi();
+    }).catch(() => {
+      ny2027Event.playing = false;
+      ny2027UpdateAudioUi();
+    });
+  }
+}
+
+function stopNy2027Music() {
+  if (ny2027Event.audio) {
+    try { ny2027Event.audio.pause(); ny2027Event.audio.currentTime = 0; } catch {}
+  }
+  ny2027Event.playing = false;
+  ny2027UpdateAudioUi();
+}
+
+function startNy2027Fireworks() {
+  const canvas = $('#ny2027FwCanvas');
+  if (!canvas) return;
+  cancelAnimationFrame(ny2027Event.raf);
+  const ctx = canvas.getContext('2d');
+  const resize = () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  };
+  resize();
+  const colors = ['#fbbf24', '#fde68a', '#f472b6', '#38bdf8', '#34d399', '#c084fc', '#ffffff'];
+  const particles = [];
+  let burstTimer = 0;
+
+  const spawnBurst = (x, y) => {
+    const c1 = colors[Math.floor(Math.random() * colors.length)];
+    const c2 = colors[Math.floor(Math.random() * colors.length)];
+    const count = 42 + Math.floor(Math.random() * 24);
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+      const spd = 2.2 + Math.random() * 5.2;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 1,
+        decay: 0.012 + Math.random() * 0.014,
+        color: i % 2 === 0 ? c1 : c2,
+        size: 2 + Math.random() * 2.2
+      });
+    }
+  };
+
+  spawnBurst(canvas.width * 0.3, canvas.height * 0.32);
+  spawnBurst(canvas.width * 0.7, canvas.height * 0.28);
+
+  const tick = () => {
+    if (!ny2027Event.active) return;
+    if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) resize();
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalCompositeOperation = 'lighter';
+
+    burstTimer++;
+    if (burstTimer % 28 === 0) {
+      spawnBurst(
+        canvas.width * (0.15 + Math.random() * 0.7),
+        canvas.height * (0.14 + Math.random() * 0.45)
+      );
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.055;
+      p.vx *= 0.985;
+      p.life -= p.decay;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ny2027Event.raf = requestAnimationFrame(tick);
+  };
+  ny2027Event.raf = requestAnimationFrame(tick);
+}
+
+function bindNy2027Ui() {
+  if (ny2027Event.bound) return;
+  ny2027Event.bound = true;
+  const overlay = $('#ny2027Takeover');
+  const audioBtn = $('#ny2027AudioBtn');
+  const minBtn = $('#ny2027MinBtn');
+  const expandBtn = $('#ny2027ExpandBtn');
+  const miniMuteBtn = $('#ny2027MiniMuteBtn');
+
+  const toggleSound = e => {
+    if (e) e.stopPropagation();
+    if (ny2027Event.playing && ny2027Event.audio && !ny2027Event.audio.paused) {
+      ny2027Event.audio.pause();
+    } else {
+      playNy2027Music(true);
+    }
+  };
+  if (audioBtn) audioBtn.onclick = toggleSound;
+  if (miniMuteBtn) miniMuteBtn.onclick = toggleSound;
+  if (minBtn) minBtn.onclick = e => {
+    e.stopPropagation();
+    ny2027Event.minimized = true;
+    if (overlay) overlay.classList.add('minimized');
+  };
+  if (expandBtn) expandBtn.onclick = e => {
+    e.stopPropagation();
+    ny2027Event.minimized = false;
+    if (overlay) overlay.classList.remove('minimized');
+    playNy2027Music(true);
+  };
+  if (overlay) {
+    overlay.addEventListener('click', () => {
+      if (!ny2027Event.playing) playNy2027Music(true);
+    });
+  }
+}
+
+function syncNy2027Event() {
+  bindNy2027Ui();
+  const s = (meta && meta.site) || {};
+  let active = !!s.ny2027Active;
+  let startedAt = Number(s.ny2027StartedAt || 0);
+  if (DEMO) {
+    try {
+      const demoOn = store.get('prp.ny2027.active') === '1';
+      active = demoOn;
+      startedAt = Number(store.get('prp.ny2027.startedAt') || 0);
+    } catch {}
+  }
+  const overlay = $('#ny2027Takeover');
+  document.body.classList.toggle('ny2027-event-active', active);
+  if (!overlay) return;
+  if (active) {
+    const justStarted = !ny2027Event.active || ny2027Event.startedAt !== startedAt;
+    ny2027Event.active = true;
+    ny2027Event.startedAt = startedAt;
+    if (justStarted) ny2027Event.minimized = false;
+    overlay.classList.remove('hidden');
+    overlay.classList.toggle('minimized', ny2027Event.minimized);
+    if (justStarted) {
+      startNy2027Fireworks();
+      playNy2027Music(false);
+    }
+  } else {
+    ny2027Event.active = false;
+    ny2027Event.startedAt = 0;
+    ny2027Event.minimized = false;
+    overlay.classList.add('hidden');
+    overlay.classList.remove('minimized');
+    cancelAnimationFrame(ny2027Event.raf);
+    stopNy2027Music();
+  }
+}
+
+async function toggleNy2027Global(on, btnEl) {
+  if (!me || !me.canMaintenance) return;
+  if (DEMO) {
+    store.set('prp.ny2027.active', on ? '1' : '0');
+    store.set('prp.ny2027.startedAt', on ? String(Date.now()) : '0');
+    syncNy2027Event();
+    if (on) playNy2027Music(true);
+    toast(on ? '🎆 Событие 2027 запущено!' : 'Событие 2027 завершено', 'ok');
+    return;
+  }
+  let res = null;
+  const ok = await act(btnEl || document.body, async () => {
+    res = await api('POST', '/admin/ny2027', { enabled: on });
+  }, on ? '🎆 Событие 2027 запущено для всех!' : 'Событие 2027 завершено');
+  if (ok && res && res.site) {
+    meta.site = res.site;
+    syncNy2027Event();
+    if (on) playNy2027Music(true);
+  }
+}
+
 (function boot() {
   $('#discordLogin').onclick = () => { session.set('prpBack', lastPage); location.href = '/auth/discord'; };
+  // Скрытый тройной клик по плашке «2027 · Зима» в шапке для Владельца и Web Developer
+  const nyPill = $('.ny-pill');
+  if (nyPill) {
+    let clicks = 0, timer = 0;
+    nyPill.addEventListener('click', e => {
+      if (!me || !me.canMaintenance) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clicks++;
+      clearTimeout(timer);
+      timer = setTimeout(() => { clicks = 0; }, 1100);
+      if (clicks >= 3) {
+        clicks = 0;
+        clearTimeout(timer);
+        toggleNy2027Global(!ny2027Event.active, nyPill);
+      }
+    });
+  }
   const root = document.documentElement;
   const backToTop = $('#backToTop');
   const updateBackToTop = () => backToTop.classList.toggle('visible', window.scrollY > 420);

@@ -147,7 +147,7 @@
   /** Роли, которым доступен режим технических работ. */
   const MAINT_ROLES = ['owner', 'webdev'];
   const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify', 'mediaReview'] };
-  const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
+  const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', ny2027Active: false, ny2027StartedAt: null, ny2027By: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
@@ -393,7 +393,7 @@
       canAccessObzvon: hostObzvon || candObzvon
     };
   }
-  const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: escapeHtml(db.site.maintenanceMsg || ''), maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
+  const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: escapeHtml(db.site.maintenanceMsg || ''), maintenanceSince: db.site.maintenanceSince || null, ny2027Active: !!db.site.ny2027Active, ny2027StartedAt: db.site.ny2027StartedAt || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
   /** Публичные данные участника (краткая карточка). Имя экранируется. */
   function brief(db, id) {
     const u = db.users[id];
@@ -1658,6 +1658,14 @@
       need(!d || isUrl(d), 400, 'Ссылка Discord должна начинаться с https://');
       need(!t || isUrl(t), 400, 'Ссылка Telegram должна начинаться с https://');
       db.site.discordUrl = d; db.site.telegramUrl = t;
+      return { ok: true, site: pubSite(db) };
+    }
+    if (method === 'POST' && p === '/admin/ny2027') {
+      need(canMaint(db, me), 403, 'Только Владелец и Web Developer могут запускать событие 2027');
+      const on = body.enabled !== undefined ? !!body.enabled : !db.site.ny2027Active;
+      db.site.ny2027Active = on;
+      db.site.ny2027StartedAt = on ? Date.now() : null;
+      db.site.ny2027By = on ? nameOf(me) : '';
       return { ok: true, site: pubSite(db) };
     }
 
