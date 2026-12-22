@@ -131,7 +131,7 @@ function paint(text, s, tag = 'span', extra = '') {
 const nick = (u, tag = 'span', extra = '') => paint(u.name, u.style, tag, 'nick ' + extra);
 /** Тег сервера из Discord (Server Tag) рядом с ником. */
 const tagBadge = u => u && u.gtag && u.gtag.tag ? `<span class="gtag" title="Тег сервера в Discord">${u.gtag.badge ? `<img src="${esc(u.gtag.badge)}" alt="" referrerpolicy="no-referrer">` : ''}${esc(u.gtag.tag)}</span>` : '';
-const ROLE_ICONS = { owner:'👑', webdev:'💻', admin:'🛡️', moderator:'⚔️', radiohost:'🎙️', helper:'✨', leader:'🏅', media:'🎥', player:'🎮', obzvon_host:'🎙️', obzvon_candidate:'🦕' };
+const ROLE_ICONS = { owner:'👑', webdev:'💻', admin:'🛡️', moderator:'⚔️', radiohost:'🎙️', mod_reviewer:'📋', helper:'✨', leader:'🏅', media:'🎥', player:'🎮', obzvon_host:'🎙️', obzvon_candidate:'🦕' };
 const colorTag = x => {
   if (!x) return '';
   const icon = x.emoji || ROLE_ICONS[x.id] || '';
@@ -2201,12 +2201,15 @@ function setTitle(t) {
   document.title = t + ' · Podolsk RP';
 }
 function setActive(key) {
-  const top = ['rules', 'members', 'team', 'hot', 'media', 'radio', 'obzvon'].includes(key) ? key
+  const top = ['rules', 'members', 'team', 'hot', 'media', 'radio', 'obzvon', 'mod-apply'].includes(key) ? key
     : key === 'home' || key === 'my' || key.startsWith('section/') ? 'home' : '';
   $$('.mainnav a, .sidebar a, .tw-nav a[data-nav]').forEach(a => {
     const active = a.dataset.nav === top;
     a.classList.toggle('active', active);
     if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  $$('#mobTabbar .mob-tab').forEach(a => {
+    a.classList.toggle('active', a.dataset.tab === top);
   });
 }
 function render(html, keepScroll) {
@@ -2226,6 +2229,7 @@ const hasRoleId = id => !!me && !me.banned && ((me.roles || []).some(r => r.id =
 const canHostObzvon = () => !!me && !me.banned && (!!me.canHostObzvon || hasRoleId('obzvon_host'));
 const isObzvonCandidate = () => !!me && !me.banned && !canHostObzvon() && (!!me.isObzvonCandidate || hasRoleId('obzvon_candidate'));
 const canAccessObzvon = () => canHostObzvon() || isObzvonCandidate();
+const canReviewModApps = () => !!me && !me.banned && (!!me.canReviewModApps || hasRoleId('mod_reviewer') || hasRoleId('owner') || hasRoleId('webdev') || hasRoleId('admin'));
 function drawShell() {
   const userLinks = [me && ['player/' + enc(me.id), '👤 Мой профиль'], me && !me.banned && ['settings/profile', '✏️ Редактировать профиль'], me && ['my', '🗂 Мои темы']].filter(Boolean);
   const adminLinks = [
@@ -2353,6 +2357,7 @@ async function route(keepScroll) {
     else if (page === 'media') viewMedia();
     else if (page === 'radio') await viewRadio();
     else if (page === 'obzvon') await viewObzvon();
+    else if (page === 'mod-apply') await viewModApply();
     else if (page === 'admin' && id === 'users') await viewUsers();
     else if (page === 'admin' && ['roles', 'prefixes', 'sections'].includes(id)) await viewConfig(id, keepScroll);
     else await viewHome();
@@ -6070,9 +6075,12 @@ const ny2027Event = {
   minimized: false,
   audio: null,
   playing: false,
+  wantPlay: false,
+  srcIdx: 0,
+  failedAll: false,
   raf: 0,
   bound: false,
-  sources: ['../../uploads/file-40bf05.mp3', '/file-40bf05.mp3', '/ny2027-song.mp3']
+  sources: ['/ny2027-song.mp3', '/file-40bf05.mp3', '/uploads/file-40bf05.mp3', '../../uploads/file-40bf05.mp3']
 };
 
 function ny2027UpdateAudioUi() {
@@ -6082,30 +6090,46 @@ function ny2027UpdateAudioUi() {
   const playing = ny2027Event.playing && ny2027Event.audio && !ny2027Event.audio.paused && !ny2027Event.audio.muted;
   if (eq) eq.classList.toggle('paused', !playing);
   if (meq) meq.classList.toggle('paused', !playing);
-  if (st) st.textContent = playing ? 'Играет новогодний хит!' : 'Нажмите, чтобы включить звук';
-  if (mst) mst.textContent = playing ? 'Музыка играет' : 'Звук выключен';
+  if (st) st.textContent = playing ? 'Играет новогодний хит!' : ny2027Event.failedAll ? 'Трек не найден (проверьте ny2027-song.mp3)' : 'Нажмите, чтобы включить звук';
+  if (mst) mst.textContent = playing ? 'Музыка играет' : ny2027Event.failedAll ? 'Трек не найден' : 'Звук выключен';
   if (btn) btn.textContent = playing ? '🔇 Выключить звук' : '🔊 Включить звук';
   if (mbtn) mbtn.textContent = playing ? '🔊' : '🔇';
 }
 
 function playNy2027Music(fromGesture = false) {
+  ny2027Event.wantPlay = true;
   if (!ny2027Event.audio) {
     const a = new Audio();
     a.loop = true;
-    a.volume = 0.65;
+    a.volume = 0.15;
     a.preload = 'auto';
-    let idx = 0;
     const tryNext = () => {
-      if (idx < ny2027Event.sources.length) {
-        a.src = ny2027Event.sources[idx++];
+      if (ny2027Event.srcIdx < ny2027Event.sources.length) {
+        ny2027Event.failedAll = false;
+        a.src = ny2027Event.sources[ny2027Event.srcIdx++];
         a.load();
+      } else {
+        ny2027Event.failedAll = true;
+        ny2027Event.playing = false;
+        ny2027UpdateAudioUi();
       }
     };
     a.addEventListener('error', tryNext);
-    a.addEventListener('play', () => { ny2027Event.playing = true; ny2027UpdateAudioUi(); });
+    a.addEventListener('canplay', () => {
+      if (ny2027Event.wantPlay && a.paused && ny2027Event.active) {
+        a.play().catch(() => {});
+      }
+    });
+    a.addEventListener('play', () => { ny2027Event.playing = true; ny2027Event.failedAll = false; ny2027UpdateAudioUi(); });
     a.addEventListener('pause', () => { ny2027Event.playing = false; ny2027UpdateAudioUi(); });
     ny2027Event.audio = a;
+    ny2027Event.srcIdx = 0;
     tryNext();
+  } else if (fromGesture && (ny2027Event.failedAll || ny2027Event.audio.error)) {
+    ny2027Event.failedAll = false;
+    ny2027Event.srcIdx = 0;
+    ny2027Event.audio.src = ny2027Event.sources[ny2027Event.srcIdx++];
+    ny2027Event.audio.load();
   }
   const a = ny2027Event.audio;
   a.muted = false;
@@ -6123,6 +6147,7 @@ function playNy2027Music(fromGesture = false) {
 }
 
 function stopNy2027Music() {
+  ny2027Event.wantPlay = false;
   if (ny2027Event.audio) {
     try { ny2027Event.audio.pause(); ny2027Event.audio.currentTime = 0; } catch {}
   }
@@ -6224,11 +6249,13 @@ function bindNy2027Ui() {
   if (minBtn) minBtn.onclick = e => {
     e.stopPropagation();
     ny2027Event.minimized = true;
+    try { store.set('prp.ny2027.minFor', String(ny2027Event.startedAt || '1')); } catch {}
     if (overlay) overlay.classList.add('minimized');
   };
   if (expandBtn) expandBtn.onclick = e => {
     e.stopPropagation();
     ny2027Event.minimized = false;
+    try { store.set('prp.ny2027.minFor', ''); } catch {}
     if (overlay) overlay.classList.remove('minimized');
     playNy2027Music(true);
   };
@@ -6253,25 +6280,30 @@ function syncNy2027Event() {
   }
   const overlay = $('#ny2027Takeover');
   document.body.classList.toggle('ny2027-event-active', active);
-  if (!overlay) return;
+  if (overlay) {
+    overlay.classList.add('hidden');
+    overlay.classList.remove('minimized');
+  }
+  cancelAnimationFrame(ny2027Event.raf);
   if (active) {
     const justStarted = !ny2027Event.active || ny2027Event.startedAt !== startedAt;
     ny2027Event.active = true;
     ny2027Event.startedAt = startedAt;
-    if (justStarted) ny2027Event.minimized = false;
-    overlay.classList.remove('hidden');
-    overlay.classList.toggle('minimized', ny2027Event.minimized);
     if (justStarted) {
-      startNy2027Fireworks();
       playNy2027Music(false);
+      if (!ny2027Event.gestureBound) {
+        ny2027Event.gestureBound = true;
+        document.addEventListener('pointerdown', () => {
+          if (ny2027Event.active && ny2027Event.wantPlay && ny2027Event.audio && ny2027Event.audio.paused) {
+            playNy2027Music(true);
+          }
+        }, { passive: true });
+      }
     }
   } else {
     ny2027Event.active = false;
     ny2027Event.startedAt = 0;
     ny2027Event.minimized = false;
-    overlay.classList.add('hidden');
-    overlay.classList.remove('minimized');
-    cancelAnimationFrame(ny2027Event.raf);
     stopNy2027Music();
   }
 }
@@ -6295,6 +6327,578 @@ async function toggleNy2027Global(on, btnEl) {
     syncNy2027Event();
     if (on) playNy2027Music(true);
   }
+}
+
+const MOD_APP_SECTIONS = [
+  {
+    id: 'ooc',
+    num: '1',
+    title: 'OOC-информация',
+    fields: [
+      { key: 'robloxUsername', label: 'Какой у тебя Roblox username?', type: 'input', ph: 'Например: PodolskPlayer_2026' },
+      { key: 'discordNick', label: 'Какой у тебя Discord-ник?', type: 'input', ph: 'Например: username' },
+      { key: 'age', label: 'Сколько тебе лет? Укажи только возраст, без даты рождения.', type: 'input', ph: 'Например: 16' },
+      { key: 'timezone', label: 'В каком часовом поясе ты находишься?', type: 'input', ph: 'Например: МСК (UTC+3)' },
+      { key: 'schedule', label: 'В какие дни и часы ты обычно играешь? Сколько времени в неделю сможешь уделять модерации?', type: 'textarea', full: true },
+      { key: 'tenure', label: 'Как давно ты играешь на Подольск РП?', type: 'input', ph: 'Например: 4 месяца' },
+      { key: 'rulesRead', label: 'Ознакомился ли ты с правилами проекта?', type: 'input', ph: 'Да / полностью ознакомлен' },
+      { key: 'modExperience', label: 'Есть ли у тебя опыт модерации? Если да, расскажи, где ты работал и какие обязанности выполнял.', type: 'textarea', full: true },
+      { key: 'motivation', label: 'Почему ты хочешь стать модератором?', type: 'textarea', full: true },
+      { key: 'qualities', label: 'Какие твои качества помогут в работе? Над чем тебе хотелось бы поработать?', type: 'textarea', full: true }
+    ]
+  },
+  {
+    id: 'ic',
+    num: '2',
+    title: 'IC и игровой опыт',
+    fields: [
+      { key: 'charName', label: 'Как зовут твоего основного персонажа в игре?', type: 'input', ph: 'Имя и фамилия персонажа' },
+      { key: 'charTenure', label: 'Как давно ты играешь за этого персонажа?', type: 'input', ph: 'Например: 2 месяца' },
+      { key: 'charOrg', label: 'В какой организации, фракции или на какой работе состоит твой персонаж? Если это не применимо, укажи «нет».', type: 'input', full: true, ph: 'Например: УМВД / нет' },
+      { key: 'icVsOoc', label: 'В чём разница между IC и OOC?', type: 'textarea', full: true },
+      { key: 'rpTerms', label: 'Объясни основные термины из правил проекта, например MG, PG или DM, если они используются на сервере.', type: 'textarea', full: true },
+      { key: 'noAbuse', label: 'Почему нельзя использовать OOC-информацию или полномочия модератора в пользу своего персонажа?', type: 'textarea', full: true },
+      { key: 'fairRp', label: 'Что, по-твоему, делает РП-ситуацию честной и интересной для всех участников?', type: 'textarea', full: true }
+    ]
+  },
+  {
+    id: 'situations',
+    num: '3',
+    title: 'Ситуационные вопросы',
+    fields: [
+      { key: 'sitNoProof', label: 'Игрок подал жалобу, но не приложил доказательств. Что будешь делать?', type: 'textarea', full: true },
+      { key: 'sitPartialClip', label: 'У участников разные версии ситуации, а запись показывает только её часть. Как поступишь?', type: 'textarea', full: true },
+      { key: 'sitFriend', label: 'Твой друг нарушил правила и просит не выдавать ему наказание. Что будешь делать?', type: 'textarea', full: true },
+      { key: 'sitInsult', label: 'Игрок оскорбляет тебя во время разбирательства. Как отреагируешь?', type: 'textarea', full: true },
+      { key: 'sitMistake', label: 'Ты выдал наказание и позже понял, что ошибся. Твои действия?', type: 'textarea', full: true },
+      { key: 'sitReportMod', label: 'Игрок подал жалобу на другого модератора. Как будешь разбирать ситуацию?', type: 'textarea', full: true },
+      { key: 'sitConflictInterest', label: 'Жалоба касается ситуации, в которой участвовал ты сам. Как поступишь, чтобы решение было беспристрастным?', type: 'textarea', full: true },
+      { key: 'sitBugExploit', label: 'Ты заметил, что игрок использует баг или эксплойт. Что будешь делать?', type: 'textarea', full: true },
+      { key: 'sitManyReports', label: 'Одновременно поступило много жалоб. Как расставишь приоритеты?', type: 'textarea', full: true },
+      { key: 'sitDoxLink', label: 'Игрок публикует в чате чужие личные данные или подозрительную ссылку. Как поступишь?', type: 'textarea', full: true }
+    ]
+  }
+];
+
+const MOD_APP_ERR_PRESETS = [
+  'Неверные РП-термины (IC/OOC/MG/PG/DM)',
+  'Слабые ситуационные ответы',
+  'Мало подробностей в ответах',
+  'Неподходящий возраст',
+  'Мало времени на модерацию',
+  'Нарушения правил в истории'
+];
+
+const MOD_APP_APPROVE_TEMPLATES = [
+  'Анкета одобрена! Ждём вас на следующем этапе — обзвоне в Discord.',
+  'Отличные ответы! Свяжемся с вами в Discord для проведения обзвона.',
+  'Заявка принята. Подготовьтесь к обзвону по правилам проекта.'
+];
+
+const modAppUi = {
+  tab: '',
+  filter: 'all',
+  search: '',
+  selectedId: '',
+  actionMode: '',
+  selectedErrors: [],
+  draftKey: 'prpModAppDraft_v1'
+};
+
+function modAppLoadDraft() {
+  try { return JSON.parse(localStorage.getItem(modAppUi.draftKey) || '{}') || {}; } catch { return {}; }
+}
+function modAppSaveDraft(obj) {
+  try { localStorage.setItem(modAppUi.draftKey, JSON.stringify(obj)); } catch {}
+}
+
+async function viewModApply() {
+  setTitle('Набор в модерацию');
+  setActive('mod-apply');
+
+  if (!me) {
+    render(`
+      <div class="modapp-page">
+        <div class="panel modapp-hero">
+          <div>
+            ${crumbs([{ href: '#/', t: 'Форум' }, { t: 'Набор в модерацию' }])}
+            <span class="modapp-kicker">PODOLSK RP · МОДЕРАЦИЯ</span>
+            <h1 style="margin:2px 0 4px;">Набор в модерацию проекта</h1>
+            <p class="muted small" style="margin:0;">Войдите через Discord, чтобы заполнить анкету кандидата или отслеживать статус своей заявки.</p>
+          </div>
+          <a class="btn discord" href="#/login">Войти через Discord</a>
+        </div>
+      </div>
+    `);
+    return;
+  }
+
+  let data;
+  try {
+    data = await api('GET', '/mod-applications');
+  } catch (e) {
+    render(`<div class="panel">${emptyBox('Не удалось загрузить раздел', esc(e.message || 'Попробуйте обновить страницу.'))}</div>`);
+    return;
+  }
+
+  const canReview = !!data.canReview;
+  const apps = Array.isArray(data.applications) ? data.applications : [];
+  const pendingCount = apps.filter(a => a.status === 'pending').length;
+  if (!modAppUi.tab) modAppUi.tab = canReview ? 'review' : 'apply';
+  if (!canReview && modAppUi.tab === 'review') modAppUi.tab = 'apply';
+
+  const statusBadge = st => st === 'approved'
+    ? '<span class="modapp-status approved">✅ Одобрено</span>'
+    : st === 'rejected'
+      ? '<span class="modapp-status rejected">❌ Отклонено</span>'
+      : '<span class="modapp-status pending">⏳ На рассмотрении</span>';
+
+  const renderQaGroups = (ans, openAll) => MOD_APP_SECTIONS.map(sec => `
+    <details class="modapp-qa-group" ${openAll ? 'open' : ''}>
+      <summary><span>${sec.num}. ${esc(sec.title)}</span><span class="small muted">${sec.fields.length} вопр.</span></summary>
+      <div class="modapp-qa-list">
+        ${sec.fields.map(f => `
+          <div class="modapp-qa-row">
+            <div class="modapp-qa-q">${esc(f.label)}</div>
+            <div class="modapp-qa-a">${esc((ans && ans[f.key]) || '—')}</div>
+          </div>
+        `).join('')}
+      </div>
+    </details>
+  `).join('');
+
+  const myApps = apps.filter(a => a.authorId === me.id);
+  const myPending = !!data.myPending;
+
+  const renderApplyTab = () => {
+    const draft = modAppLoadDraft();
+    const myAppsHtml = myApps.length ? `
+      <div class="panel" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0;">Мои анкеты</h2>
+            <div class="muted small">История ваших заявок на должность модератора</div>
+          </div>
+        </div>
+        ${myApps.map(a => `
+          <div style="border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:14px;background:rgba(255,255,255,.02);display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+              <div><b>Анкета от ${when(a.createdAt)}</b> <span class="muted small">· Roblox: ${esc((a.answers && a.answers.robloxUsername) || '—')}</span></div>
+              ${statusBadge(a.status)}
+            </div>
+            ${a.status === 'approved' ? `
+              <div class="modapp-panel-box approve-box">
+                <b style="color:#34d399;">🎉 Ваша анкета одобрена!</b>
+                <div>${esc(a.reviewComment || 'Ожидайте приглашения на обзвон в Discord.')}</div>
+                ${a.reviewer ? `<div class="small muted">Проверил(а): ${nick(a.reviewer)} · ${when(a.reviewedAt)}</div>` : ''}
+              </div>
+            ` : a.status === 'rejected' ? `
+              <div class="modapp-panel-box reject-box">
+                <b style="color:#fbbf24;">Анкета отклонена — указанные ошибки:</b>
+                ${a.errorTags && a.errorTags.length ? `<div class="modapp-err-chips">${a.errorTags.map(t => `<span class="modapp-err-chip selected">${esc(t)}</span>`).join('')}</div>` : ''}
+                ${a.reviewComment ? `<div>${esc(a.reviewComment)}</div>` : ''}
+                ${a.reviewer ? `<div class="small muted">Проверил(а): ${nick(a.reviewer)} · ${when(a.reviewedAt)}</div>` : ''}
+              </div>
+            ` : `<div class="muted small">Анкета находится в очереди на проверку. Вы получите уведомление сразу после решения проверяющего.</div>`}
+            <details class="modapp-qa-group">
+              <summary><span>Посмотреть отправленные ответы</span><span class="small muted">27 вопросов</span></summary>
+              <div style="padding:10px;display:flex;flex-direction:column;gap:8px;">${renderQaGroups(a.answers, false)}</div>
+            </details>
+          </div>
+        `).join('')}
+      </div>
+    ` : '';
+
+    if (me.forumMuted) {
+      return `${myAppsHtml}
+        <div class="panel">${emptyBox('Подача анкеты недоступна', `Вам выдан мут на форуме: ${esc(me.forumMuteReason || 'нарушение правил')}.`)}</div>`;
+    }
+    if (myPending) {
+      return `${myAppsHtml}
+        <div class="panel">${emptyBox('Анкета уже на рассмотрении', 'Вы уже подали заявку на модерацию. Дождитесь решения проверяющего — повторно отправлять анкету пока не нужно.')}</div>`;
+    }
+
+    return `
+      ${myAppsHtml}
+      <form class="panel" id="modAppForm" style="display:flex;flex-direction:column;gap:16px;">
+        <div class="toolbar">
+          <div>
+            <h2 style="margin:0;">Анкета кандидата в модерацию</h2>
+            <div class="muted small">Ответьте подробно и честно на все 27 вопросов. Черновик сохраняется автоматически.</div>
+          </div>
+          <button type="button" class="sm ghost" id="modAppClearDraft">Очистить черновик</button>
+        </div>
+        ${MOD_APP_SECTIONS.map(sec => `
+          <div class="modapp-form-sec">
+            <div class="modapp-sec-head">
+              <h3><span class="modapp-sec-num">${sec.num}</span>${esc(sec.title)}</h3>
+              <span class="small muted">${sec.fields.length} вопросов</span>
+            </div>
+            <div class="modapp-grid-2">
+              ${sec.fields.map(f => `
+                <div class="modapp-field ${f.full ? 'full' : ''}">
+                  <label for="ma_${f.key}">${esc(f.label)}<span class="req">*</span></label>
+                  ${f.type === 'textarea'
+                    ? `<textarea id="ma_${f.key}" name="${f.key}" required maxlength="1500" placeholder="Ваш развёрнутый ответ…">${esc(draft[f.key] || '')}</textarea>`
+                    : `<input id="ma_${f.key}" name="${f.key}" type="text" required maxlength="1500" placeholder="${esc(f.ph || '')}" value="${esc(draft[f.key] || '')}">`
+                  }
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `).join('')}
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+          <span class="small muted">За рофл-анкеты и спам предусмотрено удаление заявки и мут/блокировка на форуме.</span>
+          <button type="submit" class="primary" id="modAppSubmit">📨 Отправить анкету</button>
+        </div>
+      </form>
+    `;
+  };
+
+  const renderReviewTab = () => {
+    const cntApproved = apps.filter(a => a.status === 'approved').length;
+    const cntRejected = apps.filter(a => a.status === 'rejected').length;
+    const q = modAppUi.search.trim().toLowerCase();
+    const filtered = apps.filter(a => {
+      if (modAppUi.filter !== 'all' && a.status !== modAppUi.filter) return false;
+      if (!q) return true;
+      const hay = [
+        a.author && a.author.name,
+        a.author && a.author.username,
+        a.answers && a.answers.robloxUsername,
+        a.answers && a.answers.discordNick,
+        a.answers && a.answers.charName
+      ].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    let selected = filtered.find(a => a.id === modAppUi.selectedId) || filtered[0] || null;
+    if (selected) modAppUi.selectedId = selected.id;
+
+    return `
+      <div class="modapp-stats">
+        <div class="modapp-stat pending"><b>${pendingCount}</b><span>На рассмотрении</span></div>
+        <div class="modapp-stat approved"><b>${cntApproved}</b><span>Одобрено</span></div>
+        <div class="modapp-stat rejected"><b>${cntRejected}</b><span>Отклонено</span></div>
+        <div class="modapp-stat"><b>${apps.length}</b><span>Всего анкет</span></div>
+      </div>
+
+      <div class="panel modapp-filters">
+        <div class="modapp-filter-pills">
+          ${[
+            ['all', 'Все (' + apps.length + ')'],
+            ['pending', '⏳ На рассмотрении (' + pendingCount + ')'],
+            ['approved', '✅ Одобренные (' + cntApproved + ')'],
+            ['rejected', '❌ Отклонённые (' + cntRejected + ')']
+          ].map(([k, lbl]) => `<button type="button" class="modapp-pill ${modAppUi.filter === k ? 'active' : ''}" data-ma-filter="${k}">${lbl}</button>`).join('')}
+        </div>
+        <input type="search" class="modapp-search" id="modAppSearch" placeholder="Поиск по нику, Roblox, Discord…" value="${esc(modAppUi.search)}">
+      </div>
+
+      ${!filtered.length ? `<div class="panel">${emptyBox('Анкет не найдено', 'По выбранному фильтру или поисковому запросу анкет пока нет.')}</div>` : `
+        <div class="modapp-split">
+          <div class="modapp-list">
+            ${filtered.map(a => `
+              <button type="button" class="modapp-item ${selected && selected.id === a.id ? 'active' : ''}" data-ma-select="${esc(a.id)}">
+                <div class="modapp-item-top">
+                  ${avatar(a.author.name, a.author.avatar, 'sm', a.author.deco)}
+                  <div class="grow" style="min-width:0;">
+                    <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(a.author.name)}</div>
+                    <div class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Roblox: ${esc((a.answers && a.answers.robloxUsername) || '—')}</div>
+                  </div>
+                  ${statusBadge(a.status)}
+                </div>
+                <div class="modapp-item-meta">
+                  <span>💬 ${esc((a.answers && a.answers.discordNick) || '—')}</span>
+                  <span>🎂 ${esc((a.answers && a.answers.age) || '—')}</span>
+                  <span>🕒 ${ago(a.createdAt)}</span>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="modapp-detail">
+            ${selected ? (() => {
+              const ans = selected.answers || {};
+              return `
+                <div class="modapp-applicant-bar">
+                  <div style="display:flex;align-items:center;gap:12px;">
+                    ${avatar(selected.author.name, selected.author.avatar, '', selected.author.deco)}
+                    <div>
+                      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                        <a href="#/player/${esc(selected.author.id)}" style="font-size:17px;font-weight:800;">${nick(selected.author)}</a>
+                        ${roleTags(selected.author)}
+                        ${statusBadge(selected.status)}
+                        ${selected.authorMuted ? '<span class="modapp-status rejected">🔇 В муте</span>' : ''}
+                        ${selected.authorBanned ? '<span class="modapp-status rejected">⛔ Заблокирован</span>' : ''}
+                      </div>
+                      <div class="small muted" style="margin-top:3px;">Подана: ${when(selected.createdAt)}</div>
+                    </div>
+                  </div>
+                  <div class="modapp-quick-chips">
+                    <span class="modapp-qchip" title="Roblox">🎮 ${esc(ans.robloxUsername || '—')}</span>
+                    <span class="modapp-qchip" title="Discord">💬 ${esc(ans.discordNick || '—')}</span>
+                    <span class="modapp-qchip" title="Возраст">🎂 ${esc(ans.age || '—')}</span>
+                    <span class="modapp-qchip" title="Часовой пояс">🌍 ${esc(ans.timezone || '—')}</span>
+                    <span class="modapp-qchip" title="Стаж на проекте">⏱ ${esc(ans.tenure || '—')}</span>
+                  </div>
+                </div>
+
+                ${selected.status === 'approved' ? `
+                  <div class="modapp-panel-box approve-box">
+                    <b style="color:#34d399;">✅ Анкета одобрена</b>
+                    <div>${esc(selected.reviewComment || '')}</div>
+                    ${selected.reviewer ? `<div class="small muted">Проверил(а): ${nick(selected.reviewer)} · ${when(selected.reviewedAt)}</div>` : ''}
+                  </div>
+                ` : selected.status === 'rejected' ? `
+                  <div class="modapp-panel-box reject-box">
+                    <b style="color:#fbbf24;">❌ Анкета отклонена</b>
+                    ${selected.errorTags && selected.errorTags.length ? `<div class="modapp-err-chips">${selected.errorTags.map(t => `<span class="modapp-err-chip selected">${esc(t)}</span>`).join('')}</div>` : ''}
+                    ${selected.reviewComment ? `<div>${esc(selected.reviewComment)}</div>` : ''}
+                    ${selected.reviewer ? `<div class="small muted">Проверил(а): ${nick(selected.reviewer)} · ${when(selected.reviewedAt)}</div>` : ''}
+                  </div>
+                ` : ''}
+
+                ${renderQaGroups(ans, true)}
+
+                <div class="modapp-decision-bar">
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                    <button type="button" class="modapp-act-btn approve" id="maOpenApprove">✅ Одобрить</button>
+                    <button type="button" class="modapp-act-btn reject" id="maOpenReject">❌ Отказать (указать ошибку)</button>
+                    <button type="button" class="modapp-act-btn troll" id="maOpenTroll">🤡 Рофл-анкета / Удалить</button>
+                  </div>
+                  <span class="small muted">ID: ${esc(selected.id)}</span>
+                </div>
+
+                ${modAppUi.actionMode === 'approve' ? `
+                  <div class="modapp-panel-box approve-box" id="maActionBox">
+                    <div class="toolbar">
+                      <b style="font-size:15px;color:#34d399;">✨ Одобрение анкеты — ${esc(selected.author.name)}</b>
+                      <button type="button" class="sm ghost" data-ma-close-act>✕</button>
+                    </div>
+                    <div class="modapp-err-chips">
+                      ${MOD_APP_APPROVE_TEMPLATES.map(t => `<button type="button" class="modapp-tpl-chip" data-ma-tpl="${esc(t)}">${esc(t)}</button>`).join('')}
+                    </div>
+                    <div class="modapp-field">
+                      <label for="maApproveComment">Сообщение кандидату (необязательно)</label>
+                      <textarea id="maApproveComment" placeholder="Например: Анкета одобрена! Ждём вас на обзвоне в Discord.">${esc(MOD_APP_APPROVE_TEMPLATES[0])}</textarea>
+                    </div>
+                    <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+                      <input type="checkbox" id="maGrantObzvon" checked>
+                      <span>Сразу выдать роль <b>🦕 Обзваниваемый</b> для доступа к вкладке «Обзвон»</span>
+                    </label>
+                    <div style="display:flex;gap:8px;justify-content:flex-end;">
+                      <button type="button" class="modapp-act-btn neutral" data-ma-close-act>Отмена</button>
+                      <button type="button" class="modapp-act-btn approve" id="maConfirmApprove">Подтвердить одобрение</button>
+                    </div>
+                  </div>
+                ` : modAppUi.actionMode === 'reject' ? `
+                  <div class="modapp-panel-box reject-box" id="maActionBox">
+                    <div class="toolbar">
+                      <b style="font-size:15px;color:#fbbf24;">❌ Отказ — укажите ошибку в анкете</b>
+                      <button type="button" class="sm ghost" data-ma-close-act>✕</button>
+                    </div>
+                    <div class="small muted">Выберите готовые теги ошибок или напишите подробный комментарий ниже:</div>
+                    <div class="modapp-err-chips">
+                      ${MOD_APP_ERR_PRESETS.map(tag => `<button type="button" class="modapp-err-chip ${modAppUi.selectedErrors.includes(tag) ? 'selected' : ''}" data-ma-err="${esc(tag)}">${esc(tag)}</button>`).join('')}
+                    </div>
+                    <div class="modapp-field">
+                      <label for="maRejectComment">Подробно об ошибке / причине отказа</label>
+                      <textarea id="maRejectComment" placeholder="Например: Неверно объяснены термины MG и PG, а также в вопросе про друга выбран неверный порядок действий."></textarea>
+                    </div>
+                    <div style="display:flex;gap:8px;justify-content:flex-end;">
+                      <button type="button" class="modapp-act-btn neutral" data-ma-close-act>Отмена</button>
+                      <button type="button" class="modapp-act-btn reject" id="maConfirmReject">Отклонить и отправить ошибку</button>
+                    </div>
+                  </div>
+                ` : modAppUi.actionMode === 'troll' ? `
+                  <div class="modapp-panel-box troll-box" id="maActionBox">
+                    <div class="toolbar">
+                      <b style="font-size:15px;color:#fca5a5;">🤡 Рофл-анкета — удаление и наказание</b>
+                      <button type="button" class="sm ghost" data-ma-close-act>✕</button>
+                    </div>
+                    <div class="modapp-grid-2">
+                      <div class="modapp-field">
+                        <label for="maPunishDuration">Срок наказания (для мута / бана)</label>
+                        <select id="maPunishDuration">
+                          <option value="1">1 час</option>
+                          <option value="6">6 часов</option>
+                          <option value="24" selected>24 часа (1 день)</option>
+                          <option value="72">72 часа (3 дня)</option>
+                          <option value="168">7 дней</option>
+                          <option value="0">Бессрочно</option>
+                        </select>
+                      </div>
+                      <div class="modapp-field">
+                        <label for="maPunishReason">Причина наказания</label>
+                        <input id="maPunishReason" type="text" value="Рофл-анкета в наборе на модерацию" maxlength="200">
+                      </div>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;">
+                      <button type="button" class="modapp-act-btn neutral" id="maConfirmDeleteOnly">🗑 Просто удалить анкету</button>
+                      <button type="button" class="modapp-act-btn reject" id="maConfirmTrollMute">🔇 Удалить + Мут на форуме</button>
+                      <button type="button" class="modapp-act-btn troll" id="maConfirmTrollBan">⛔ Удалить + Бан на форуме</button>
+                    </div>
+                  </div>
+                ` : ''}
+              `;
+            })() : ''}
+          </div>
+        </div>
+      `}
+    `;
+  };
+
+  render(`
+    <div class="modapp-page" id="modApplyPage">
+      <div class="panel modapp-hero">
+        <div>
+          ${crumbs([{ href: '#/', t: 'Форум' }, { t: 'Набор в модерацию' }])}
+          <span class="modapp-kicker">PODOLSK RP · НАБОР КОМАНДЫ</span>
+          <h1 style="margin:2px 0 4px;">Набор в модерацию</h1>
+          <p class="muted small" style="margin:0;">Подача анкет на должность модератора и удобная панель проверки для проверяющих.</p>
+        </div>
+        ${canReview ? `
+          <div class="modapp-tabs">
+            <button type="button" class="modapp-tab ${modAppUi.tab === 'review' ? 'active' : ''}" data-ma-tab="review">
+              📋 Проверка анкет ${pendingCount ? `<span class="modapp-badge-cnt">${pendingCount}</span>` : ''}
+            </button>
+            <button type="button" class="modapp-tab ${modAppUi.tab === 'apply' ? 'active' : ''}" data-ma-tab="apply">
+              📝 Подать / Моя анкета
+            </button>
+          </div>
+        ` : ''}
+      </div>
+      ${modAppUi.tab === 'review' && canReview ? renderReviewTab() : renderApplyTab()}
+    </div>
+  `);
+
+  // Tab switching
+  $$('[data-ma-tab]').forEach(btn => {
+    btn.onclick = () => { modAppUi.tab = btn.dataset.maTab; modAppUi.actionMode = ''; viewModApply(); };
+  });
+
+  // Form events
+  const form = $('#modAppForm');
+  if (form) {
+    form.addEventListener('input', () => {
+      const cur = {};
+      MOD_APP_SECTIONS.forEach(s => s.fields.forEach(f => {
+        const el = form.elements[f.key];
+        if (el) cur[f.key] = el.value;
+      }));
+      modAppSaveDraft(cur);
+    });
+    const clr = $('#modAppClearDraft');
+    if (clr) clr.onclick = () => {
+      modAppSaveDraft({});
+      MOD_APP_SECTIONS.forEach(s => s.fields.forEach(f => { if (form.elements[f.key]) form.elements[f.key].value = ''; }));
+      toast('Черновик очищен', 'ok');
+    };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const answers = {};
+      MOD_APP_SECTIONS.forEach(s => s.fields.forEach(f => {
+        const el = form.elements[f.key];
+        answers[f.key] = el ? el.value.trim() : '';
+      }));
+      const btn = $('#modAppSubmit');
+      if (btn) { btn.disabled = true; btn.textContent = 'Отправляем…'; }
+      try {
+        await api('POST', '/mod-applications', { answers });
+        modAppSaveDraft({});
+        toast('Анкета успешно отправлена на проверку!', 'ok');
+        await viewModApply();
+      } catch (err) {
+        toast(err.message || 'Не удалось отправить анкету', 'err');
+        if (btn) { btn.disabled = false; btn.textContent = '📨 Отправить анкету'; }
+      }
+    };
+  }
+
+  // Reviewer events
+  $$('[data-ma-filter]').forEach(btn => {
+    btn.onclick = () => { modAppUi.filter = btn.dataset.maFilter; modAppUi.actionMode = ''; viewModApply(); };
+  });
+  const searchEl = $('#modAppSearch');
+  if (searchEl) {
+    searchEl.oninput = () => {
+      modAppUi.search = searchEl.value;
+      modAppUi.actionMode = '';
+      viewModApply();
+      const nxt = $('#modAppSearch');
+      if (nxt) { nxt.focus(); nxt.setSelectionRange(nxt.value.length, nxt.value.length); }
+    };
+  }
+  $$('[data-ma-select]').forEach(btn => {
+    btn.onclick = () => { modAppUi.selectedId = btn.dataset.maSelect; modAppUi.actionMode = ''; modAppUi.selectedErrors = []; viewModApply(); };
+  });
+
+  const openApprove = $('#maOpenApprove');
+  if (openApprove) openApprove.onclick = () => { modAppUi.actionMode = 'approve'; viewModApply(); };
+  const openReject = $('#maOpenReject');
+  if (openReject) openReject.onclick = () => { modAppUi.actionMode = 'reject'; modAppUi.selectedErrors = []; viewModApply(); };
+  const openTroll = $('#maOpenTroll');
+  if (openTroll) openTroll.onclick = () => { modAppUi.actionMode = 'troll'; viewModApply(); };
+
+  $$('[data-ma-close-act]').forEach(btn => {
+    btn.onclick = () => { modAppUi.actionMode = ''; viewModApply(); };
+  });
+  $$('[data-ma-tpl]').forEach(btn => {
+    btn.onclick = () => { const ta = $('#maApproveComment'); if (ta) ta.value = btn.dataset.maTpl; };
+  });
+  $$('[data-ma-err]').forEach(btn => {
+    btn.onclick = () => {
+      const tag = btn.dataset.maErr;
+      const i = modAppUi.selectedErrors.indexOf(tag);
+      if (i === -1) modAppUi.selectedErrors.push(tag);
+      else modAppUi.selectedErrors.splice(i, 1);
+      btn.classList.toggle('selected', i === -1);
+    };
+  });
+
+  const runReview = async (payload, okMsg) => {
+    try {
+      await api('POST', '/mod-applications/' + enc(modAppUi.selectedId) + '/review', payload);
+      modAppUi.actionMode = '';
+      modAppUi.selectedErrors = [];
+      toast(okMsg, 'ok');
+      await viewModApply();
+    } catch (err) {
+      toast(err.message || 'Ошибка при обработке анкеты', 'err');
+    }
+  };
+
+  const confirmApprove = $('#maConfirmApprove');
+  if (confirmApprove) confirmApprove.onclick = () => runReview({
+    action: 'approve',
+    comment: ($('#maApproveComment') && $('#maApproveComment').value.trim()) || '',
+    grantObzvonCandidate: !!($('#maGrantObzvon') && $('#maGrantObzvon').checked)
+  }, 'Анкета одобрена!');
+
+  const confirmReject = $('#maConfirmReject');
+  if (confirmReject) confirmReject.onclick = () => runReview({
+    action: 'reject',
+    errorTags: modAppUi.selectedErrors,
+    comment: ($('#maRejectComment') && $('#maRejectComment').value.trim()) || ''
+  }, 'Анкета отклонена, ошибка отправлена кандидату');
+
+  const confirmDel = $('#maConfirmDeleteOnly');
+  if (confirmDel) confirmDel.onclick = () => runReview({ action: 'delete' }, 'Анкета удалена');
+
+  const confirmMute = $('#maConfirmTrollMute');
+  if (confirmMute) confirmMute.onclick = () => runReview({
+    action: 'troll_mute',
+    hours: Number(($('#maPunishDuration') && $('#maPunishDuration').value) || 24),
+    reason: ($('#maPunishReason') && $('#maPunishReason').value.trim()) || 'Рофл-анкета в наборе на модерацию'
+  }, 'Анкета удалена, автору выдан мут на форуме');
+
+  const confirmBan = $('#maConfirmTrollBan');
+  if (confirmBan) confirmBan.onclick = () => runReview({
+    action: 'troll_ban',
+    hours: Number(($('#maPunishDuration') && $('#maPunishDuration').value) || 24),
+    reason: ($('#maPunishReason') && $('#maPunishReason').value.trim()) || 'Рофл-анкета в наборе на модерацию'
+  }, 'Анкета удалена, автор заблокирован на форуме');
 }
 
 (function boot() {
