@@ -3341,7 +3341,8 @@ async function viewUsers(query = '') {
   if (syncAllBtn) syncAllBtn.onclick = async () => {
     let res = null;
     if (await act(syncAllBtn, async () => { res = await api('POST', '/admin/discord/sync', {}); }, '')) {
-      const msg = res ? `Проверено: ${res.total || 0}, обновлено: ${res.changed || 0}${res.failed ? `, ошибок: ${res.failed}` : ''}` : 'Синхронизация завершена';
+      const errDetail = res && res.failed && res.firstError ? ` (${res.firstError})` : '';
+      const msg = res ? `Проверено: ${res.total || 0}, обновлено: ${res.changed || 0}${res.failed ? `, ошибок: ${res.failed}${errDetail}` : ''}` : 'Синхронизация завершена';
       toast(msg, res && res.failed ? 'info' : 'ok');
       again();
     }
@@ -6442,6 +6443,8 @@ async function viewModApply() {
   }
 
   const canReview = !!data.canReview;
+  const canToggleOpen = !!data.canToggleOpen;
+  const isOpen = data.isOpen !== false;
   const apps = Array.isArray(data.applications) ? data.applications : [];
   const pendingCount = apps.filter(a => a.status === 'pending').length;
   if (!modAppUi.tab) modAppUi.tab = canReview ? 'review' : 'apply';
@@ -6516,6 +6519,10 @@ async function viewModApply() {
     if (myPending) {
       return `${myAppsHtml}
         <div class="panel">${emptyBox('Анкета уже на рассмотрении', 'Вы уже подали заявку на модерацию. Дождитесь решения проверяющего — повторно отправлять анкету пока не нужно.')}</div>`;
+    }
+    if (!isOpen) {
+      return `${myAppsHtml}
+        <div class="panel">${emptyBox('Набор в модерацию закрыт', 'Сейчас приём новых анкет временно приостановлен. Вы по-прежнему можете просмотреть свои ранее отправленные заявки.')}</div>`;
     }
 
     return `
@@ -6755,23 +6762,48 @@ async function viewModApply() {
         <div>
           ${crumbs([{ href: '#/', t: 'Форум' }, { t: 'Набор в модерацию' }])}
           <span class="modapp-kicker">PODOLSK RP · НАБОР КОМАНДЫ</span>
-          <h1 style="margin:2px 0 4px;">Набор в модерацию</h1>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:2px 0 4px;">
+            <h1 style="margin:0;">Набор в модерацию</h1>
+            <span class="modapp-status ${isOpen ? 'approved' : 'rejected'}">${isOpen ? '🟢 Заявки открыты' : '🔒 Заявки закрыты'}</span>
+          </div>
           <p class="muted small" style="margin:0;">Подача анкет на должность модератора и удобная панель проверки для проверяющих.</p>
         </div>
-        ${canReview ? `
-          <div class="modapp-tabs">
-            <button type="button" class="modapp-tab ${modAppUi.tab === 'review' ? 'active' : ''}" data-ma-tab="review">
-              📋 Проверка анкет ${pendingCount ? `<span class="modapp-badge-cnt">${pendingCount}</span>` : ''}
-            </button>
-            <button type="button" class="modapp-tab ${modAppUi.tab === 'apply' ? 'active' : ''}" data-ma-tab="apply">
-              📝 Подать / Моя анкета
-            </button>
+        ${(canReview || canToggleOpen) ? `
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end;">
+            ${canToggleOpen ? `
+              <button type="button" class="modapp-act-btn ${isOpen ? 'reject' : 'approve'}" id="maToggleOpen">
+                ${isOpen ? '🔒 Закрыть заявки' : '🔓 Открыть заявки'}
+              </button>
+            ` : ''}
+            ${canReview ? `
+              <div class="modapp-tabs">
+                <button type="button" class="modapp-tab ${modAppUi.tab === 'review' ? 'active' : ''}" data-ma-tab="review">
+                  📋 Проверка анкет ${pendingCount ? `<span class="modapp-badge-cnt">${pendingCount}</span>` : ''}
+                </button>
+                <button type="button" class="modapp-tab ${modAppUi.tab === 'apply' ? 'active' : ''}" data-ma-tab="apply">
+                  📝 Подать / Моя анкета
+                </button>
+              </div>
+            ` : ''}
           </div>
         ` : ''}
       </div>
       ${modAppUi.tab === 'review' && canReview ? renderReviewTab() : renderApplyTab()}
     </div>
   `);
+
+  const toggleOpenBtn = $('#maToggleOpen');
+  if (toggleOpenBtn) {
+    toggleOpenBtn.onclick = async () => {
+      let res = null;
+      if (await act(toggleOpenBtn, async () => {
+        res = await api('POST', '/mod-applications/toggle', { open: !isOpen });
+      }, '')) {
+        toast(res && res.isOpen ? 'Набор в модерацию открыт' : 'Набор в модерацию закрыт', 'ok');
+        await viewModApply();
+      }
+    };
+  }
 
   // Tab switching
   $$('[data-ma-tab]').forEach(btn => {

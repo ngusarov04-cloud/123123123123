@@ -761,7 +761,12 @@ const BOT_TOKEN = env.DISCORD_BOT_TOKEN || '';
 const SYNC_MINUTES = Math.max(2, +env.DISCORD_SYNC_MINUTES || 5);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function getDiscordRoleMap() {
-  return Object.assign({}, DISCORD_ROLE_MAP, (typeof db !== 'undefined' && db && db.discordRoleMap) ? db.discordRoleMap : {});
+  const raw = Object.assign({}, DISCORD_ROLE_MAP, (typeof db !== 'undefined' && db && db.discordRoleMap) ? db.discordRoleMap : {});
+  const clean = {};
+  for (const [dId, fId] of Object.entries(raw)) {
+    if (dId && fId) clean[dId] = fId;
+  }
+  return clean;
 }
 function getForumToDiscordRoles() {
   const rev = {};
@@ -916,8 +921,12 @@ function startDiscordRoleGateway() {
     if (!db.roles.some(role => role.id === forumId)) console.warn(`Discord role sync: роль форума "${forumId}" не найдена.`);
   }
   const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers] });
-  const syncMember = member => {
-    if (member.guild.id !== GUILD_ID) return;
+  const syncMember = async member => {
+    if (!member || !member.guild || member.guild.id !== GUILD_ID) return;
+    if (member.partial) {
+      member = await member.fetch().catch(() => null);
+      if (!member) return;
+    }
     if (Date.now() < (discordRolePushMuteUntil.get(member.id) || 0)) return;
     if (!applyDiscordMemberRoles(member.id, [...member.roles.cache.keys()])) return;
     scheduleSave(); broadcast('change'); broadcast('notify');
@@ -2770,6 +2779,21 @@ const server = http.createServer(async (req, res) => {
       const r = Core.handle(db, me, req.method, p.slice(4) + u.search, body);
       if (req.method === 'GET' && p === '/api/meta' && r.status === 200) r.data.upload = UPLOAD;
       if (req.method === 'GET' && p === '/api/admin/config' && r.status === 200) r.data.discordRoleMap = getDiscordRoleMap();
+      if (req.method === 'POST' && p === '/api/admin/roles' && r.status === 200 && body && body.discordRoleId !== undefined) {
+        const forumRoleId = r.data && r.data.id;
+        if (forumRoleId) {
+          db.discordRoleMap = db.discordRoleMap || {};
+          for (const [dId, fId] of Object.entries(DISCORD_ROLE_MAP)) {
+            if (fId === forumRoleId && dId !== String(body.discordRoleId || '').trim()) {
+              db.discordRoleMap[dId] = '';
+            }
+          }
+          r.data.discordRoleMap = getDiscordRoleMap();
+        }
+        if (BOT_TOKEN && Object.keys(getDiscordRoleMap()).length) {
+          syncAllDiscordRolesNow().then(st => { if (st && st.changed) { scheduleSave(); broadcast('change'); broadcast('notify'); } }).catch(() => {});
+        }
+      }
       if (req.method !== 'GET' || p.includes('/topics/')) scheduleSave();
       if (req.method === 'POST' && r.status < 400 && r.data && r.data.userId && Array.isArray(r.data.previousRoleIds) && (p === '/api/admin/users' || /^\/api\/admin\/users\/[\w-]+\/roles?$/.test(p))) {
         const prevRolesCopy = r.data.previousRoleIds.slice();
