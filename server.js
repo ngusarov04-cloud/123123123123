@@ -810,7 +810,10 @@ async function botFetchGuildMember(id) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try { return await discord(`/guilds/${encodeURIComponent(guildId)}/members/${encodeURIComponent(id)}`, { headers: { Authorization: 'Bot ' + BOT_TOKEN } }); }
     catch (e) {
-      if (e.message === 'Discord 404') return null;
+      if (e.message === 'Discord 404') {
+        if (e.data && e.data.code === 10004) throw new Error('Бот не найден на Discord-сервере (проверьте GUILD_ID и приглашён ли бот на нужный сервер)');
+        return null;
+      }
       if (e.message === 'Discord 429' && e.data && e.data.retry_after) { await sleep(Math.ceil(e.data.retry_after * 1000) + 250); continue; }
       throw e;
     }
