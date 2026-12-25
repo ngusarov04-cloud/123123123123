@@ -2476,175 +2476,50 @@ async function viewTeam() {
   const { groups = [] } = await get('/forum/team');
   setTitle('Команда проекта'); setActive('team');
 
-  const uniqMap = new Map();
-  groups.forEach(g => (g.members || []).forEach(u => {
-    if (!uniqMap.has(u.id)) uniqMap.set(u.id, u);
-  }));
-  const totalUnique = uniqMap.size;
-  const onlineUnique = Array.from(uniqMap.values()).filter(u => u.online).length;
-
-  let activeRole = 'all';
-  let onlyOnline = false;
-  let searchQuery = '';
-
-  const renderCard = (u, roleColor) => {
-    const extraRoles = Array.isArray(u.roles) ? u.roles.slice(1, 3) : [];
-    const moreRoles = Array.isArray(u.roles) && u.roles.length > 3 ? u.roles.length - 3 : 0;
-    const gtagHtml = u.gtag && u.gtag.tag ? `<span class="team-gtag">${esc(u.gtag.tag)}</span>` : '';
-    return `
-      <a class="team-card" href="#/player/${esc(u.id)}" style="--role-color:${esc(roleColor)}">
-        <div class="team-card-top">
-          <span class="av-wrap">${avatar(u.name, u.avatar, 'lg', u.deco)}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span>
-          <div class="grow">
-            <div class="team-card-name-row">
-              ${nick(u, 'b')}
-              ${gtagHtml}
-            </div>
-            ${u.status
-              ? `<span class="member-status" title="${esc(u.status)}">«${esc(u.status)}»</span>`
-              : `<span class="member-status muted">Участник команды Podolsk RP</span>`}
-          </div>
-          <span class="team-card-arrow material-symbols-outlined" aria-hidden="true">arrow_forward</span>
-        </div>
-        <div class="team-card-foot">
-          <div class="team-card-tags">
-            ${u.online
-              ? '<span class="team-online-pill"><i></i> В сети</span>'
-              : `<span class="team-since-pill">${u.since ? 'С нами с ' + day(u.since) : 'В команде'}</span>`}
-            ${extraRoles.map(r => `<span class="team-extra-role" style="--rc:${esc(r.color)}">${esc(r.name)}</span>`).join('')}
-            ${moreRoles ? `<span class="team-extra-role">+${moreRoles}</span>` : ''}
-          </div>
-        </div>
-      </a>`;
-  };
+  const uniqIds = new Set();
+  groups.forEach(g => (g.members || []).forEach(u => uniqIds.add(u.id)));
 
   render(`
     <div class="team-page" id="teamPage">
-      <div class="panel team-hero">
-        <div class="team-hero-main">
-          ${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Команда проекта' }])}
-          <span class="team-kicker">PODOLSK RP · СОСТАВ ПРОЕКТА</span>
-          <h1>🛡 Команда проекта</h1>
-          <p class="muted small">Владельцы, разработчики, администрация, модерация и ведущие радио, которые поддерживают порядок и развивают проект.</p>
-        </div>
-        <div class="team-hero-stats">
-          <div class="team-stat">
-            <b>${totalUnique}</b>
-            <span>В команде</span>
-          </div>
-          <div class="team-stat online">
-            <b><i class="team-stat-dot"></i>${onlineUnique}</b>
-            <span>Сейчас онлайн</span>
-          </div>
-          <div class="team-stat">
-            <b>${groups.length}</b>
-            <span>Отделов</span>
+      <div class="panel team-head-panel">
+        ${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Команда проекта' }])}
+        <div class="team-head-row">
+          <div>
+            <h1>🛡 Команда проекта</h1>
+            <p class="muted small">Действующий состав администрации, модерации, разработки и ведущих радио Podolsk RP · ${uniqIds.size} чел.</p>
           </div>
         </div>
         <div class="team-safety-note">
           <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
-          <span>Команда проекта никогда не просит пароли, коды подтверждения и данные от аккаунтов. По вопросам наказаний обращайтесь в поддержку.</span>
+          <span>Команда проекта никогда не просит пароли, коды подтверждения и данные от аккаунтов.</span>
         </div>
       </div>
 
-      ${groups.length ? `
-        <div class="panel team-controls">
-          <div class="team-pills" id="teamRolePills">
-            <button type="button" class="team-pill active" data-role="all">Все <span>${totalUnique}</span></button>
-            ${groups.map(g => `
-              <button type="button" class="team-pill" data-role="${esc(g.role.id)}" style="--rc:${esc(g.role.color)}">
-                <i class="team-pill-dot"></i>${esc(g.role.name)} <span>${g.members.length}</span>
-              </button>
-            `).join('')}
-          </div>
-          <div class="team-controls-right">
-            <button type="button" class="team-online-toggle" id="teamOnlineToggle" aria-pressed="false">
-              <i class="team-stat-dot"></i> Только онлайн
-            </button>
-            <div class="team-search-wrap">
-              <span class="material-symbols-outlined" aria-hidden="true">search</span>
-              <input type="search" id="teamSearch" class="team-search" placeholder="Поиск по нику…">
-            </div>
-          </div>
-        </div>
-        <div id="teamGroupsHost" class="team-groups-host"></div>
-      ` : `<div class="panel">${emptyBox('Состав пока не указан', 'Участники команды появятся после первого входа.')}</div>`}
-    </div>
-  `);
-
-  const host = $('#teamGroupsHost');
-  if (!host) return;
-
-  const paintGroups = () => {
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = groups
-      .filter(g => activeRole === 'all' || g.role.id === activeRole)
-      .map(g => {
-        const members = (g.members || []).filter(u => {
-          if (onlyOnline && !u.online) return false;
-          if (!q) return true;
-          const hay = `${u.name || ''} ${u.status || ''} ${g.role.name || ''}`.toLowerCase();
-          return hay.includes(q);
-        });
-        return { role: g.role, members };
-      })
-      .filter(g => g.members.length > 0);
-
-    if (!filtered.length) {
-      host.innerHTML = `<div class="panel">${emptyBox('Никого не найдено', 'Попробуйте сбросить фильтр или изменить поисковый запрос.')}</div>`;
-      return;
-    }
-
-    host.innerHTML = filtered.map(g => {
-      const onlineCnt = g.members.filter(m => m.online).length;
-      return `
+      ${groups.length ? groups.map(g => `
         <section class="panel team-group" style="--role-color:${esc(g.role.color)}">
           <div class="team-group-head">
             <div class="team-group-title">
               ${colorTag(g.role)}
-              <div>
-                <h2>${esc(ROLE_DESC[g.role.id] || g.role.name)}</h2>
-              </div>
+              <h2>${esc(ROLE_DESC[g.role.id] || g.role.name)}</h2>
             </div>
-            <div class="team-group-meta">
-              ${onlineCnt ? `<span class="team-group-online"><i></i>${onlineCnt} в сети</span>` : ''}
-              <span class="team-group-count">${g.members.length} чел.</span>
-            </div>
+            <span class="team-group-count">${g.members.length}</span>
           </div>
           <div class="team-grid">
-            ${g.members.map(u => renderCard(u, g.role.color)).join('')}
+            ${g.members.map(u => `
+              <a class="team-card" href="#/player/${esc(u.id)}" style="--role-color:${esc(g.role.color)}">
+                <span class="av-wrap">${avatar(u.name, u.avatar, 'lg', u.deco)}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span>
+                <div class="grow">
+                  <div class="team-card-name-row">${nick(u, 'b')}</div>
+                  ${u.status ? `<span class="member-status" title="${esc(u.status)}">«${esc(u.status)}»</span>` : ''}
+                  ${u.online
+                    ? '<span class="team-online-pill"><i></i> В сети</span>'
+                    : `<span class="small muted">${u.since ? 'С нами с ' + day(u.since) : 'В команде'}</span>`}
+                </div>
+              </a>`).join('')}
           </div>
-        </section>`;
-    }).join('');
-  };
-
-  paintGroups();
-
-  $$('#teamRolePills .team-pill').forEach(btn => {
-    btn.onclick = () => {
-      activeRole = btn.dataset.role || 'all';
-      $$('#teamRolePills .team-pill').forEach(b => b.classList.toggle('active', b === btn));
-      paintGroups();
-    };
-  });
-
-  const onlineBtn = $('#teamOnlineToggle');
-  if (onlineBtn) {
-    onlineBtn.onclick = () => {
-      onlyOnline = !onlyOnline;
-      onlineBtn.classList.toggle('active', onlyOnline);
-      onlineBtn.setAttribute('aria-pressed', onlyOnline ? 'true' : 'false');
-      paintGroups();
-    };
-  }
-
-  const searchInp = $('#teamSearch');
-  if (searchInp) {
-    searchInp.oninput = () => {
-      searchQuery = searchInp.value || '';
-      paintGroups();
-    };
-  }
+        </section>`).join('') : `<div class="panel">${emptyBox('Состав пока не указан', 'Участники команды появятся после первого входа.')}</div>`}
+    </div>
+  `);
 }
 
 /* ---------- профиль игрока ---------- */
@@ -4339,7 +4214,7 @@ async function viewRadio() {
         <div class="radio-console-player">
           <div class="radio-console-kicker">
             <span id="radioHeroTitle" class="radio-console-tagline">${winterActive ? 'Зимний вайб · Новогодний эфир' : 'Твоя волна · Твой Подольск'}</span>
-            <p id="radioHeroSubtitle" class="sr-only">${winterActive ? 'Праздничный музыкальный блок с особыми джинглами и зимней атмосферой города.' : 'Выбирай трек, передавай приветы и лови настроение города — музыка звучит без перезагрузок.'}</p>
+            <p id="radioHeroSubtitle" class="hidden"></p>
           </div>
 
           <div class="radio-now-playing" id="radioCurrentCard">
@@ -4354,11 +4229,6 @@ async function viewRadio() {
 
           <div class="radio-hero-controls">
             <button type="button" class="primary radio-hero-play-btn ${radioPlaybackEnabled ? 'is-playing' : ''}" id="radioHeroPlayBtn" aria-pressed="${radioPlaybackEnabled}">${radioPlaybackEnabled ? `${radioIcon('signal')} <span>Эфир играет · Пауза</span>` : `${radioIcon('play')} <span>Включить эфир</span>`}</button>
-            <label class="radio-hero-vol" for="radioHeroLocalVolume" title="Личная громкость">
-              <button type="button" class="radio-hero-mute-btn" id="radioHeroMuteBtn" title="Выключить / включить звук">${radioIcon('volume')}</button>
-              <input id="radioHeroLocalVolume" type="range" min="0" max="100" step="1" value="${localVolPct}" aria-label="Громкость радио">
-              <b id="radioHeroLocalVolumeValue">${localVolPct}%</b>
-            </label>
             <button type="button" class="sm radio-hero-greet-btn" id="radioHeroGreetBtn">${radioIcon('spark')} <span>Привет в эфир</span></button>
           </div>
 
@@ -4366,6 +4236,15 @@ async function viewRadio() {
             <span class="radio-progress-time" id="radioTimeElapsed">0:00</span>
             <div class="radio-progress-track" aria-label="Прогресс композиции"><div class="radio-progress-fill" id="radioProgressFill"></div><span class="radio-progress-thumb" id="radioProgressThumb"></span></div>
             <span class="radio-progress-time" id="radioTimeTotal">${player.track && player.track.durationMs ? formatRadioClock(player.track.durationMs) : '--:--'}</span>
+          </div>
+
+          <div class="radio-vol-dock">
+            <label class="radio-hero-vol" for="radioHeroLocalVolume" title="Личная громкость">
+              <button type="button" class="radio-hero-mute-btn" id="radioHeroMuteBtn" title="Выключить / включить звук">${radioIcon('volume')}</button>
+              <span class="radio-vol-label">Громкость</span>
+              <input id="radioHeroLocalVolume" type="range" min="0" max="100" step="1" value="${localVolPct}" aria-label="Громкость радио">
+              <b id="radioHeroLocalVolumeValue">${localVolPct}%</b>
+            </label>
           </div>
           <canvas id="radioVisualizerCanvas" width="540" height="44" class="radio-visualizer" aria-hidden="true"></canvas>
         </div>
