@@ -147,18 +147,39 @@
   /** Роли, которым доступен режим технических работ. */
   const MAINT_ROLES = ['owner', 'webdev'];
   const WEBDEV_ROLE = { id: 'webdev', name: 'Web Developer', emoji: '💻', color: '#22d3ee', rank: 85, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'settings', 'notify', 'mediaReview'] };
-  const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
+  const DEFAULT_SITE = { maintenance: false, maintenanceMsg: '', maintenanceSince: null, maintenanceBy: '', ny2027Active: false, ny2027StartedAt: null, ny2027By: '', discordUrl: 'https://discord.gg/ZqnjHgFE4A', telegramUrl: 'https://t.me/PodolskRolePlay' };
   const OLD_DISCORD = 'https://discord.gg/9m9kdRJjKe';
   const MAX_ATT = 8;
   const NOTIF_TYPES = ['update', 'news', 'event', 'important', 'info'];
-  const MIG = 13;
+  const MIG = 18;
   const RADIO_HOST_ROLE = { id: 'radiohost', name: 'Ведущий радио', emoji: '🎙️', color: '#bc8cff', rank: 55, perms: [] };
+  const MOD_REVIEWER_ROLE = { id: 'mod_reviewer', name: 'Проверяющий', emoji: '📋', color: '#f59e0b', rank: 50, perms: [] };
+  const OBZVON_HOST_ROLE = { id: 'obzvon_host', name: 'Проводящий обзвон', emoji: '🎙️', color: '#a855f7', rank: 6, perms: [] };
+  const OBZVON_CANDIDATE_ROLE = { id: 'obzvon_candidate', name: 'Обзваниваемый', emoji: '🦕', color: '#22d3ee', rank: 5, perms: [] };
   const LEADER_RECRUITMENT_SECTION = {
     id: 'leader-recruitment', cat: 'Организации', order: 65, icon: '👑', title: 'Набор на лидера',
     desc: 'Открытый набор руководителей фракций и организаций — темы видны всем участникам',
     staffOnly: false, private: false, defaultPrefixId: '',
     template: '## Информация о наборе\n**Организация:**\n**Должность:**\n**Срок подачи заявок:**\n\n## Требования\n- Возраст:\n- Исправный микрофон:\n- Знание правил проекта и организации:\n- Опыт игры на проекте:\n\n## Как подать заявку\nУкажите, куда и в каком формате отправлять заявку.'
   };
+  const LEADERS_SECTION = {
+    id: 'leaders', cat: 'Организации', order: 62, icon: '🏅', title: 'Лидеры',
+    desc: 'Действующие руководители государственных структур и организаций г. о. Подольск',
+    staffOnly: true, private: false, defaultPrefixId: '',
+    template: '## Руководитель организации\n**Организация:**\n**Должность:**\n**ФИО / Игровой ник:**\n**Discord для связи:** ``\n\n## Официальные ресурсы\n- Официальный Discord-сервер:\n\n## Приём граждан и вступление\nУкажите, по каким вопросам можно обращаться и как подать заявку в организацию.'
+  };
+  const LEADER_TOPICS = [
+    {
+      match: 'старозубов',
+      title: '🚓 УМВД по г. о. Подольск — Начальник Старозубов В.В.',
+      content: '## Руководство УМВД\n**Должность:** Начальник УМВД по г. о. Подольск\n**Руководитель:** Старозубов В.В.\n**Личный Discord:** `consultantplus.ru`\n\n---\n\n## Официальный Discord-канал УМВД\nПрисоединяйтесь к официальному серверу ведомства для связи с руководством, подачи рапортов и отслеживания новостей службы:\nhttps://discord.gg/RNgxqfuSaj\n\n> По вопросам трудоустройства, переводов и приёма граждан обращайтесь через официальный Discord-канал УМВД или в личные сообщения руководителю.'
+    },
+    {
+      match: 'резникова',
+      title: '🏛 Администрация г. о. Подольск — Лидер Резникова А.А.',
+      content: '## Руководство Администрации\n**Должность:** Лидер Администрации г. о. Подольск\n**Руководитель:** Резникова А.А.\n**Личный Discord:** `pristlii`\n\n---\n\n## Официальный Discord-канал Администрации\nОфициальный сервер городской администрации для обращений, предложений и взаимодействия с ведомствами:\nhttps://discord.gg/Gsb4q7BGbF\n\n> По вопросам записи на приём, инициатив и межведомственного взаимодействия обращайтесь в официальный Discord-канал Администрации или к руководителю.'
+    }
+  ];
   const LAUNCH_NOTE = { type: 'update', title: 'Форум обновлён: вложения и уведомления', text: 'К темам и ответам теперь можно прикреплять скриншоты, фото и видео (в том числе вставкой Ctrl+V). Здесь, в колокольчике, будут появляться новости и обновления проекта. Статусы обращений стали заметнее.', link: '' };
 
   /* ---------- миграция ---------- */
@@ -167,15 +188,36 @@
     db.site = Object.assign({}, DEFAULT_SITE, db.site || {});
     if (!db.roles.some(r => r.id === 'webdev')) db.roles.push(JSON.parse(JSON.stringify(WEBDEV_ROLE)));
     if (!db.roles.some(r => r.id === RADIO_HOST_ROLE.id)) db.roles.push(JSON.parse(JSON.stringify(RADIO_HOST_ROLE)));
+    if (!db.roles.some(r => r.id === MOD_REVIEWER_ROLE.id)) db.roles.push(JSON.parse(JSON.stringify(MOD_REVIEWER_ROLE)));
+    if (!db.roles.some(r => r.id === OBZVON_HOST_ROLE.id)) db.roles.push(JSON.parse(JSON.stringify(OBZVON_HOST_ROLE)));
+    if (!db.roles.some(r => r.id === OBZVON_CANDIDATE_ROLE.id)) db.roles.push(JSON.parse(JSON.stringify(OBZVON_CANDIDATE_ROLE)));
     const wd = db.roles.find(r => r.id === 'webdev');
     if (wd && !(wd.perms || []).includes('notify')) wd.perms = (wd.perms || []).concat('notify');
     if (wd && !(wd.perms || []).includes('mediaReview')) wd.perms = (wd.perms || []).concat('mediaReview');
     const admin = db.roles.find(r => r.id === 'admin');
     if (admin && !(admin.perms || []).includes('mediaReview')) admin.perms = (admin.perms || []).concat('mediaReview');
-    db.sections = db.sections || [];
+    db.sections = (db.sections || []).filter(s => s.id !== 'apps' && !/заявки на модерацию|набор в модерацию/i.test(String(s.title || '')));
     if (!db.sections.some(section => section.id === LEADER_RECRUITMENT_SECTION.id)) {
       db.sections.push(JSON.parse(JSON.stringify(LEADER_RECRUITMENT_SECTION)));
     }
+    let leadersSection = db.sections.find(s => s.id === LEADERS_SECTION.id || String(s.title || '').trim().toLowerCase() === 'лидеры');
+    if (!leadersSection) {
+      leadersSection = JSON.parse(JSON.stringify(LEADERS_SECTION));
+      db.sections.push(leadersSection);
+    }
+    db.topics = db.topics || [];
+    db.posts = db.posts || [];
+    const nowLeaders = Date.now();
+    LEADER_TOPICS.forEach((lt, idx) => {
+      const exists = db.topics.some(t => t.sectionId === leadersSection.id && String(t.title || '').toLowerCase().includes(lt.match));
+      if (!exists) {
+        const tid = 't' + (db.seq = (db.seq || 1000) + 1);
+        const pid = 'p' + (db.seq = (db.seq || 1000) + 1);
+        const ts = nowLeaders - (LEADER_TOPICS.length - idx) * 1000;
+        db.topics.push({ id: tid, sectionId: leadersSection.id, title: lt.title, authorId: '0', createdAt: ts, pinned: false, locked: false, views: 0, prefixId: '', postCount: 1, lastPostAt: ts, lastAuthorId: '0' });
+        db.posts.push({ id: pid, topicId: tid, authorId: '0', content: lt.content, createdAt: ts, editedAt: null });
+      }
+    });
     if (!db.mediaSubmissions) db.mediaSubmissions = [];
     if (!Array.isArray(db.supportTickets)) db.supportTickets = [];
     if (!Array.isArray(db.punishments)) db.punishments = [];
@@ -185,9 +227,14 @@
     db.radioRequests.forEach(request => { if (request.status === 'pending') request.status = 'approved'; });
     if (!Array.isArray(db.radioHistory)) db.radioHistory = [];
     if (!Array.isArray(db.radioReports)) db.radioReports = [];
+    if (!Array.isArray(db.radioSchedule)) db.radioSchedule = [];
+    if (!Array.isArray(db.obzvonSessions)) db.obzvonSessions = [];
+    if (!Array.isArray(db.modApplications)) db.modApplications = [];
+    if (!db.radioAnnouncement || typeof db.radioAnnouncement !== 'object') db.radioAnnouncement = null;
     if (!db.radioSettings || typeof db.radioSettings !== 'object' || Array.isArray(db.radioSettings)) db.radioSettings = {};
     const radioVolume = Number(db.radioSettings.volume);
     db.radioSettings.volume = Number.isFinite(radioVolume) ? Math.min(1, Math.max(0, radioVolume)) : 0.7;
+    if (!db.radioSettings.mood) db.radioSettings.mood = 'auto';
     if (!db.files) db.files = {};
     if (!db.notifications) {
       const now = Date.now();
@@ -196,6 +243,7 @@
     }
     if (!db.site.discordUrl || db.site.discordUrl === OLD_DISCORD) db.site.discordUrl = DEFAULT_SITE.discordUrl;
     if (!db.site.telegramUrl) db.site.telegramUrl = DEFAULT_SITE.telegramUrl;
+    if (!db.discordRoleMap || typeof db.discordRoleMap !== 'object' || Array.isArray(db.discordRoleMap)) db.discordRoleMap = {};
     db._mig = MIG;
     return db;
   }
@@ -205,7 +253,7 @@
     opts = opts || {};
     const t = Date.now(), H = 3600e3;
     const db = {
-      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSettings: { volume: 0.7 },
+      v: 1, _mig: MIG, seq: 1000, users: {}, sessions: {}, topics: [], posts: [], files: {}, notifications: [], mediaSubmissions: [], supportTickets: [], punishments: [], gameCommands: [], radioTracks: [], radioRequests: [], radioHistory: [], radioReports: [], radioSchedule: [], obzvonSessions: [], modApplications: [], radioAnnouncement: null, radioSettings: { volume: 0.7, mood: 'auto' }, discordRoleMap: {},
       site: Object.assign({}, DEFAULT_SITE),
       roles: [
         { id: 'owner', name: 'Владелец', emoji: '👑', color: '#d4af37', rank: 100, perms: ALL.slice(), locked: true },
@@ -213,10 +261,13 @@
         { id: 'admin', name: 'Администратор', emoji: '🛡️', color: '#f85149', rank: 80, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost', 'users', 'mediaReview'] },
         { id: 'moderator', name: 'Модератор', emoji: '⚔️', color: '#4a9eff', rank: 60, perms: ['close', 'pin', 'prefix', 'delete', 'staffPost'] },
         JSON.parse(JSON.stringify(RADIO_HOST_ROLE)),
+        JSON.parse(JSON.stringify(MOD_REVIEWER_ROLE)),
         { id: 'helper', name: 'Хелпер', emoji: '✨', color: '#3fb950', rank: 40, perms: ['close', 'prefix'] },
         { id: 'leader', name: 'Лидер', emoji: '🏅', color: '#bc8cff', rank: 30, perms: [] },
         { id: 'media', name: 'Создатель медиа', emoji: '🎥', color: '#ff7ab8', rank: 20, perms: [] },
-        { id: 'player', name: 'Игрок', emoji: '🎮', color: '#8b98a8', rank: 10, perms: [] }
+        { id: 'player', name: 'Игрок', emoji: '🎮', color: '#8b98a8', rank: 10, perms: [] },
+        JSON.parse(JSON.stringify(OBZVON_HOST_ROLE)),
+        JSON.parse(JSON.stringify(OBZVON_CANDIDATE_ROLE))
       ],
       prefixes: [
         { id: 'question', name: 'Вопрос', color: '#4a9eff', staffOnly: false },
@@ -238,6 +289,7 @@
         { id: 'ideas', cat: 'Игровой мир', order: 46, icon: '💡', title: 'Предложения', desc: 'Идеи по развитию проекта', staffOnly: false, private: false, template: '', defaultPrefixId: 'idea' },
         { id: 'help', cat: 'Игровой мир', order: 50, icon: '❓', title: 'Вопросы и помощь', desc: 'Не получается разобраться — спросите здесь', staffOnly: false, private: false, template: '', defaultPrefixId: 'question' },
         { id: 'gov', cat: 'Организации', order: 60, icon: '🏛', title: 'Государственные структуры', desc: 'Набор, отчёты и объявления фракций', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
+        JSON.parse(JSON.stringify(LEADERS_SECTION)),
         JSON.parse(JSON.stringify(LEADER_RECRUITMENT_SECTION)),
         { id: 'biz', cat: 'Организации', order: 70, icon: '🏪', title: 'Бизнес и сообщества', desc: 'Магазины, СТО, клубы и банды', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
         { id: 'media', cat: 'Организации', order: 80, icon: '📷', title: 'Медиа и контент', desc: 'Видео, стримы и скриншоты с проекта', staffOnly: false, private: false, template: '', defaultPrefixId: '' },
@@ -246,9 +298,7 @@
         { id: 'repadm', cat: 'Обращения', order: 100, icon: '🛡', title: 'Жалобы на администрацию', desc: 'Несогласны с действиями администратора. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
           template: 'Ваш игровой ник:\nНик администратора:\nДата и время (МСК):\nЧто произошло:\nДоказательства (ссылка на видео или скриншоты):' },
         { id: 'appeal', cat: 'Обращения', order: 110, icon: '⚖', title: 'Обжалование наказаний', desc: 'Несогласны с наказанием — напишите здесь', staffOnly: false, private: true, defaultPrefixId: 'review',
-          template: 'Ваш игровой ник:\nВыданное наказание и срок:\nАдминистратор, выдавший наказание:\nДата наказания:\nПочему не согласны:\nДоказательства:' },
-        { id: 'apps', cat: 'Обращения', order: 120, icon: '📝', title: 'Заявки на модерацию', desc: 'Хотите помогать проекту? Подайте заявку. Видит только автор и команда проекта', staffOnly: false, private: true, defaultPrefixId: 'review',
-          template: 'Игровой ник:\nРеальный возраст:\nDiscord:\nСколько времени играете на проекте:\nОпыт администрирования (где и кем):\nПочему хотите стать модератором:\nСколько часов в день готовы уделять:' }
+          template: 'Ваш игровой ник:\nВыданное наказание и срок:\nАдминистратор, выдавший наказание:\nДата наказания:\nПочему не согласны:\nДоказательства:' }
       ]
     };
     db.notifications.push(Object.assign({ id: 'n' + (db.seq++), createdAt: t - H, authorId: '0' }, LAUNCH_NOTE));
@@ -260,8 +310,9 @@
     };
     mk('news', 'Добро пожаловать в Podolsk RP — начни свою историю', 'Рады видеть тебя на форуме Podolsk RP! Здесь рождаются игровые истории, собираются команды, обсуждаются события и публикуются важные новости проекта.\n\nС чего начать: загляни в правила, представься в игровом разделе и найди тех, с кем захочется разделить свою историю.\n\nОфициальные объявления публикует команда проекта. По личным обращениям используй профильные разделы — их содержимое доступно автору и администрации.', { pinned: true, prefixId: 'important' });
     mk('rules', 'Важное обновление правил — ознакомьтесь с актуальной редакцией', 'Мы обновили формулировки и уточнили отдельные положения правил. Перед следующей игровой сессией загляните на страницу «Правила» и проверьте актуальную редакцию.\n\nЕсли заметили противоречие или хотите уточнить пункт — задайте вопрос в соответствующем разделе форума.', { pinned: true });
+    LEADER_TOPICS.forEach((lt, idx) => mk(LEADERS_SECTION.id, lt.title, lt.content, { createdAt: t - (2 - idx * 0.1) * H, lastPostAt: t - (2 - idx * 0.1) * H }));
     if (opts.demo) {
-      const demo = [['owner', 'Владелец'], ['webdev', 'Web Developer'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['radiohost', 'Ведущий радио'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок']];
+      const demo = [['owner', 'Владелец'], ['webdev', 'Web Developer'], ['admin', 'Администратор'], ['moderator', 'Модератор'], ['radiohost', 'Ведущий радио'], ['mod_reviewer', 'Проверяющий'], ['helper', 'Хелпер'], ['leader', 'Лидер'], ['media', 'Создатель медиа'], ['player', 'Игрок'], ['obzvon_host', 'Проводящий обзвон'], ['obzvon_candidate', 'Обзваниваемый']];
       demo.forEach(([r, n]) => { db.users['demo-' + r] = { id: 'demo-' + r, username: 'demo_' + r, displayName: n + ' (демо)', avatar: null, roleId: r, createdAt: t - 5 * 24 * H }; });
     }
     return db;
@@ -314,10 +365,21 @@
   const canMaint = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => MAINT_ROLES.includes(id));
   const canManageRadio = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes('webdev');
   const canHostRadio = (db, u) => canManageRadio(db, u) || !!u && !u.banned && roleIdsOf(db, u).includes(RADIO_HOST_ROLE.id);
+  const isObzvonHost = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes(OBZVON_HOST_ROLE.id);
+  const isObzvonCandidate = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes(OBZVON_CANDIDATE_ROLE.id);
+  const canReviewModApps = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => id === MOD_REVIEWER_ROLE.id || id === 'owner' || id === 'webdev' || id === 'admin');
+  const canManageModApps = (db, u) => !!u && !u.banned && rolesOf(db, u).some(r =>
+    r.id === OWNER || r.id === 'webdev' || r.id === 'head_admin' || r.rank >= 85 ||
+    /главн[а-яёa-z]*\s+администратор/i.test(String(r.name || '')) ||
+    /веб[-\s]*разработчик|web\s*dev/i.test(String(r.name || ''))
+  );
 
   /** Публичные поля пользователя. Имя экранируется (защита в глубину). */
   function pubUser(db, u) {
+    refreshMuteExpiry(u);
     const role = highestRole(db, u);
+    const hostObzvon = isObzvonHost(db, u);
+    const candObzvon = isObzvonCandidate(db, u);
     return {
       id: u.id,
       name: escapeHtml(nameOf(u)),
@@ -330,14 +392,22 @@
       roles: rolesOf(db, u).map(pubRole),
       perms: permsOf(db, u),
       banned: !!u.banned,
+      forumMuted: !!u.forumMuted,
+      forumMutedUntil: u.forumMutedUntil || null,
+      forumMuteReason: escapeHtml(u.forumMuteReason || ''),
       postCount: db.posts.filter(p => p.authorId === u.id).length,
       staff: !u.banned && isStaffUser(db, u),
       canMaintenance: canMaint(db, u),
       canManageRadio: canManageRadio(db, u),
-      canHostRadio: canHostRadio(db, u)
+      canHostRadio: canHostRadio(db, u),
+      canHostObzvon: hostObzvon,
+      isObzvonCandidate: candObzvon,
+      canAccessObzvon: hostObzvon || candObzvon,
+      canReviewModApps: canReviewModApps(db, u),
+      canManageModApps: canManageModApps(db, u)
     };
   }
-  const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: escapeHtml(db.site.maintenanceMsg || ''), maintenanceSince: db.site.maintenanceSince || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
+  const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: escapeHtml(db.site.maintenanceMsg || ''), maintenanceSince: db.site.maintenanceSince || null, ny2027Active: !!db.site.ny2027Active, ny2027StartedAt: db.site.ny2027StartedAt || null, modApplicationsOpen: db.site.modApplicationsOpen !== false, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
   /** Публичные данные участника (краткая карточка). Имя экранируется. */
   function brief(db, id) {
     const u = db.users[id];
@@ -444,6 +514,77 @@
     db.notifications.push(n);
     if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
   }
+  const MENTION_COOLDOWN_MS = 60 * 60 * 1000;
+  const MENTION_MAX_REGULAR = 2;
+  function extractMentionTokens(rawText) {
+    const tokens = [];
+    const src = String(rawText || '');
+    const re = /(?:^|[\s(\[«"'.,:;!?])@([a-zA-Zа-яА-ЯёЁ0-9_.-]{2,32})/g;
+    let m;
+    while ((m = re.exec(src)) !== null) {
+      const tok = m[1].replace(/[.,:;!?]+$/, '').toLowerCase();
+      if (tok && !tokens.includes(tok)) tokens.push(tok);
+    }
+    return tokens;
+  }
+  function findUserByMentionToken(db, token) {
+    if (!token) return null;
+    const users = Object.values(db.users || {});
+    return users.find(u => {
+      if (!u || u.system || u.banned) return false;
+      const candidates = [u.id, u.username, u.displayName, u.forumName, u.robloxNick]
+        .filter(Boolean).map(v => String(v).trim().toLowerCase());
+      return candidates.includes(token);
+    }) || null;
+  }
+  function processMentions(db, me, opts) {
+    const content = String(opts && opts.content || '');
+    const prevContent = String(opts && opts.prevContent || '');
+    const topic = opts && opts.topic;
+    if (!me || !topic) return { mentionDispatch: null, mentionInfo: null };
+    const prevTokens = prevContent ? new Set(extractMentionTokens(prevContent)) : new Set();
+    const tokens = extractMentionTokens(content).filter(t => !prevTokens.has(t));
+    if (!tokens.length) return { mentionDispatch: null, mentionInfo: null };
+    const matched = [];
+    const seenIds = new Set();
+    for (const tok of tokens) {
+      const u = findUserByMentionToken(db, tok);
+      if (!u || u.id === me.id || seenIds.has(u.id)) continue;
+      if (!canSee(db, u, topic)) continue;
+      seenIds.add(u.id);
+      matched.push(u);
+    }
+    if (!matched.length) return { mentionDispatch: null, mentionInfo: null };
+    const now = Date.now();
+    const isAdmin = isStaffUser(db, me);
+    if (!isAdmin) {
+      const lastAt = Number(me.lastMentionAt || 0);
+      if (lastAt && (now - lastAt) < MENTION_COOLDOWN_MS) {
+        const retryAfterMin = Math.max(1, Math.ceil((MENTION_COOLDOWN_MS - (now - lastAt)) / 60000));
+        return { mentionDispatch: null, mentionInfo: { skippedCooldown: true, retryAfterMin, sentCount: 0 } };
+      }
+    }
+    const targets = isAdmin ? matched : matched.slice(0, MENTION_MAX_REGULAR);
+    const limitedCount = isAdmin ? 0 : Math.max(0, matched.length - MENTION_MAX_REGULAR);
+    if (!isAdmin) me.lastMentionAt = now;
+    for (const u of targets) {
+      notifyUser(db, u.id, 'info', 'Вас упомянули на форуме', `${nameOf(me)} упомянул(а) вас в теме «${topic.title}».`, '#/topic/' + topic.id);
+    }
+    const mentionDispatch = {
+      topicId: topic.id,
+      topicTitle: topic.title,
+      authorName: nameOf(me),
+      authorId: me.id,
+      snippet: content.replace(/\s+/g, ' ').trim().slice(0, 220),
+      targets: targets.map(u => ({
+        id: u.id,
+        name: nameOf(u),
+        isDiscordId: /^\d{15,22}$/.test(String(u.id || ''))
+      }))
+    };
+    const mentionInfo = { sentCount: targets.length, limitedCount, skippedCooldown: false };
+    return { mentionDispatch, mentionInfo };
+  }
   function createSystemNotification(db, title, message) {
     const noticeTitle = text(title, 'Заголовок', 3, 80);
     const noticeText = sanitize(message, 500);
@@ -454,15 +595,22 @@
     if (db.notifications.length > 100) db.notifications = db.notifications.slice(-100);
     return n;
   }
-  function syncDiscordRoles(db, userId, ids) {
+  function syncDiscordRoles(db, userId, ids, managedForumIds = []) {
     const user = db.users[userId];
     if (!user || user.system || user.pending) return false;
     const next = [...new Set((Array.isArray(ids) ? ids : []).map(String))]
       .filter(id => id !== OWNER && db.roles.some(role => role.id === id)).sort();
+    const managed = new Set((Array.isArray(managedForumIds) ? managedForumIds : []).map(String));
+    const currentManual = manualRoleIdsOf(db, user);
+    const nextManual = managed.size
+      ? currentManual.filter(r => !managed.has(r) || next.includes(r))
+      : currentManual;
     const previous = [...new Set(Array.isArray(user.discordRoleIds) ? user.discordRoleIds : [])].sort();
-    if (previous.join(',') === next.join(',')) return false;
+    const manualChanged = nextManual.slice().sort().join(',') !== currentManual.slice().sort().join(',');
+    if (previous.join(',') === next.join(',') && !manualChanged) return false;
     const before = roleIdsOf(db, user).slice().sort().join(',');
     user.discordRoleIds = next;
+    if (manualChanged) setRoles(user, nextManual, db);
     const after = roleIdsOf(db, user).slice().sort().join(',');
     if (before !== after) {
       const names = rolesOf(db, user).map(role => role.name).join(', ') || 'без дополнительных ролей';
@@ -506,7 +654,8 @@
       size: track.size,
       durationMs: track.durationMs || 0,
       uploadedAt: track.uploadedAt,
-      uploader: uploader ? escapeHtml(nameOf(uploader)) : 'Удалённый аккаунт'
+      uploader: uploader ? escapeHtml(nameOf(uploader)) : 'Удалённый аккаунт',
+      winterVibe: !!track.winterVibe
     };
   };
   const pubRadioSubmission = (db, track) => {
@@ -531,6 +680,19 @@
       createdAt: request.createdAt,
       reviewedAt: request.reviewedAt || null,
       playedAt: request.playedAt || null
+    };
+  };
+  const pubRadioGreeting = (db, g) => {
+    const user = db.users[g.userId];
+    return {
+      id: g.id,
+      userId: g.userId,
+      authorName: user ? escapeHtml(nameOf(user)) : escapeHtml(g.authorName || 'Игрок'),
+      to: escapeHtml(g.to || ''),
+      text: escapeHtml(g.text || ''),
+      status: g.status || 'pending',
+      createdAt: g.createdAt,
+      reviewedAt: g.reviewedAt || null
     };
   };
   const pubRadioReport = (db, report) => {
@@ -590,9 +752,38 @@
       canCreate: canCreate(db, me, s)
     };
   }
+  function refreshBanExpiry(u) {
+    if (u && u.banned && u.bannedUntil && Date.now() >= Number(u.bannedUntil)) {
+      u.banned = false;
+      delete u.bannedUntil;
+      delete u.banReason;
+    }
+    return u;
+  }
+  function refreshMuteExpiry(u) {
+    if (u && u.forumMuted && u.forumMutedUntil && Date.now() >= Number(u.forumMutedUntil)) {
+      u.forumMuted = false;
+      delete u.forumMutedUntil;
+      delete u.forumMuteReason;
+    }
+    return u;
+  }
   function checkWrite(db, me) {
     need(me, 401, 'Войдите через Discord, чтобы писать на форуме');
+    refreshBanExpiry(me);
+    refreshMuteExpiry(me);
+    if (me.banned && me.bannedUntil && me.bannedUntil > Date.now()) {
+      const leftMin = Math.max(1, Math.ceil((me.bannedUntil - Date.now()) / 60000));
+      const leftTxt = leftMin >= 60 ? `${Math.ceil(leftMin / 60)} ч.` : `${leftMin} мин.`;
+      throw new HttpError(403, `${me.banReason || 'Ваш аккаунт временно заблокирован'} (осталось ~${leftTxt})`);
+    }
     need(!me.banned, 403, 'Доступ к форуму для вашего аккаунта ограничен');
+    if (me.forumMuted && me.forumMutedUntil && me.forumMutedUntil > Date.now()) {
+      const leftMin = Math.max(1, Math.ceil((me.forumMutedUntil - Date.now()) / 60000));
+      const leftTxt = leftMin >= 60 ? `${Math.ceil(leftMin / 60)} ч.` : `${leftMin} мин.`;
+      throw new HttpError(403, `Вам выдан мут на форуме: ${me.forumMuteReason || 'нарушение правил'} (осталось ~${leftTxt})`);
+    }
+    need(!me.forumMuted, 403, `Вам выдан мут на форуме: ${me.forumMuteReason || 'нарушение правил'}`);
     if (!can(db, me, 'delete')) {
       need(Date.now() - (me.lastWriteAt || 0) > 3000, 429, 'Слишком часто. Подождите пару секунд');
     }
@@ -630,13 +821,14 @@
     const parts = String(url).split('?');
     const q = Object.fromEntries(new URLSearchParams(parts[1] || ''));
     migrate(db);
+    if (me) refreshBanExpiry(me);
     if (me && !me.banned) me.lastSeenAt = Date.now();
     if (db.site.maintenance && parts[0] !== '/meta' && parts[0] !== '/me') {
       const staff = !!me && !me.banned && isStaffUser(db, me);
       if (!staff) return { status: 503, data: { error: 'На форуме идут технические работы. Пожалуйста, подождите.', maintenance: true } };
     }
     try { return { status: 200, data: route(db, me, method, parts[0], body, q) }; }
-    catch (e) { if (e instanceof HttpError) return { status: e.status, data: { error: e.message } }; throw e; }
+    catch (e) { if (e instanceof HttpError) return { status: e.status, data: e.extra ? Object.assign({ error: e.message }, e.extra) : { error: e.message } }; throw e; }
   }
 
   function route(db, me, method, p, body, q) {
@@ -750,6 +942,69 @@
       wrote(me);
       return { ok: true };
     }
+    if (GET && p === '/radio/greetings') {
+      const canReview = canManageRadio(db, me);
+      const list = db.radioGreetings || [];
+      const items = list.filter(g => g.status === 'approved').slice().sort((a, b) => (b.reviewedAt || b.createdAt) - (a.reviewedAt || a.createdAt)).slice(0, 20).map(g => pubRadioGreeting(db, g));
+      const ownItems = me ? list.filter(g => g.userId === me.id).slice().sort((a, b) => b.createdAt - a.createdAt).slice(0, 10).map(g => pubRadioGreeting(db, g)) : [];
+      const pendingItems = canReview ? list.filter(g => g.status === 'pending').slice().sort((a, b) => a.createdAt - b.createdAt).slice(0, 50).map(g => pubRadioGreeting(db, g)) : [];
+      return { canReview, items, ownItems, pendingItems };
+    }
+    if (method === 'POST' && p === '/radio/greetings') {
+      need(me && !me.banned, 401, 'Войдите через Discord, чтобы передать привет в эфир');
+      const canReview = canManageRadio(db, me);
+      const to = sanitize(body.to, 60);
+      const text = sanitize(body.text, 180);
+      need(text.length >= 3, 400, 'Напишите текст привета или поздравления (от 3 символов)');
+      if (String(body.text || '').trim().length > 180) throw new HttpError(400, 'Текст привета: максимум 180 символов');
+      db.radioGreetings = db.radioGreetings || [];
+      if (!canReview) {
+        const pendingCount = db.radioGreetings.filter(g => g.userId === me.id && g.status === 'pending').length;
+        need(pendingCount < 3, 429, 'У вас уже три сообщения на проверке — дождитесь модерации');
+        const lastOwn = db.radioGreetings.filter(g => g.userId === me.id).sort((a, b) => b.createdAt - a.createdAt)[0];
+        if (lastOwn && Date.now() - lastOwn.createdAt < 120000) {
+          const waitSec = Math.ceil((120000 - (Date.now() - lastOwn.createdAt)) / 1000);
+          throw new HttpError(429, `Следующий привет можно отправить через ${waitSec} сек`);
+        }
+      }
+      checkWrite(db, me);
+      const now = Date.now();
+      const greeting = {
+        id: 'rg' + (db.seq++),
+        userId: me.id,
+        authorName: nameOf(me),
+        to,
+        text,
+        status: canReview ? 'approved' : 'pending',
+        createdAt: now,
+        reviewedAt: canReview ? now : null,
+        reviewerId: canReview ? me.id : ''
+      };
+      db.radioGreetings.push(greeting);
+      if (db.radioGreetings.length > 300) db.radioGreetings = db.radioGreetings.slice(-300);
+      wrote(me);
+      return { ok: true, greeting: pubRadioGreeting(db, greeting) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/radio\/greetings\/([\w-]+)\/review$/))) {
+      need(canManageRadio(db, me), 403, 'Проверять приветы может только Web Developer');
+      const greeting = (db.radioGreetings || []).find(item => item.id === m[1]);
+      need(greeting, 404, 'Сообщение не найдено');
+      const status = body.status === 'approved' || body.status === 'rejected' ? body.status : '';
+      need(status, 400, 'Укажите решение: approved или rejected');
+      greeting.status = status;
+      greeting.reviewedAt = Date.now();
+      greeting.reviewerId = me.id;
+      wrote(me);
+      return { ok: true, greeting: pubRadioGreeting(db, greeting) };
+    }
+    if (method === 'DELETE' && (m = p.match(/^\/radio\/greetings\/([\w-]+)$/))) {
+      need(canManageRadio(db, me), 403, 'Удалять приветы может только Web Developer');
+      const idx = (db.radioGreetings || []).findIndex(item => item.id === m[1]);
+      need(idx !== -1, 404, 'Сообщение не найдено');
+      db.radioGreetings.splice(idx, 1);
+      wrote(me);
+      return { ok: true };
+    }
     if (GET && p === '/radio/requests') {
       need(me && !me.banned, 401, 'Войдите через Discord, чтобы заказывать композиции');
       const canReview = canManageRadio(db, me);
@@ -826,11 +1081,20 @@
         status: canReview ? 'approved' : 'pending',
         reviewedAt: canReview ? Date.now() : null,
         reviewerId: canReview ? me.id : '',
-        reviewReason: ''
+        reviewReason: '',
+        winterVibe: (canReview || canHostRadio(db, me)) && !!body.winterVibe
       };
       db.radioTracks.push(track);
       wrote(me);
       return { ok: true, track: pubRadioSubmission(db, track) };
+    }
+    if (method === 'POST' && (m = p.match(/^\/radio\/tracks\/([\w-]+)\/winter$/))) {
+      need(canHostRadio(db, me), 403, 'Отмечать новогодние треки может только ведущий радио');
+      const track = (db.radioTracks || []).find(item => item.id === m[1] && (!item.status || item.status === 'approved'));
+      need(track, 404, 'Трек не найден');
+      track.winterVibe = typeof body.winterVibe === 'boolean' ? body.winterVibe : !track.winterVibe;
+      wrote(me);
+      return { ok: true, track: pubRadioTrack(db, track) };
     }
     if (method === 'POST' && (m = p.match(/^\/radio\/tracks\/([\w-]+)\/cover$/))) {
       const track = (db.radioTracks || []).find(item => item.id === m[1]);
@@ -925,11 +1189,15 @@
     const canSupportReview = u => !!u && !u.banned && highestRole(db, u).rank >= 80;
     const pubTicket = t => {
       const assignedUser = t.assignedToId ? db.users[t.assignedToId] : null;
+      const authorUser = t.userId ? db.users[t.userId] : null;
       return {
         id: t.id,
         catId: t.catId,
         userId: t.userId,
-        authorName: t.authorName || nameOf(db.users[t.userId] || { username: 'Игрок' }),
+        discordId: t.discordId || t.userId || '',
+        discordTag: t.discordTag || (authorUser && authorUser.username ? '@' + authorUser.username : ''),
+        authorName: t.authorName || nameOf(authorUser || { username: 'Игрок' }),
+        authorSupportBanned: !!(authorUser && authorUser.supportBanned),
         robloxNick: t.robloxNick,
         target: t.target || '',
         incidentDate: t.incidentDate || '',
@@ -950,10 +1218,33 @@
         .sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt))
         .slice(0, 100)
         .map(pubTicket);
-      return { canReview: review, meId: me.id, items: list };
+      const blockedUsers = review
+        ? Object.values(db.users)
+            .filter(u => u && !u.system && u.supportBanned)
+            .map(u => ({
+              id: u.id,
+              name: nameOf(u),
+              discordTag: u.username ? '@' + u.username : '',
+              reason: u.supportBanReason || '',
+              bannedAt: u.supportBannedAt || 0,
+              bannedBy: u.supportBannedBy || ''
+            }))
+        : [];
+      return {
+        canReview: review,
+        meId: me.id,
+        supportBanned: !!me.supportBanned,
+        supportBanReason: me.supportBanReason || '',
+        discordId: me.id,
+        discordTag: me.username ? '@' + me.username : nameOf(me),
+        savedRobloxNick: me.robloxNick || '',
+        blockedUsers,
+        items: list
+      };
     }
     if (method === 'POST' && p === '/support/tickets') {
       checkWrite(db, me);
+      need(!me.supportBanned, 403, me.supportBanReason ? ('Вам ограничен доступ к отправке обращений: ' + me.supportBanReason) : 'Вам ограничен доступ к отправке обращений в поддержку');
       const catId = sanitize(body.catId || 'player_rule', 40) || 'player_rule';
       const robloxNick = text(String(body.robloxNick || '').replace(/^@/, ''), 'Ник в Roblox', 2, 40);
       const target = sanitize(body.target || '', 80);
@@ -963,10 +1254,15 @@
       const seq = (db.seq = (db.seq || 1000) + 1);
       const id = 'T-' + seq;
       const timeStr = new Date(now).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const discordId = me.id;
+      const discordTag = me.username ? '@' + me.username : nameOf(me);
+      me.robloxNick = robloxNick;
       const ticket = {
         id,
         catId,
         userId: me.id,
+        discordId,
+        discordTag,
         authorName: nameOf(me),
         robloxNick,
         target,
@@ -977,14 +1273,14 @@
         assignedTo: '',
         createdAt: now,
         updatedAt: now,
-        messages: [{ author: '@' + robloxNick, role: 'Игрок', isStaff: false, time: timeStr, ts: now, text: description }]
+        messages: [{ author: '@' + robloxNick, role: 'Игрок · ' + discordTag, isStaff: false, time: timeStr, ts: now, text: description }]
       };
       db.supportTickets = db.supportTickets || [];
       db.supportTickets.push(ticket);
       wrote(me);
       Object.values(db.users).forEach(u => {
         if (u.id !== me.id && canSupportReview(u)) {
-          notifyUser(db, u.id, 'support_new', 'Новый тикет #' + id, `${nameOf(me)} (@${robloxNick}) создал(а) обращение в поддержку.`, '#/support');
+          notifyUser(db, u.id, 'support_new', 'Новый тикет #' + id, `${nameOf(me)} (${discordTag}, Roblox: @${robloxNick}) создал(а) обращение в поддержку.`, '#/support');
         }
       });
       return { ok: true, ticket: pubTicket(ticket) };
@@ -1002,9 +1298,9 @@
       ticket.assignedTo = actor;
       ticket.updatedAt = now;
       ticket.messages = ticket.messages || [];
-      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} взял(а) тикет в работу` });
+      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `Ваше обращение принято администратором ${actor}` });
       if (ticket.userId !== me.id) {
-        notifyUser(db, ticket.userId, 'support_claimed', 'Тикет #' + ticket.id + ' взят в работу', `${actor} начал(а) рассмотрение вашего обращения.`, '#/support');
+        notifyUser(db, ticket.userId, 'support_claimed', 'Обращение #' + ticket.id + ' принято', `Ваше обращение принято администратором ${actor}.`, '#/support');
       }
       return { ok: true, ticket: pubTicket(ticket) };
     }
@@ -1014,6 +1310,9 @@
       need(ticket, 404, 'Тикет не найден');
       const review = canSupportReview(me);
       need(review || ticket.userId === me.id, 403, 'Нет доступа к этому тикету');
+      if (!review) {
+        need(!me.supportBanned, 403, me.supportBanReason ? ('Вам ограничен доступ к поддержке: ' + me.supportBanReason) : 'Вам ограничен доступ к отправке сообщений в поддержку');
+      }
       need(ticket.status !== 'closed', 409, 'Тикет закрыт');
       const msgText = text(body.text, 'Сообщение', 1, 2000);
       const now = Date.now();
@@ -1025,7 +1324,7 @@
         ticket.status = 'in_progress';
         ticket.assignedToId = me.id;
         ticket.assignedTo = actor;
-        ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} взял(а) тикет в работу` });
+        ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `Ваше обращение принято администратором ${actor}` });
       }
       ticket.messages.push({
         author: asStaff ? actor : ('@' + ticket.robloxNick),
@@ -1038,7 +1337,7 @@
       ticket.updatedAt = now;
       wrote(me);
       if (asStaff && ticket.userId !== me.id) {
-        notifyUser(db, ticket.userId, 'support_reply', 'Ответ в тикете #' + ticket.id, `${actor}: ${msgText.slice(0, 90)}`, '#/support');
+        notifyUser(db, ticket.userId, 'support_reply', 'Ответ в тикете #' + ticket.id, `Администратор ${actor}: ${msgText.slice(0, 90)}`, '#/support');
       } else if (!asStaff && ticket.assignedToId && ticket.assignedToId !== me.id) {
         notifyUser(db, ticket.assignedToId, 'support_reply', 'Новый ответ в тикете #' + ticket.id, `@${ticket.robloxNick}: ${msgText.slice(0, 90)}`, '#/support');
       }
@@ -1062,11 +1361,11 @@
         isSystem: true,
         time: timeStr,
         ts: now,
-        text: verdict === 'approved' ? `${actor} одобрил(а) и закрыл(а) тикет` : `${actor} отклонил(а) и закрыл(а) тикет`
+        text: verdict === 'approved' ? `Обращение одобрено и закрыто администратором ${actor}` : `Обращение отклонено и закрыто администратором ${actor}`
       });
       if (ticket.userId !== me.id) {
         notifyUser(db, ticket.userId, 'support_closed', 'Тикет #' + ticket.id + ' закрыт',
-          verdict === 'approved' ? `${actor} одобрил(а) ваше обращение.` : `${actor} отклонил(а) ваше обращение.`, '#/support');
+          verdict === 'approved' ? `Обращение одобрено администратором ${actor}.` : `Обращение отклонено администратором ${actor}.`, '#/support');
       }
       return { ok: true, ticket: pubTicket(ticket) };
     }
@@ -1081,8 +1380,301 @@
       ticket.verdict = '';
       ticket.updatedAt = now;
       ticket.messages = ticket.messages || [];
-      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `${actor} переоткрыл(а) тикет` });
+      ticket.messages.push({ author: 'Система', isSystem: true, time: timeStr, ts: now, text: `Обращение переоткрыто администратором ${actor}` });
       return { ok: true, ticket: pubTicket(ticket) };
+    }
+    if ((method === 'DELETE' && (m = p.match(/^\/support\/tickets\/([\w-]+)$/))) ||
+        (method === 'POST' && (m = p.match(/^\/support\/tickets\/([\w-]+)\/delete$/)))) {
+      need(canSupportReview(me), 403, 'Только администрация может удалять тикеты');
+      db.supportTickets = db.supportTickets || [];
+      const idx = db.supportTickets.findIndex(t => t.id === m[1]);
+      need(idx !== -1, 404, 'Тикет не найден');
+      const removed = db.supportTickets.splice(idx, 1)[0];
+      return { ok: true, deletedId: removed.id };
+    }
+    if (method === 'POST' && (m = p.match(/^\/support\/users\/([\w-]+)\/block$/))) {
+      need(canSupportReview(me), 403, 'Только администрация может блокировать пользователей в поддержке');
+      const target = db.users[m[1]];
+      need(target && !target.system, 404, 'Пользователь не найден');
+      need(target.id !== me.id, 400, 'Нельзя заблокировать самого себя');
+      need(highestRole(db, target).rank < highestRole(db, me).rank, 403, 'Нельзя заблокировать сотрудника с равным или более высоким рангом');
+      const reason = sanitize(body.reason || '', 240);
+      target.supportBanned = true;
+      target.supportBanReason = reason;
+      target.supportBannedAt = Date.now();
+      target.supportBannedBy = nameOf(me);
+      notifyUser(db, target.id, 'support_blocked', 'Доступ к поддержке ограничен',
+        reason ? `Администратор ${nameOf(me)} ограничил отправку обращений: ${reason}` : `Администратор ${nameOf(me)} ограничил отправку обращений в поддержку.`, '#/support');
+      return { ok: true, userId: target.id, supportBanned: true };
+    }
+    if (GET && p === '/obzvon/sessions') {
+      need(isObzvonHost(db, me), 403, 'Доступно только проводящим обзвон');
+      const sessions = (db.obzvonSessions || []).slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      return { sessions };
+    }
+    if (method === 'POST' && p === '/obzvon/sessions') {
+      need(isObzvonHost(db, me), 403, 'Доступно только проводящим обзвон');
+      db.obzvonSessions = db.obzvonSessions || [];
+      const discordNick = sanitize(body.discordNick || '', 80);
+      need(discordNick.length >= 2, 400, 'Укажите ник кандидата в Discord');
+      const now = Date.now();
+      const rawId = typeof body.id === 'string' && /^[\w-]{2,40}$/.test(body.id) ? body.id : '';
+      let item = rawId ? db.obzvonSessions.find(s => s.id === rawId) : null;
+      const cleanMap = (obj, maxVal) => {
+        const out = {};
+        if (obj && typeof obj === 'object') {
+          Object.keys(obj).forEach(k => {
+            if (/^\d{1,2}$/.test(k)) {
+              const v = Number(obj[k]);
+              if (Number.isFinite(v)) out[k] = Math.max(0, Math.min(maxVal, Math.round(v)));
+            }
+          });
+        }
+        return out;
+      };
+      const cleanNotes = obj => {
+        const out = {};
+        if (obj && typeof obj === 'object') {
+          Object.keys(obj).forEach(k => {
+            if (/^\d{1,2}$/.test(k)) {
+              const val = sanitize(obj[k] || '', 500);
+              if (val) out[k] = val;
+            }
+          });
+        }
+        return out;
+      };
+      const prepChecks = {};
+      if (body.prepChecks && typeof body.prepChecks === 'object') {
+        Object.keys(body.prepChecks).forEach(k => { if (/^\d{1,2}$/.test(k) && body.prepChecks[k]) prepChecks[k] = true; });
+      }
+      const theoryScores = cleanMap(body.theoryScores, 1);
+      const situationalScores = cleanMap(body.situationalScores, 2);
+      const theoryTotal = Object.values(theoryScores).reduce((a, b) => a + b, 0);
+      const situationalTotal = Object.values(situationalScores).reduce((a, b) => a + b, 0);
+      const totalScore = theoryTotal + situationalTotal;
+      const verdict = totalScore >= 60 ? 'passed' : totalScore >= 50 ? 'review' : 'failed';
+      const payload = {
+        discordNick,
+        candidateName: sanitize(body.candidateName || '', 80),
+        prepChecks,
+        theoryScores,
+        theoryNotes: cleanNotes(body.theoryNotes),
+        situationalScores,
+        situationalNotes: cleanNotes(body.situationalNotes),
+        generalNotes: sanitize(body.generalNotes || '', 1500),
+        theoryTotal,
+        situationalTotal,
+        totalScore,
+        maxScore: 70,
+        verdict,
+        status: body.status === 'completed' ? 'completed' : 'in_progress',
+        hostId: me.id,
+        hostName: nameOf(me),
+        updatedAt: now
+      };
+      if (item) {
+        Object.assign(item, payload);
+      } else {
+        item = Object.assign({ id: nextId(db, 'obz'), createdAt: now }, payload);
+        db.obzvonSessions.unshift(item);
+        if (db.obzvonSessions.length > 200) db.obzvonSessions.length = 200;
+      }
+      return { ok: true, session: item };
+    }
+    if ((method === 'DELETE' && (m = p.match(/^\/obzvon\/sessions\/([\w-]+)$/))) ||
+        (method === 'POST' && (m = p.match(/^\/obzvon\/sessions\/([\w-]+)\/delete$/)))) {
+      need(isObzvonHost(db, me), 403, 'Доступно только проводящим обзвон');
+      db.obzvonSessions = db.obzvonSessions || [];
+      const idx = db.obzvonSessions.findIndex(s => s.id === m[1]);
+      need(idx !== -1, 404, 'Запись обзвона не найдена');
+      const removed = db.obzvonSessions.splice(idx, 1)[0];
+      return { ok: true, deletedId: removed.id };
+    }
+
+    if (GET && p === '/mod-applications') {
+      need(me, 401, 'Войдите через Discord, чтобы открыть набор в модерацию');
+      db.modApplications = db.modApplications || [];
+      const canReview = canReviewModApps(db, me);
+      const canToggleOpen = canManageModApps(db, me);
+      const isOpen = db.site.modApplicationsOpen !== false;
+      const list = (canReview
+        ? db.modApplications.slice()
+        : db.modApplications.filter(a => a.authorId === me.id)
+      ).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(a => {
+        const u = db.users[a.authorId];
+        if (u) { refreshBanExpiry(u); refreshMuteExpiry(u); }
+        return Object.assign({}, a, {
+          author: brief(db, a.authorId),
+          authorBanned: !!(u && u.banned),
+          authorMuted: !!(u && u.forumMuted),
+          reviewer: a.reviewedBy ? brief(db, a.reviewedBy) : null
+        });
+      });
+      const myPending = db.modApplications.some(a => a.authorId === me.id && a.status === 'pending');
+      return { canReview, canToggleOpen, isOpen, myPending, applications: list };
+    }
+
+    if (method === 'POST' && p === '/mod-applications/toggle') {
+      need(canManageModApps(db, me), 403, 'Открывать и закрывать набор может только главный администратор и выше');
+      const nextOpen = body.open !== undefined ? !!body.open : (db.site.modApplicationsOpen === false);
+      db.site.modApplicationsOpen = nextOpen;
+      return { ok: true, isOpen: nextOpen };
+    }
+
+    if (method === 'POST' && p === '/mod-applications') {
+      checkWrite(db, me);
+      need(db.site.modApplicationsOpen !== false, 403, 'Набор в модерацию сейчас закрыт');
+      db.modApplications = db.modApplications || [];
+      const hasPending = db.modApplications.some(a => a.authorId === me.id && a.status === 'pending');
+      need(!hasPending, 400, 'У вас уже есть активная анкета на рассмотрении');
+      const rawAns = body.answers && typeof body.answers === 'object' ? body.answers : {};
+      const KEYS = [
+        'robloxUsername', 'discordNick', 'age', 'timezone', 'schedule', 'tenure',
+        'modExperience', 'rulesRead', 'motivation', 'qualities',
+        'charName', 'charTenure', 'charOrg', 'icVsOoc', 'rpTerms', 'noAbuse', 'fairRp',
+        'sitNoProof', 'sitPartialClip', 'sitFriend', 'sitInsult', 'sitMistake',
+        'sitReportMod', 'sitConflictInterest', 'sitBugExploit', 'sitManyReports', 'sitDoxLink'
+      ];
+      const answers = {};
+      KEYS.forEach(k => {
+        const val = clamp(rawAns[k] || '', 1500);
+        need(val.length >= 1, 400, 'Заполните все обязательные поля анкеты');
+        answers[k] = val;
+      });
+      const now = Date.now();
+      const item = {
+        id: nextId(db, 'modapp'),
+        authorId: me.id,
+        status: 'pending',
+        answers,
+        reviewComment: '',
+        errorTags: [],
+        reviewedBy: null,
+        reviewedAt: null,
+        createdAt: now,
+        updatedAt: now
+      };
+      db.modApplications.unshift(item);
+      if (db.modApplications.length > 500) db.modApplications.length = 500;
+      wrote(me);
+      realUsers(db).forEach(u => {
+        if (u.id !== me.id && canReviewModApps(db, u)) {
+          notifyUser(db, u.id, 'mod_app_new', 'Новая анкета на модерацию',
+            `${nameOf(me)} (${answers.robloxUsername}) подал(а) анкету на модерацию.`, '#/mod-apply');
+        }
+      });
+      return { ok: true, application: Object.assign({}, item, { author: brief(db, me.id), reviewer: null }) };
+    }
+
+    if (method === 'POST' && (m = p.match(/^\/mod-applications\/([\w-]+)\/review$/))) {
+      need(canReviewModApps(db, me), 403, 'Доступно только проверяющим анкеты и администрации');
+      db.modApplications = db.modApplications || [];
+      const idx = db.modApplications.findIndex(a => a.id === m[1]);
+      need(idx !== -1, 404, 'Анкета не найдена');
+      const item = db.modApplications[idx];
+      const action = String(body.action || '').trim();
+      need(['approve', 'reject', 'delete', 'troll_mute', 'troll_ban'].includes(action), 400, 'Неизвестное действие');
+      const target = db.users[item.authorId];
+      const now = Date.now();
+
+      if (action === 'approve') {
+        item.status = 'approved';
+        item.reviewComment = clamp(body.comment || 'Анкета одобрена! Ожидайте приглашения на следующий этап в Discord.', 1000);
+        item.errorTags = [];
+        item.reviewedBy = me.id;
+        item.reviewedAt = now;
+        item.updatedAt = now;
+        let grantedObzvon = false;
+        if (body.grantObzvonCandidate && target && !target.system && !roleIdsOf(db, target).includes(OBZVON_CANDIDATE_ROLE.id)) {
+          const curExtras = Array.isArray(target.extraRoles) ? target.extraRoles.slice() : [];
+          if (target.roleId !== OBZVON_CANDIDATE_ROLE.id && !curExtras.includes(OBZVON_CANDIDATE_ROLE.id)) {
+            curExtras.push(OBZVON_CANDIDATE_ROLE.id);
+            target.extraRoles = curExtras;
+            grantedObzvon = true;
+          }
+        }
+        if (target && !target.system) {
+          notifyUser(db, target.id, 'mod_app_approved', 'Анкета на модерацию одобрена!',
+            `${item.reviewComment}${grantedObzvon ? ' Вам также выдана роль «Обзваниваемый».' : ''}`, '#/mod-apply');
+        }
+        return {
+          ok: true,
+          action,
+          application: Object.assign({}, item, { author: brief(db, item.authorId), reviewer: brief(db, me.id) })
+        };
+      }
+
+      if (action === 'reject') {
+        const reason = clamp(body.comment || '', 1000);
+        const tags = Array.isArray(body.errorTags) ? body.errorTags.map(x => clamp(x, 80)).filter(Boolean).slice(0, 8) : [];
+        need(reason.length >= 2 || tags.length > 0, 400, 'Укажите ошибку или причину отказа');
+        item.status = 'rejected';
+        item.reviewComment = reason;
+        item.errorTags = tags;
+        item.reviewedBy = me.id;
+        item.reviewedAt = now;
+        item.updatedAt = now;
+        if (target && !target.system) {
+          const summary = [tags.join(', '), reason].filter(Boolean).join(' — ');
+          notifyUser(db, target.id, 'mod_app_rejected', 'Анкета на модерацию отклонена',
+            `Причина / ошибка: ${summary}`, '#/mod-apply');
+        }
+        return {
+          ok: true,
+          action,
+          application: Object.assign({}, item, { author: brief(db, item.authorId), reviewer: brief(db, me.id) })
+        };
+      }
+
+      if (action === 'delete') {
+        db.modApplications.splice(idx, 1);
+        return { ok: true, action, deletedId: item.id };
+      }
+
+      // troll_mute или troll_ban: удаляем рофл-анкету и наказываем автора
+      need(target && !target.system, 404, 'Автор анкеты не найден');
+      need(target.id !== me.id, 400, 'Нельзя наказать самого себя');
+      const mr = highestRole(db, me);
+      const tr = highestRole(db, target);
+      need(mr.id === OWNER || tr.rank < mr.rank, 403, 'Нельзя наказать участника с рангом не ниже вашего');
+      const hrs = Number(body.hours || 0);
+      const durMs = Number.isFinite(hrs) && hrs > 0 ? Math.min(8760, hrs) * 3600000 : 0;
+      if (action === 'troll_mute') {
+        target.forumMuted = true;
+        if (durMs > 0) target.forumMutedUntil = now + durMs;
+        else delete target.forumMutedUntil;
+        target.forumMuteReason = clamp(body.reason || 'Рофл-анкета в наборе на модерацию', 200);
+        notifyUser(db, target.id, 'forum_muted', 'Вам выдан мут на форуме',
+          `Причина: ${target.forumMuteReason}${durMs > 0 ? ` (срок: ${hrs} ч.)` : ' (бессрочно)'}`, '#/mod-apply');
+      } else {
+        target.banned = true;
+        if (durMs > 0) target.bannedUntil = now + durMs;
+        else delete target.bannedUntil;
+        target.banReason = clamp(body.reason || 'Рофл-анкета / злоупотребление набором в модерацию', 200);
+      }
+      db.modApplications.splice(idx, 1);
+      return {
+        ok: true,
+        action,
+        deletedId: item.id,
+        targetId: target.id,
+        targetName: nameOf(target),
+        forumMuted: !!target.forumMuted,
+        banned: !!target.banned
+      };
+    }
+    if (method === 'POST' && (m = p.match(/^\/support\/users\/([\w-]+)\/unblock$/))) {
+      need(canSupportReview(me), 403, 'Только администрация может разблокировать пользователей в поддержке');
+      const target = db.users[m[1]];
+      need(target && !target.system, 404, 'Пользователь не найден');
+      delete target.supportBanned;
+      delete target.supportBanReason;
+      delete target.supportBannedAt;
+      delete target.supportBannedBy;
+      notifyUser(db, target.id, 'support_unblocked', 'Доступ к поддержке восстановлен',
+        `Администратор ${nameOf(me)} снял ограничение на отправку обращений в поддержку.`, '#/support');
+      return { ok: true, userId: target.id, supportBanned: false };
     }
 
     /* --- наказания (Форум <-> Discord <-> Игра) --- */
@@ -1270,6 +1862,14 @@
       db.site.discordUrl = d; db.site.telegramUrl = t;
       return { ok: true, site: pubSite(db) };
     }
+    if (method === 'POST' && p === '/admin/ny2027') {
+      need(canMaint(db, me), 403, 'Только Владелец и Web Developer могут запускать событие 2027');
+      const on = body.enabled !== undefined ? !!body.enabled : !db.site.ny2027Active;
+      db.site.ny2027Active = on;
+      db.site.ny2027StartedAt = on ? Date.now() : null;
+      db.site.ny2027By = on ? nameOf(me) : '';
+      return { ok: true, site: pubSite(db) };
+    }
 
     if (GET && (m = p.match(/^\/forum\/members\/([\w-]+)$/))) {
       const u = db.users[m[1]];
@@ -1301,7 +1901,8 @@
           accent: u.accent || '',
           discordName: escapeHtml(u.username || ''),
           isMe: !!me && me.id === u.id,
-          canManageRoles: !!me && can(db, me, 'users') && (highestRole(db, me).id === OWNER || highestRole(db, u).rank < highestRole(db, me).rank),
+          canManageRoles: !!me && can(db, me, 'users') && (highestRole(db, me).id === OWNER || u.id === me.id || highestRole(db, u).rank < highestRole(db, me).rank),
+          canDeleteTopics: !!me && (can(db, me, 'delete') || can(db, me, 'users')) && me.id !== u.id && (highestRole(db, me).id === OWNER || highestRole(db, u).rank < highestRole(db, me).rank),
           roleIds: roleIdsOf(db, u),
           discordRoleIds: discordRoleIdsOf(db, u),
           style: styleOf(db, u),
@@ -1377,6 +1978,39 @@
     }
 
     if (method === 'POST' && p === '/forum/topics') {
+      need(me, 401, 'Войдите через Discord, чтобы писать на форуме');
+      refreshBanExpiry(me);
+      const now = Date.now();
+      if (!me.banned && !isStaffUser(db, me) && !can(db, me, 'delete')) {
+        const TOPIC_COOLDOWN_MS = 60000;
+        const recentAttempts = (Array.isArray(me.topicAttemptLog) ? me.topicAttemptLog : []).filter(ts => now - ts <= 300000);
+        recentAttempts.push(now);
+        me.topicAttemptLog = recentAttempts.slice(-20);
+        const burst2m = recentAttempts.filter(ts => now - ts <= 120000).length;
+        const created5m = db.topics.filter(t => t.authorId === me.id && now - t.createdAt <= 300000).length;
+        if (burst2m >= 6 || created5m >= 5) {
+          me.banned = true;
+          me.bannedUntil = now + 86400000;
+          me.banReason = 'Автоблокировка на 24 часа за подозрительный спам темами';
+          const err = new HttpError(403, 'Обнаружен подозрительный спам темами. Ваш аккаунт заблокирован на 24 часа.');
+          err.extra = {
+            spamAutoBan: {
+              userId: me.id,
+              name: nameOf(me),
+              username: me.username || '',
+              sectionTitle: (secOf(db, body.sectionId) || {}).title || '—',
+              bannedUntil: me.bannedUntil,
+              attemptsIn5m: recentAttempts.length,
+              createdIn5m: created5m
+            }
+          };
+          throw err;
+        }
+        if (now - (me.lastTopicAt || 0) < TOPIC_COOLDOWN_MS) {
+          const leftSec = Math.max(1, Math.ceil((TOPIC_COOLDOWN_MS - (now - me.lastTopicAt)) / 1000));
+          throw new HttpError(429, `Подождите ${leftSec} сек. перед созданием следующей темы`);
+        }
+      }
       checkWrite(db, me);
       const s = secOf(db, body.sectionId); need(s, 404, 'Раздел не найден');
       need(canCreate(db, me, s), 403, 'В этом разделе темы создаёт только команда проекта');
@@ -1389,13 +2023,15 @@
         need(!pr.staffOnly || can(db, me, 'prefix'), 403, 'Этот префикс ставит только команда проекта');
         prefixId = pr.id;
       }
-      const now = Date.now(), id = nextId(db, 't');
+      const id = nextId(db, 't');
       const topic = { id, sectionId: s.id, title, authorId: me.id, createdAt: now, pinned: false, locked: false, views: 0, prefixId, postCount: 1, lastPostAt: now, lastAuthorId: me.id };
       const post = { id: nextId(db, 'p'), topicId: id, authorId: me.id, content, createdAt: now, editedAt: null };
       attachFiles(files, post, topic);
       db.topics.push(topic); db.posts.push(post);
+      me.lastTopicAt = now;
       wrote(me);
-      return { id };
+      const { mentionDispatch, mentionInfo } = processMentions(db, me, { content, topic });
+      return { id, mentionDispatch, mentionInfo };
     }
 
     if (method === 'POST' && (m = p.match(/^\/forum\/topics\/([\w-]+)\/posts$/))) {
@@ -1412,7 +2048,8 @@
       recalc(db, t); wrote(me);
       if (t.authorId !== me.id) notifyUser(db, t.authorId, 'reply_topic', 'Ответили на вашу тему', `${nameOf(me)} ответил(а) в теме «${t.title}».`, '#/topic/' + t.id);
       if (previous && previous.authorId !== me.id && previous.authorId !== t.authorId) notifyUser(db, previous.authorId, 'reply_post', 'Ответили на ваше сообщение', `${nameOf(me)} ответил(а) в теме «${t.title}».`, '#/topic/' + t.id);
-      return { id };
+      const { mentionDispatch, mentionInfo } = processMentions(db, me, { content, topic: t });
+      return { id, mentionDispatch, mentionInfo };
     }
 
     if (method === 'PATCH' && (m = p.match(/^\/forum\/topics\/([\w-]+)$/))) {
@@ -1455,11 +2092,13 @@
       need(can(db, me, 'delete') || (x.authorId === me.id && (!t.locked || can(db, me, 'close'))), 403, 'Нельзя изменить это сообщение');
       const drop = Array.isArray(body.removeAttachments) ? body.removeAttachments.map(String) : [];
       const keep = (x.attachments || []).filter(id => !drop.includes(id));
+      const prevContent = x.content || '';
       x.content = text(body.content, 'Сообщение', keep.length ? 0 : 1, 8000);
       x.editedAt = Date.now();
       (x.attachments || []).forEach(id => { if (drop.includes(id) && db.files[id]) db.files[id].dead = true; });
       x.attachments = keep;
-      return { ok: true };
+      const { mentionDispatch, mentionInfo } = processMentions(db, me, { content: x.content, prevContent, topic: t });
+      return { ok: true, mentionDispatch, mentionInfo };
     }
 
     if (method === 'DELETE' && (m = p.match(/^\/forum\/posts\/([\w-]+)$/))) {
@@ -1488,32 +2127,43 @@
       need(/^[\w-]{3,32}$/.test(id), 400, 'Неверный Discord ID');
       let target = db.users[id];
       if (target) need(!target.system, 403, 'Системный аккаунт');
-      const wanted = Array.isArray(body.roleIds) ? body.roleIds.map(String) : [String(body.roleId || '')];
+      const wanted = [...new Set((Array.isArray(body.roleIds) ? body.roleIds : [body.roleId || '']).map(String).filter(Boolean))];
       need(wanted.length <= 20, 400, 'Слишком много ролей');
-      const syncedIds = target ? discordRoleIdsOf(db, target) : [];
-      const requestedManual = wanted.filter(id => !syncedIds.includes(id));
-      const roles = requestedManual.map(x => db.roles.find(r => r.id === x));
+      const roles = wanted.map(x => db.roles.find(r => r.id === x));
       need(roles.every(Boolean), 400, 'Такой роли нет');
       const mr = highestRole(db, me), isOwner = mr.id === OWNER;
       const manageable = r => isOwner || r.rank < mr.rank;
-      need(roles.every(manageable), 403, 'Нельзя выдать роль не ниже вашей');
+      const previousRoleIds = target ? roleIdsOf(db, target) : [];
       if (target) {
-        need(isOwner || highestRole(db, target).rank < mr.rank, 403, 'Нельзя менять роли участника с рангом не ниже вашего');
-        const current = roleIdsOf(db, target);
-        const currentManual = manualRoleIdsOf(db, target);
-        const kept = currentManual.filter(x => syncedIds.includes(x) || !manageable(roleOf(db, x)));
-        const next = p === '/admin/users' ? currentManual.concat(requestedManual) : kept.concat(requestedManual);
-        if (current.includes(OWNER) && !next.includes(OWNER)) need(Object.values(db.users).filter(u => u.roleId === OWNER && !u.system).length > 1, 400, 'Нельзя снять роль с последнего владельца. Сначала назначьте другого');
-        setRoles(target, next, db);
+        need(isOwner || target.id === me.id || highestRole(db, target).rank < mr.rank, 403, 'Нельзя менять роли участника с рангом не ниже вашего');
+        if (p === '/admin/users') {
+          need(roles.every(manageable), 403, 'Нельзя выдать роль не ниже вашей');
+          const currentManual = manualRoleIdsOf(db, target);
+          setRoles(target, currentManual.concat(wanted), db);
+        } else {
+          const changedIds = wanted.filter(x => !previousRoleIds.includes(x)).concat(previousRoleIds.filter(x => !wanted.includes(x)));
+          need(changedIds.every(x => manageable(roleOf(db, x))), 403, 'Нельзя менять роль не ниже вашей');
+          if (Array.isArray(target.discordRoleIds)) {
+            target.discordRoleIds = target.discordRoleIds.filter(x => wanted.includes(x) || !manageable(roleOf(db, x)));
+          }
+          const currentManual = manualRoleIdsOf(db, target);
+          const kept = currentManual.filter(x => !manageable(roleOf(db, x)));
+          const next = kept.concat(wanted.filter(x => manageable(roleOf(db, x))));
+          if (previousRoleIds.includes(OWNER) && !next.includes(OWNER) && !(target.discordRoleIds || []).includes(OWNER)) {
+            need(Object.values(db.users).filter(u => u.roleId === OWNER && !u.system).length > 1, 400, 'Нельзя снять роль с последнего владельца. Сначала назначьте другого');
+          }
+          setRoles(target, next, db);
+        }
         const updated = roleIdsOf(db, target);
-        if (current.slice().sort().join(',') !== updated.slice().sort().join(',')) {
+        if (previousRoleIds.slice().sort().join(',') !== updated.slice().sort().join(',')) {
           notifyUser(db, target.id, 'role_changed', 'Вам изменили роли', `${nameOf(me)} обновил(а) ваши роли: ${rolesOf(db, target).map(r => r.name).join(', ')}.`, '#/player/' + target.id);
         }
       } else {
+        need(roles.every(manageable), 403, 'Нельзя выдать роль не ниже вашей');
         target = db.users[id] = { id, username: id, displayName: 'Ожидает первого входа', avatar: null, roleId: DEFAULT_ROLE, extraRoles: [], pending: true, createdAt: Date.now() };
         setRoles(target, wanted, db);
       }
-      return { ok: true, roleIds: roleIdsOf(db, target) };
+      return { ok: true, userId: target.id, previousRoleIds, roleIds: roleIdsOf(db, target) };
     }
 
     if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/ban$/))) {
@@ -1523,13 +2173,200 @@
       const mr = highestRole(db, me);
       need(mr.id === OWNER || highestRole(db, t).rank < mr.rank, 403, 'Нельзя заблокировать участника с рангом не ниже вашего');
       t.banned = !!body.banned;
-      return { ok: true };
+      if (t.banned) {
+        const hrs = Number(body.hours || 0);
+        if (Number.isFinite(hrs) && hrs > 0) t.bannedUntil = Date.now() + Math.min(8760, hrs) * 3600000;
+        else delete t.bannedUntil;
+        const rsn = clamp(body.reason || '', 200);
+        if (rsn) t.banReason = rsn;
+        else delete t.banReason;
+      } else {
+        delete t.bannedUntil;
+        delete t.banReason;
+      }
+      return {
+        ok: true,
+        targetId: t.id,
+        targetName: nameOf(t),
+        targetUsername: t.username || '',
+        banned: t.banned,
+        bannedUntil: t.bannedUntil || null,
+        banReason: t.banReason || ''
+      };
+    }
+
+    if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/mute$/))) {
+      need(can(db, me, 'users') || canReviewModApps(db, me), 403, 'Нет доступа');
+      const t = db.users[m[1]]; need(t && !t.system, 404, 'Участник не найден');
+      need(t.id !== me.id, 400, 'Нельзя выдать мут себе');
+      const mr = highestRole(db, me);
+      need(mr.id === OWNER || highestRole(db, t).rank < mr.rank, 403, 'Нельзя выдать мут участнику с рангом не ниже вашего');
+      t.forumMuted = !!body.muted;
+      if (t.forumMuted) {
+        const hrs = Number(body.hours || 0);
+        if (Number.isFinite(hrs) && hrs > 0) t.forumMutedUntil = Date.now() + Math.min(8760, hrs) * 3600000;
+        else delete t.forumMutedUntil;
+        const rsn = clamp(body.reason || 'Нарушение правил форума', 200);
+        t.forumMuteReason = rsn;
+      } else {
+        delete t.forumMutedUntil;
+        delete t.forumMuteReason;
+      }
+      return {
+        ok: true,
+        targetId: t.id,
+        targetName: nameOf(t),
+        forumMuted: t.forumMuted,
+        forumMutedUntil: t.forumMutedUntil || null,
+        forumMuteReason: t.forumMuteReason || ''
+      };
+    }
+
+    if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/delete-topics$/))) {
+      need(can(db, me, 'delete') || can(db, me, 'users'), 403, 'Нет доступа');
+      const t = db.users[m[1]]; need(t && !t.system, 404, 'Участник не найден');
+      const mr = highestRole(db, me);
+      if (t.id !== me.id) need(mr.id === OWNER || highestRole(db, t).rank < mr.rank, 403, 'Нельзя удалить темы участника с рангом не ниже вашего');
+      const targetTopics = db.topics.filter(x => x.authorId === t.id);
+      const topicIds = new Set(targetTopics.map(x => x.id));
+      const deletedTopics = targetTopics.length;
+      const deletedPosts = db.posts.filter(x => topicIds.has(x.topicId)).length;
+      if (deletedTopics) {
+        db.topics = db.topics.filter(x => !topicIds.has(x.id));
+        db.posts = db.posts.filter(x => !topicIds.has(x.topicId));
+        for (const f of Object.values(db.files || {})) {
+          if (f && topicIds.has(f.topicId)) f.dead = true;
+        }
+        if (Array.isArray(db.notifications)) {
+          db.notifications = db.notifications.filter(n => !topicIds.has(n.topicId));
+        }
+      }
+      return { ok: true, targetId: t.id, targetName: nameOf(t), targetUsername: t.username || '', deletedTopics, deletedPosts };
+    }
+
+    if (method === 'POST' && (m = p.match(/^\/admin\/users\/([\w-]+)\/delete-all$/))) {
+      need(can(db, me, 'delete') || can(db, me, 'users'), 403, 'Нет доступа');
+      const t = db.users[m[1]]; need(t && !t.system, 404, 'Участник не найден');
+      const mr = highestRole(db, me);
+      if (t.id !== me.id) need(mr.id === OWNER || highestRole(db, t).rank < mr.rank, 403, 'Нельзя удалить материалы участника с рангом не ниже вашего');
+
+      const targetTopics = (db.topics || []).filter(x => x.authorId === t.id);
+      const topicIds = new Set(targetTopics.map(x => x.id));
+      const deletedTopics = targetTopics.length;
+
+      const removedPostIds = new Set();
+      const touchedTopicIds = new Set();
+      let deletedPosts = 0;
+      const nextPosts = [];
+      for (const x of (db.posts || [])) {
+        if (topicIds.has(x.topicId) || x.authorId === t.id) {
+          removedPostIds.add(x.id);
+          deletedPosts++;
+          if (!topicIds.has(x.topicId)) touchedTopicIds.add(x.topicId);
+        } else {
+          nextPosts.push(x);
+        }
+      }
+      db.posts = nextPosts;
+
+      const emptyTopicIds = new Set();
+      if (touchedTopicIds.size) {
+        const postsByTopic = new Map();
+        for (const x of db.posts) {
+          if (!touchedTopicIds.has(x.topicId)) continue;
+          let arr = postsByTopic.get(x.topicId);
+          if (!arr) { arr = []; postsByTopic.set(x.topicId, arr); }
+          arr.push(x);
+        }
+        for (const topic of (db.topics || [])) {
+          if (!touchedTopicIds.has(topic.id)) continue;
+          const arr = postsByTopic.get(topic.id) || [];
+          if (!arr.length) {
+            emptyTopicIds.add(topic.id);
+          } else {
+            arr.sort((a, b) => a.createdAt - b.createdAt);
+            const last = arr[arr.length - 1];
+            topic.postCount = arr.length;
+            topic.lastPostAt = last.createdAt;
+            topic.lastAuthorId = last.authorId;
+          }
+        }
+      }
+      const allRemovedTopicIds = new Set([...topicIds, ...emptyTopicIds]);
+      const finalDeletedTopics = deletedTopics + emptyTopicIds.size;
+      if (allRemovedTopicIds.size) {
+        db.topics = (db.topics || []).filter(x => !allRemovedTopicIds.has(x.id));
+      }
+
+      for (const f of Object.values(db.files || {})) {
+        if (f && (f.userId === t.id || allRemovedTopicIds.has(f.topicId) || removedPostIds.has(f.postId))) {
+          f.dead = true;
+        }
+      }
+
+      const prevTickets = Array.isArray(db.supportTickets) ? db.supportTickets.length : 0;
+      if (Array.isArray(db.supportTickets)) {
+        db.supportTickets = db.supportTickets.filter(x => x && x.userId !== t.id && x.discordId !== t.id);
+      }
+      const deletedTickets = prevTickets - (Array.isArray(db.supportTickets) ? db.supportTickets.length : 0);
+
+      let deletedMedia = 0;
+      if (Array.isArray(db.mediaSubmissions)) {
+        const keepMedia = [];
+        for (const s of db.mediaSubmissions) {
+          if (s && s.userId === t.id) {
+            deletedMedia++;
+            if (s.fileId && db.files && db.files[s.fileId]) db.files[s.fileId].dead = true;
+          } else {
+            keepMedia.push(s);
+          }
+        }
+        db.mediaSubmissions = keepMedia;
+      }
+
+      const prevReq = Array.isArray(db.radioRequests) ? db.radioRequests.length : 0;
+      if (Array.isArray(db.radioRequests)) {
+        db.radioRequests = db.radioRequests.filter(x => x && x.userId !== t.id);
+      }
+      const deletedRadioRequests = prevReq - (Array.isArray(db.radioRequests) ? db.radioRequests.length : 0);
+
+      const prevGreet = Array.isArray(db.radioGreetings) ? db.radioGreetings.length : 0;
+      if (Array.isArray(db.radioGreetings)) {
+        db.radioGreetings = db.radioGreetings.filter(x => x && x.userId !== t.id);
+      }
+      const deletedRadioGreetings = prevGreet - (Array.isArray(db.radioGreetings) ? db.radioGreetings.length : 0);
+
+      const prevRep = Array.isArray(db.radioReports) ? db.radioReports.length : 0;
+      if (Array.isArray(db.radioReports)) {
+        db.radioReports = db.radioReports.filter(x => x && x.userId !== t.id);
+      }
+      const deletedRadioReports = prevRep - (Array.isArray(db.radioReports) ? db.radioReports.length : 0);
+
+      if (Array.isArray(db.notifications)) {
+        db.notifications = db.notifications.filter(n => n && n.userId !== t.id && n.authorId !== t.id && !allRemovedTopicIds.has(n.topicId));
+      }
+
+      const totalDeleted = finalDeletedTopics + deletedPosts + deletedTickets + deletedMedia + deletedRadioRequests + deletedRadioGreetings + deletedRadioReports;
+      return {
+        ok: true,
+        targetId: t.id,
+        targetName: nameOf(t),
+        targetUsername: t.username || '',
+        deletedTopics: finalDeletedTopics,
+        deletedPosts,
+        deletedTickets,
+        deletedMedia,
+        deletedRadioRequests,
+        deletedRadioGreetings,
+        deletedRadioReports,
+        totalDeleted
+      };
     }
 
     /* --- управление: настройки --- */
     if (GET && p === '/admin/config') {
       need(can(db, me, 'settings'), 403, 'Нет доступа');
-      return { roles: db.roles, prefixes: db.prefixes, sections: db.sections.slice().sort((a, b) => a.order - b.order), perms: PERMS };
+      return { roles: db.roles, prefixes: db.prefixes, sections: db.sections.slice().sort((a, b) => a.order - b.order), perms: PERMS, discordRoleMap: db.discordRoleMap || {} };
     }
 
     if (method === 'POST' && p === '/admin/roles') {
@@ -1553,16 +2390,31 @@
       need(rank >= 1 && rank <= 99, 400, 'Ранг роли — число от 1 до 99');
       need(mr.id === OWNER || rank < mr.rank, 403, 'Нельзя создать роль не ниже вашей');
       const perms = (Array.isArray(body.perms) ? body.perms : []).filter(x => PERMS[x]);
+      const hasDiscordRoleId = body.discordRoleId !== undefined;
+      const discordRoleId = hasDiscordRoleId ? String(body.discordRoleId || '').trim() : '';
+      need(!discordRoleId || isDiscordId(discordRoleId), 400, 'Неверный ID роли Discord');
       if (!r) { r = { id: 'r' + (db.seq++), name, emoji, color: body.color, color2, anim, rank, perms }; db.roles.push(r); }
       else { r.name = name; r.emoji = emoji; r.color = body.color; r.color2 = color2; r.anim = anim; r.rank = rank; r.perms = perms; }
+      if (hasDiscordRoleId) {
+        db.discordRoleMap = db.discordRoleMap || {};
+        for (const [dId, fId] of Object.entries(db.discordRoleMap)) {
+          if (fId === r.id) delete db.discordRoleMap[dId];
+        }
+        if (discordRoleId) db.discordRoleMap[discordRoleId] = r.id;
+      }
       Object.values(db.users).forEach(u => { if (u.extraRoles && u.extraRoles.length) setRoles(u, manualRoleIdsOf(db, u), db); });
-      return { ok: true, id: r.id };
+      return { ok: true, id: r.id, discordRoleMap: db.discordRoleMap || {} };
     }
     if (method === 'DELETE' && (m = p.match(/^\/admin\/roles\/([\w-]+)$/))) {
       need(can(db, me, 'settings'), 403, 'Нет доступа');
       need(m[1] !== OWNER && m[1] !== DEFAULT_ROLE && m[1] !== 'webdev', 400, 'Эту роль нельзя удалить');
       need(db.roles.some(r => r.id === m[1]), 404, 'Роль не найдена');
       db.roles = db.roles.filter(r => r.id !== m[1]);
+      if (db.discordRoleMap) {
+        for (const [dId, fId] of Object.entries(db.discordRoleMap)) {
+          if (fId === m[1]) delete db.discordRoleMap[dId];
+        }
+      }
       Object.values(db.users).forEach(u => {
         if (u.roleId === m[1] || (u.extraRoles || []).includes(m[1])) setRoles(u, manualRoleIdsOf(db, u), db);
         if (Array.isArray(u.discordRoleIds)) u.discordRoleIds = u.discordRoleIds.filter(id => id !== m[1]);
@@ -1645,12 +2497,61 @@
     return u;
   }
 
+  function registerLocalUser(db, opts) {
+    throw new HttpError(410, 'Регистрация по почте отключена. Войдите через Discord.');
+    const username = cleanText(opts && opts.username, 32);
+    const email = String(opts && opts.email || '').trim().toLowerCase();
+    const passwordHash = String(opts && opts.passwordHash || '');
+    if (!username || username.length < 3) throw new HttpError(400, 'Логин должен быть не короче 3 символов');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) throw new HttpError(400, 'Укажите корректный email');
+    if (!passwordHash) throw new HttpError(400, 'Пароль обязателен');
+    const unameLow = username.toLowerCase();
+    const dup = Object.values(db.users || {}).find(x =>
+      (x.email && String(x.email).toLowerCase() === email) ||
+      (x.username && String(x.username).toLowerCase() === unameLow)
+    );
+    if (dup) {
+      if (dup.email && String(dup.email).toLowerCase() === email) throw new HttpError(409, 'Этот email уже зарегистрирован');
+      throw new HttpError(409, 'Этот логин уже занят');
+    }
+    const now = Date.now();
+    const id = 'loc_' + nextId(db, 'u');
+    const u = {
+      id,
+      username,
+      displayName: username,
+      email,
+      passwordHash,
+      avatar: null,
+      roleId: DEFAULT_ROLE,
+      pending: false,
+      createdAt: now,
+      lastLogin: now,
+      notifSeenAt: now
+    };
+    db.users[id] = u;
+    return u;
+  }
+
+  function findLocalUser(db, identifier) {
+    const q = String(identifier || '').trim().toLowerCase();
+    if (!q) return null;
+    return Object.values(db.users || {}).find(u =>
+      !u.system && u.passwordHash && (
+        (u.email && String(u.email).toLowerCase() === q) ||
+        (u.username && String(u.username).toLowerCase() === q)
+      )
+    ) || null;
+  }
+
   return {
     PERMS,
     seed,
     migrate,
     handle,
     upsertDiscordUser,
+    registerLocalUser,
+    findLocalUser,
     applyDiscord,
     syncDiscordRoles,
     HttpError,
@@ -1660,6 +2561,8 @@
     gcFiles,
     canManageRadio,
     canHostRadio,
+    isObzvonHost,
+    isObzvonCandidate,
     createSystemNotification,
     syncPunishmentExpiry,
     queueGameCommand,
