@@ -2471,24 +2471,180 @@ async function viewHot() {
 }
 
 /* ---------- команда проекта ---------- */
-const ROLE_DESC = { owner: 'Руководство проекта', webdev: 'Разработка и поддержка сайта', admin: 'Администрация сервера', moderator: 'Модерация форума и игры', radiohost: 'Ведущие радио', helper: 'Помощь новичкам' };
+const ROLE_DESC = { owner: 'Руководство проекта', webdev: 'Разработка и поддержка сайта', admin: 'Администрация сервера', moderator: 'Модерация форума и игры', radiohost: 'Ведущие радио', helper: 'Помощь новичкам', mod_reviewer: 'Проверяющие анкет', obzvon_host: 'Проводящие обзвон' };
 async function viewTeam() {
-  const { groups } = await get('/forum/team');
+  const { groups = [] } = await get('/forum/team');
   setTitle('Команда проекта'); setActive('team');
-  const total = groups.reduce((n, g) => n + g.members.length, 0);
-  render(`${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Команда проекта' }])}
-    <div class="panel"><h1>🛡 Команда проекта</h1><div class="muted small">Владельцы, разработчики, администрация, модерация и ведущие радио Podolsk RP · ${total} чел.</div>
-      <div class="notice">Команда проекта никогда не просит пароли, коды и данные от аккаунтов. По вопросам наказаний пишите в раздел «Обжалование наказаний».</div>
+
+  const uniqMap = new Map();
+  groups.forEach(g => (g.members || []).forEach(u => {
+    if (!uniqMap.has(u.id)) uniqMap.set(u.id, u);
+  }));
+  const totalUnique = uniqMap.size;
+  const onlineUnique = Array.from(uniqMap.values()).filter(u => u.online).length;
+
+  let activeRole = 'all';
+  let onlyOnline = false;
+  let searchQuery = '';
+
+  const renderCard = (u, roleColor) => {
+    const extraRoles = Array.isArray(u.roles) ? u.roles.slice(1, 3) : [];
+    const moreRoles = Array.isArray(u.roles) && u.roles.length > 3 ? u.roles.length - 3 : 0;
+    const gtagHtml = u.gtag && u.gtag.tag ? `<span class="team-gtag">${esc(u.gtag.tag)}</span>` : '';
+    return `
+      <a class="team-card" href="#/player/${esc(u.id)}" style="--role-color:${esc(roleColor)}">
+        <div class="team-card-top">
+          <span class="av-wrap">${avatar(u.name, u.avatar, 'lg', u.deco)}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span>
+          <div class="grow">
+            <div class="team-card-name-row">
+              ${nick(u, 'b')}
+              ${gtagHtml}
+            </div>
+            ${u.status
+              ? `<span class="member-status" title="${esc(u.status)}">«${esc(u.status)}»</span>`
+              : `<span class="member-status muted">Участник команды Podolsk RP</span>`}
+          </div>
+          <span class="team-card-arrow material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </div>
+        <div class="team-card-foot">
+          <div class="team-card-tags">
+            ${u.online
+              ? '<span class="team-online-pill"><i></i> В сети</span>'
+              : `<span class="team-since-pill">${u.since ? 'С нами с ' + day(u.since) : 'В команде'}</span>`}
+            ${extraRoles.map(r => `<span class="team-extra-role" style="--rc:${esc(r.color)}">${esc(r.name)}</span>`).join('')}
+            ${moreRoles ? `<span class="team-extra-role">+${moreRoles}</span>` : ''}
+          </div>
+        </div>
+      </a>`;
+  };
+
+  render(`
+    <div class="team-page" id="teamPage">
+      <div class="panel team-hero">
+        <div class="team-hero-main">
+          ${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Команда проекта' }])}
+          <span class="team-kicker">PODOLSK RP · СОСТАВ ПРОЕКТА</span>
+          <h1>🛡 Команда проекта</h1>
+          <p class="muted small">Владельцы, разработчики, администрация, модерация и ведущие радио, которые поддерживают порядок и развивают проект.</p>
+        </div>
+        <div class="team-hero-stats">
+          <div class="team-stat">
+            <b>${totalUnique}</b>
+            <span>В команде</span>
+          </div>
+          <div class="team-stat online">
+            <b><i class="team-stat-dot"></i>${onlineUnique}</b>
+            <span>Сейчас онлайн</span>
+          </div>
+          <div class="team-stat">
+            <b>${groups.length}</b>
+            <span>Отделов</span>
+          </div>
+        </div>
+        <div class="team-safety-note">
+          <span class="material-symbols-outlined" aria-hidden="true">verified_user</span>
+          <span>Команда проекта никогда не просит пароли, коды подтверждения и данные от аккаунтов. По вопросам наказаний обращайтесь в поддержку.</span>
+        </div>
+      </div>
+
+      ${groups.length ? `
+        <div class="panel team-controls">
+          <div class="team-pills" id="teamRolePills">
+            <button type="button" class="team-pill active" data-role="all">Все <span>${totalUnique}</span></button>
+            ${groups.map(g => `
+              <button type="button" class="team-pill" data-role="${esc(g.role.id)}" style="--rc:${esc(g.role.color)}">
+                <i class="team-pill-dot"></i>${esc(g.role.name)} <span>${g.members.length}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="team-controls-right">
+            <button type="button" class="team-online-toggle" id="teamOnlineToggle" aria-pressed="false">
+              <i class="team-stat-dot"></i> Только онлайн
+            </button>
+            <div class="team-search-wrap">
+              <span class="material-symbols-outlined" aria-hidden="true">search</span>
+              <input type="search" id="teamSearch" class="team-search" placeholder="Поиск по нику…">
+            </div>
+          </div>
+        </div>
+        <div id="teamGroupsHost" class="team-groups-host"></div>
+      ` : `<div class="panel">${emptyBox('Состав пока не указан', 'Участники команды появятся после первого входа.')}</div>`}
     </div>
-    ${groups.length ? groups.map(g => `
-      <section class="panel team-group">
-        <div class="team-group-head">${colorTag(g.role)}<h2>${esc(ROLE_DESC[g.role.id] || g.role.name)}</h2><span class="small muted">${g.members.length}</span></div>
-        <div class="team-grid">${g.members.map(u => `
-          <a class="team-card" href="#/player/${esc(u.id)}" style="--role-color:${esc(g.role.color)}">
-            <span class="av-wrap">${avatar(u.name, u.avatar, 'lg', u.deco)}${u.online ? '<i class="dot" title="На форуме"></i>' : ''}</span>
-            <div class="grow">${nick(u, 'b')}${u.status ? `<span class="member-status">«${esc(u.status)}»</span>` : ''}<span class="small muted">${u.online ? 'Сейчас на форуме' : u.since ? 'С нами с ' + day(u.since) : ''}</span></div>
-          </a>`).join('')}</div>
-      </section>`).join('') : `<div class="panel">${emptyBox('Состав пока не указан', 'Участники команды появятся после первого входа.')}</div>`}`);
+  `);
+
+  const host = $('#teamGroupsHost');
+  if (!host) return;
+
+  const paintGroups = () => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = groups
+      .filter(g => activeRole === 'all' || g.role.id === activeRole)
+      .map(g => {
+        const members = (g.members || []).filter(u => {
+          if (onlyOnline && !u.online) return false;
+          if (!q) return true;
+          const hay = `${u.name || ''} ${u.status || ''} ${g.role.name || ''}`.toLowerCase();
+          return hay.includes(q);
+        });
+        return { role: g.role, members };
+      })
+      .filter(g => g.members.length > 0);
+
+    if (!filtered.length) {
+      host.innerHTML = `<div class="panel">${emptyBox('Никого не найдено', 'Попробуйте сбросить фильтр или изменить поисковый запрос.')}</div>`;
+      return;
+    }
+
+    host.innerHTML = filtered.map(g => {
+      const onlineCnt = g.members.filter(m => m.online).length;
+      return `
+        <section class="panel team-group" style="--role-color:${esc(g.role.color)}">
+          <div class="team-group-head">
+            <div class="team-group-title">
+              ${colorTag(g.role)}
+              <div>
+                <h2>${esc(ROLE_DESC[g.role.id] || g.role.name)}</h2>
+              </div>
+            </div>
+            <div class="team-group-meta">
+              ${onlineCnt ? `<span class="team-group-online"><i></i>${onlineCnt} в сети</span>` : ''}
+              <span class="team-group-count">${g.members.length} чел.</span>
+            </div>
+          </div>
+          <div class="team-grid">
+            ${g.members.map(u => renderCard(u, g.role.color)).join('')}
+          </div>
+        </section>`;
+    }).join('');
+  };
+
+  paintGroups();
+
+  $$('#teamRolePills .team-pill').forEach(btn => {
+    btn.onclick = () => {
+      activeRole = btn.dataset.role || 'all';
+      $$('#teamRolePills .team-pill').forEach(b => b.classList.toggle('active', b === btn));
+      paintGroups();
+    };
+  });
+
+  const onlineBtn = $('#teamOnlineToggle');
+  if (onlineBtn) {
+    onlineBtn.onclick = () => {
+      onlyOnline = !onlyOnline;
+      onlineBtn.classList.toggle('active', onlyOnline);
+      onlineBtn.setAttribute('aria-pressed', onlyOnline ? 'true' : 'false');
+      paintGroups();
+    };
+  }
+
+  const searchInp = $('#teamSearch');
+  if (searchInp) {
+    searchInp.oninput = () => {
+      searchQuery = searchInp.value || '';
+      paintGroups();
+    };
+  }
 }
 
 /* ---------- профиль игрока ---------- */
@@ -3491,43 +3647,141 @@ async function viewConfig(kind, keepScroll) {
 /* ---------- отправка материалов и проверка медиа-заявок ---------- */
 async function viewMedia(showArchived = false) {
   setTitle('Медиа-раздел'); setActive('media');
+  const stepsHtml = `
+    <div class="media-steps">
+      <div class="media-step"><span class="media-step-num">01</span><div><b>Прикрепите ссылку</b><small>YouTube, VK, RuTube, TikTok или MP4</small></div></div>
+      <div class="media-step"><span class="media-step-num">02</span><div><b>Проверка командой</b><small>Быстрая модерация прямо на форуме</small></div></div>
+      <div class="media-step"><span class="media-step-num">03</span><div><b>Публикация в Discord</b><small>Одобренные ролики уходят в канал</small></div></div>
+    </div>`;
   if (!me) {
-    render(`<div class="panel media-intro"><span class="media-kicker">PODOLSK RP · MEDIA</span><h1>Медиа-раздел</h1><p class="muted">Войдите через Discord, чтобы отправить видео и следить за решением команды.</p><a class="btn discord" href="#/login">Войти через Discord</a></div>`);
+    render(`
+      <div class="media-page">
+        <div class="panel media-hero">
+          <div class="media-hero-main">
+            ${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Медиа-раздел' }])}
+            <span class="media-kicker">PODOLSK RP · MEDIA HUB</span>
+            <h1>🎬 Медиа-раздел</h1>
+            <p class="muted small">Делитесь роликами, клипами и трансляциями по Podolsk RP. После одобрения командой ваше видео автоматически появится в Discord-канале проекта.</p>
+            <div class="btnrow" style="margin-top:14px;"><a class="btn discord" href="#/login">Войти через Discord</a></div>
+          </div>
+          ${stepsHtml}
+        </div>
+      </div>`);
     return;
   }
+
   const response = await get('/media/submissions' + (showArchived ? '?archived=1' : ''));
+  const items = Array.isArray(response.items) ? response.items : [];
+  const pendingCnt = items.filter(i => i.status === 'pending').length;
+  const approvedCnt = items.filter(i => i.status === 'approved').length;
   const statusLabel = { pending: 'На рассмотрении', approved: 'Одобрено', rejected: 'Отклонено' };
-  const cards = response.items.map(item => `<article class="card media-request" data-media-id="${esc(item.id)}">
-    <div class="media-request-head"><div><span class="media-kicker">${esc(item.type)}${item.org ? ' · ' + esc(item.org) : ''}</span><h3>${esc(item.title)}</h3><span class="small muted">${esc(item.author)} · ${esc(item.username)} · ${ago(item.createdAt)}</span></div>
-      <div class="media-request-tools"><span class="tag media-status-pill ${item.status === 'approved' ? 'ok' : item.status === 'rejected' ? 'p-ban' : 'pin'}">${statusLabel[item.status] || 'На рассмотрении'}</span>
-      ${response.canReview && item.status !== 'pending' ? `<button type="button" class="media-archive-btn" data-archive="${item.staffArchived ? '0' : '1'}" aria-label="${item.staffArchived ? 'Вернуть заявку в очередь' : 'Скрыть заявку из очереди'}" title="${item.staffArchived ? 'Вернуть в очередь' : 'Скрыть из очереди'}">${item.staffArchived ? '↶' : '×'}</button>` : ''}</div></div>
-    ${item.url ? `<a class="media-video-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Открыть видео в новой вкладке</a>` : item.fileUrl ? `<video class="media-preview" src="${esc(item.fileUrl)}" controls preload="metadata"></video>` : '<div class="notice err">Ссылка на видео недоступна.</div>'}
-    ${item.description ? `<p class="media-request-desc">${esc(item.description)}</p>` : ''}
-    ${item.status === 'rejected' ? `<div class="notice err"><b>Причина:</b> ${esc(item.reason)}</div>` : ''}
-    ${item.status === 'approved' ? `<div class="small ${item.deliveryStatus === 'sent' ? 'muted' : 'media-delivery-warning'}">${item.deliveryStatus === 'sent' ? 'Ссылка на видео отправлена в Discord' : item.deliveryStatus === 'sending' ? 'Отправляем ссылку в Discord…' : item.deliveryStatus === 'pending' ? 'Ссылка ожидает отправки в Discord' : 'Ссылка не отправлена в Discord'}</div>` : ''}
-    ${response.canReview && item.status === 'pending' ? `<form class="media-review-form"><label>Причина отказа (нужна только при отклонении)<textarea name="reason" rows="2" maxlength="500" placeholder="Например: видео не соответствует правилам публикации"></textarea></label><div class="btnrow"><button type="button" class="primary sm" data-review="approved">Одобрить и отправить в Discord</button><button type="button" class="danger sm" data-review="rejected">Отклонить</button></div></form>` : ''}
-    ${response.canReview && item.status === 'approved' && item.deliveryStatus === 'failed' ? `<button type="button" class="sm" data-publish>Повторить отправку ссылки в Discord</button>` : ''}
-  </article>`).join('');
+
+  const renderMediaCard = item => `
+    <article class="card media-request is-${esc(item.status || 'pending')}" data-media-id="${esc(item.id)}" data-media-status="${esc(item.status || 'pending')}">
+      <div class="media-request-head">
+        <div class="media-request-title-wrap">
+          <div class="media-request-badges">
+            <span class="media-type-chip">${esc(item.type)}</span>
+            ${item.org ? `<span class="media-org-chip">${esc(item.org)}</span>` : ''}
+          </div>
+          <h3>${esc(item.title)}</h3>
+          <span class="small muted">${esc(item.author)} · ${esc(item.username)} · ${ago(item.createdAt)}</span>
+        </div>
+        <div class="media-request-tools">
+          <span class="tag media-status-pill ${item.status === 'approved' ? 'ok' : item.status === 'rejected' ? 'p-ban' : 'pin'}">${statusLabel[item.status] || 'На рассмотрении'}</span>
+          ${response.canReview && item.status !== 'pending' ? `<button type="button" class="media-archive-btn" data-archive="${item.staffArchived ? '0' : '1'}" aria-label="${item.staffArchived ? 'Вернуть заявку в очередь' : 'Скрыть заявку из очереди'}" title="${item.staffArchived ? 'Вернуть в очередь' : 'Скрыть из очереди'}">${item.staffArchived ? '↶' : '×'}</button>` : ''}
+        </div>
+      </div>
+      ${item.url
+        ? `<a class="media-video-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer"><span class="media-play-ico material-symbols-outlined" aria-hidden="true">play_arrow</span><span class="media-link-text"><b>Открыть видео</b><small>${esc(item.url.replace(/^https?:\/\//, '').slice(0, 56))}${item.url.length > 64 ? '…' : ''}</small></span><span class="material-symbols-outlined media-ext-ico" aria-hidden="true">open_in_new</span></a>`
+        : item.fileUrl
+          ? `<video class="media-preview" src="${esc(item.fileUrl)}" controls preload="metadata"></video>`
+          : '<div class="notice err">Ссылка на видео недоступна.</div>'}
+      ${item.description ? `<p class="media-request-desc">${esc(item.description)}</p>` : ''}
+      ${item.status === 'rejected' ? `<div class="notice err"><b>Причина:</b> ${esc(item.reason)}</div>` : ''}
+      ${item.status === 'approved' ? `<div class="media-delivery-pill ${item.deliveryStatus === 'sent' ? 'is-sent' : 'is-warn'}">${item.deliveryStatus === 'sent' ? '✓ Отправлено в Discord' : item.deliveryStatus === 'sending' ? '⏳ Отправляем в Discord…' : item.deliveryStatus === 'pending' ? '⏳ Ожидает отправки в Discord' : '⚠ Не отправлено в Discord'}</div>` : ''}
+      ${response.canReview && item.status === 'pending' ? `<form class="media-review-form"><label>Причина отказа (нужна только при отклонении)<textarea name="reason" rows="2" maxlength="500" placeholder="Например: видео не соответствует правилам публикации"></textarea></label><div class="btnrow"><button type="button" class="primary sm" data-review="approved">✓ Одобрить и в Discord</button><button type="button" class="danger sm" data-review="rejected">Отклонить</button></div></form>` : ''}
+      ${response.canReview && item.status === 'approved' && item.deliveryStatus === 'failed' ? `<button type="button" class="sm" data-publish>Повторить отправку ссылки в Discord</button>` : ''}
+    </article>`;
+
+  const cards = items.map(renderMediaCard).join('');
   const archiveToggle = response.canReview && (response.archivedCount || showArchived)
-    ? `<button type="button" class="sm media-archive-toggle" data-toggle-archive>${showArchived ? '← Вернуться к очереди' : `Скрытые заявки · ${response.archivedCount}`}</button>` : '';
-  const queue = `<section class="panel media-queue" id="mediaQueue"><div class="toolbar"><div><h2>${response.canReview ? showArchived ? 'Скрытые медиа-заявки' : 'Очередь медиа-заявок' : 'Мои заявки'}</h2><div class="small muted">${response.canReview ? 'Рассмотренные заявки можно скрыть, не удаляя историю.' : 'Здесь появятся ответы команды по вашим видео.'}</div></div>${archiveToggle}</div>
-    ${cards || emptyBox(showArchived ? 'Скрытых заявок нет' : 'Заявок пока нет', response.canReview ? showArchived ? 'Все рассмотренные заявки уже возвращены в очередь.' : 'Новые ссылки появятся здесь после отправки.' : 'Отправьте ссылку на видео выше, чтобы передать её команде.')}</section>`;
-  const formPanel = `<div class="panel media-form-panel"><h2>Информация о видео</h2><form id="mediaSubmitForm" class="form-grid">
-    <div><label for="mediaTitle">Название видео *</label><input id="mediaTitle" name="title" required maxlength="100" placeholder="Например: Погоня за нарушителем"></div>
-    <div><label for="mediaAuthor">Ваш игровой ник *</label><input id="mediaAuthor" name="author" required maxlength="50" value="${esc(me.gameName || me.name || '')}" placeholder="Имя Фамилия"></div>
-    <div class="wide"><label for="mediaVideo">Ссылка на видео *</label><input id="mediaVideo" name="url" type="url" required maxlength="1800" inputmode="url" autocomplete="url" placeholder="https://youtu.be/…"><div class="hint">YouTube, VK Видео, RuTube, TikTok, Twitch, Дзен, OK или прямая ссылка на MP4, WebM, MOV, M3U8.</div></div>
-    <div><label for="mediaType">Тип публикации *</label><select id="mediaType" name="type" required><option value="Видео">Видео</option><option value="Клип / Shorts">Клип / Shorts</option><option value="Трансляция">Трансляция</option></select></div>
-    <div><label for="mediaOrg">Организация / фракция</label><input id="mediaOrg" name="org" maxlength="60" placeholder="Необязательно"></div>
-    <div class="wide"><label for="mediaDesc">Описание</label><textarea id="mediaDesc" name="description" rows="4" maxlength="1500" placeholder="Кратко расскажите, что происходит в видео, укажите участников и важные детали…"></textarea></div>
-    <div class="wide media-consent"><label><input type="checkbox" id="mediaConfirm" required> Подтверждаю, что материал можно публиковать на площадках проекта.</label></div>
-    <div class="wide"><button class="primary media-send" type="submit">Отправить ссылку на проверку</button><span class="hint">Команда проверит видео в разделе «Очередь медиа-заявок».</span></div>
-  </form></div>`;
-  render(`<div class="panel media-intro"><span class="media-kicker">PODOLSK RP · MEDIA</span><h1>Медиа-раздел</h1><p class="muted">Прикрепите ссылку на видео. Команда проверит её на форуме, а после одобрения ссылка автоматически появится в Discord.</p>
-    ${response.canReview && !showArchived ? `<button class="media-review-jump" type="button">Открыть очередь заявок · ${response.items.filter(item => item.status === 'pending').length}</button>` : ''}
-    <div class="media-steps"><div><b>01</b><span>Прикрепите ссылку на видео</span></div><div><b>02</b><span>Дождитесь решения команды</span></div><div><b>03</b><span>Одобренная ссылка появится в Discord</span></div></div></div>
-  ${response.canReview ? queue : ''}${formPanel}${response.canReview ? '' : queue}`);
+    ? `<button type="button" class="sm media-archive-toggle" data-toggle-archive>${showArchived ? '← К очереди' : `Скрытые · ${response.archivedCount}`}</button>` : '';
+  const filterBar = items.length ? `
+    <div class="media-filter-pills" id="mediaFilterPills">
+      <button type="button" class="media-filter-pill active" data-media-filter="all">Все <span>${items.length}</span></button>
+      <button type="button" class="media-filter-pill" data-media-filter="pending">На проверке <span>${pendingCnt}</span></button>
+      <button type="button" class="media-filter-pill" data-media-filter="approved">Одобрено <span>${approvedCnt}</span></button>
+    </div>` : '';
+
+  const queue = `
+    <section class="panel media-queue" id="mediaQueue">
+      <div class="media-queue-head">
+        <div>
+          <h2>${response.canReview ? showArchived ? 'Скрытые медиа-заявки' : 'Очередь медиа-заявок' : 'Мои заявки'}</h2>
+          <div class="small muted">${response.canReview ? 'Рассмотренные заявки можно скрыть, не удаляя историю.' : 'Здесь появляются статусы ваших видео.'}</div>
+        </div>
+        ${archiveToggle}
+      </div>
+      ${filterBar}
+      <div class="media-queue-list" id="mediaQueueList">
+        ${cards || emptyBox(showArchived ? 'Скрытых заявок нет' : 'Заявок пока нет', response.canReview ? showArchived ? 'Все рассмотренные заявки уже возвращены в очередь.' : 'Новые ссылки появятся здесь после отправки.' : 'Отправьте ссылку на видео в форме рядом.')}
+      </div>
+    </section>`;
+
+  const formPanel = `
+    <div class="panel media-form-panel">
+      <div class="media-form-head">
+        <h2>Отправить видео</h2>
+        <div class="media-platforms"><span>YouTube</span><span>VK Видео</span><span>RuTube</span><span>TikTok</span><span>Twitch</span><span>MP4</span></div>
+      </div>
+      <form id="mediaSubmitForm" class="form-grid">
+        <div><label for="mediaTitle">Название видео *</label><input id="mediaTitle" name="title" required maxlength="100" placeholder="Например: Погоня за нарушителем"></div>
+        <div><label for="mediaAuthor">Ваш игровой ник *</label><input id="mediaAuthor" name="author" required maxlength="50" value="${esc(me.gameName || me.name || '')}" placeholder="Имя Фамилия"></div>
+        <div class="wide"><label for="mediaVideo">Ссылка на видео *</label><input id="mediaVideo" name="url" type="url" required maxlength="1800" inputmode="url" autocomplete="url" placeholder="https://youtu.be/…"><div class="hint">Поддерживаются ссылки на популярные видеохостинги и прямые ссылки на MP4 / WebM / MOV.</div></div>
+        <div><label for="mediaType">Тип публикации *</label><select id="mediaType" name="type" required><option value="Видео">Видео</option><option value="Клип / Shorts">Клип / Shorts</option><option value="Трансляция">Трансляция</option></select></div>
+        <div><label for="mediaOrg">Организация / фракция</label><input id="mediaOrg" name="org" maxlength="60" placeholder="Необязательно"></div>
+        <div class="wide"><label for="mediaDesc">Описание</label><textarea id="mediaDesc" name="description" rows="3" maxlength="1500" placeholder="Кратко расскажите, что происходит в видео…"></textarea></div>
+        <div class="wide media-consent"><label><input type="checkbox" id="mediaConfirm" required> Подтверждаю, что материал можно публиковать на площадках проекта.</label></div>
+        <div class="wide media-submit-row"><button class="primary media-send" type="submit">Отправить на проверку</button><span class="hint">После проверки видео появится в Discord</span></div>
+      </form>
+    </div>`;
+
+  render(`
+    <div class="media-page">
+      <div class="panel media-hero">
+        <div class="media-hero-main">
+          ${crumbs([{ t: 'Форум', href: '#/' }, { t: 'Медиа-раздел' }])}
+          <span class="media-kicker">PODOLSK RP · MEDIA HUB</span>
+          <h1>🎬 Медиа-раздел</h1>
+          <p class="muted small">Прикрепите ссылку на видео или клип. Команда проверит материал на форуме, и после одобрения он автоматически уйдёт в Discord.</p>
+          ${response.canReview && !showArchived ? `<button class="sm primary media-review-jump" type="button" style="margin-top:10px;">Перейти к очереди · ${pendingCnt}</button>` : ''}
+        </div>
+        <div class="media-hero-stats">
+          <div class="media-stat pending"><b>${pendingCnt}</b><span>На проверке</span></div>
+          <div class="media-stat approved"><b>${approvedCnt}</b><span>Одобрено</span></div>
+          <div class="media-stat"><b>${items.length}</b><span>Всего</span></div>
+        </div>
+        ${stepsHtml}
+      </div>
+      <div class="media-layout ${response.canReview ? 'is-reviewer' : ''}">
+        ${response.canReview ? `${queue}${formPanel}` : `${formPanel}${queue}`}
+      </div>
+    </div>`);
+
   const queueJump = $('.media-review-jump', content);
   if (queueJump) queueJump.onclick = () => $('#mediaQueue').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+
+  $$('#mediaFilterPills .media-filter-pill', content).forEach(btn => {
+    btn.onclick = () => {
+      const f = btn.dataset.mediaFilter || 'all';
+      $$('#mediaFilterPills .media-filter-pill', content).forEach(b => b.classList.toggle('active', b === btn));
+      $$('#mediaQueueList .media-request', content).forEach(card => {
+        card.classList.toggle('hidden', f !== 'all' && card.dataset.mediaStatus !== f);
+      });
+    };
+  });
+
   const archiveToggleButton = $('[data-toggle-archive]', content);
   if (archiveToggleButton) archiveToggleButton.onclick = () => viewMedia(!showArchived);
   $$('[data-archive]', content).forEach(button => button.onclick = async () => {
@@ -3545,7 +3799,7 @@ async function viewMedia(showArchived = false) {
       await api('POST', '/media/submissions', { title: data.title, author: data.author, type: data.type, org: data.org, description: data.description, url: data.url });
       form.reset(); toast('Ссылка на видео отправлена на проверку', 'ok'); await viewMedia();
     } catch (err) { toast(err.message, 'err'); }
-    finally { btn.disabled = false; btn.textContent = 'Отправить ссылку на проверку'; }
+    finally { btn.disabled = false; btn.textContent = 'Отправить на проверку'; }
   });
   $$('.media-review-form', content).forEach(formEl => {
     formEl.querySelectorAll('[data-review]').forEach(button => button.onclick = async () => {
@@ -4038,103 +4292,123 @@ async function viewRadio() {
   const nyPad = n => (n < 10 ? '0' + n : String(n));
   const nyYearStart = new Date(nyYear, 0, 1, 0, 0, 0, 0).getTime();
   const nyYearPct = Math.min(100, Math.max(0, ((nyNow.getTime() - nyYearStart) / (nyNext.getTime() - nyYearStart)) * 100)).toFixed(1);
-  render(`<div class="radio-page radio-page-v2 ${winterActive ? 'is-winter-vibe' : ''}" data-radio-mood="${esc(activeMood)}">
+  render(`<div class="radio-page radio-page-v2 radio-page-v3 ${winterActive ? 'is-winter-vibe' : ''}" data-radio-mood="${esc(activeMood)}">
     <canvas id="radioAtmosphereCanvas" class="radio-atmo-canvas" aria-hidden="true"></canvas>
-    <div class="radio-garland" aria-hidden="true">${'<i></i>'.repeat(18)}</div>
-    <div id="radioNyCountdown" class="radio-ny-cd">
-      <div class="radio-ny-cd-left">
-        <div class="radio-ny-cd-ico" aria-hidden="true"><span class="material-symbols-outlined">ac_unit</span></div>
-        <div class="radio-ny-cd-text">
-          <span class="radio-ny-cd-kicker">НОВОГОДНИЙ ЭФИР · PODOLSK RP</span>
-          <div class="radio-ny-cd-title" id="radioNyCdTitle">До Нового ${nyYear + 1} года</div>
-          <div class="radio-ny-cd-bar-wrap"><div class="radio-ny-cd-bar"><i style="width:${nyYearPct}%"></i></div><span>${nyYearPct}% года пройдено</span></div>
-        </div>
-      </div>
-      <div class="radio-ny-cd-units" id="radioNyCdUnits">
-        <div class="radio-ny-cd-box is-days"><b id="nyCdDays">${nyDays}</b><span id="nyCdDaysLbl">дней</span></div>
-        <div class="radio-ny-cd-box"><b id="nyCdHours">${nyPad(nyHours)}</b><span>ч</span></div>
-        <div class="radio-ny-cd-box"><b id="nyCdMins">${nyPad(nyMins)}</b><span>м</span></div>
-        <div class="radio-ny-cd-box"><b id="nyCdSecs">${nyPad(nySecs)}</b><span>с</span></div>
-      </div>
-    </div>
-    <section class="panel radio-intro">
+
+    <section class="panel radio-intro radio-console">
       <div class="radio-cover-backdrop" id="radioCoverBackdrop" aria-hidden="true"><img id="radioCoverBackdropImage" alt=""></div>
       <div class="radio-winter-snow" aria-hidden="true"></div>
       <div class="radio-vibe-float-layer" id="radioVibeFloatLayer" aria-hidden="true"></div>
-      <div class="radio-intro-copy">
-        <div class="radio-fm-strip">
+
+      <div class="radio-console-top">
+        <div class="radio-console-brand">
           <span class="radio-fm-badge"><span class="radio-eq-mini" aria-hidden="true"><i></i><i></i><i></i></span> 104.7 FM · ПОДОЛЬСК</span>
           <span class="radio-eyebrow" id="radioHeroEyebrow">${radioIcon('signal')} ${winterActive ? 'PODOLSK RP <i></i> ❄ ЗИМНИЙ ВАЙБ' : player.activeShow ? `PODOLSK RP <i></i> ${esc(player.activeShow.title)}` : 'PODOLSK RP <i></i> RADIO'}</span>
+          <span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : winterActive && player.track ? '❄ ЗИМНИЙ ВАЙБ' : player.track ? 'В ЭФИРЕ' : 'ОЖИДАНИЕ'}</span>
+          <span class="radio-console-stat">${items.length} треков</span>
+          <span class="radio-listener-stat"><i></i><b id="radioListenerCountHome">${radioListenerLabel(player.listenerCount)}</b></span>
         </div>
-        <h1 id="radioHeroTitle">${winterActive ? 'Зимний вайб.<br><em>Новогодний эфир.</em>' : 'Твоя волна.<br><em>Твой Подольск.</em>'}</h1>
-        <p id="radioHeroSubtitle">${winterActive ? 'Праздничный музыкальный блок с особыми джинглами и зимней атмосферой города.' : 'Выбирай трек, передавай приветы и лови настроение города — музыка звучит без перезагрузок.'}</p>
-        <div class="radio-hero-meta"><span id="radioLivePill" class="radio-live-pill ${player.track ? 'is-live' : ''}"><i></i>${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : winterActive && player.track ? '❄ ЗИМНИЙ ВАЙБ В ЭФИРЕ' : player.track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><span>${items.length} ${items.length === 1 ? 'трек в каталоге' : items.length > 1 && items.length < 5 ? 'трека в каталоге' : 'треков в каталоге'}</span><span class="radio-listener-stat"><i></i><b id="radioListenerCountHome">${radioListenerLabel(player.listenerCount)}</b></span></div>
-        <div class="radio-hero-controls">
-          <button type="button" class="primary radio-hero-play-btn ${radioPlaybackEnabled ? 'is-playing' : ''}" id="radioHeroPlayBtn" aria-pressed="${radioPlaybackEnabled}">${radioPlaybackEnabled ? `${radioIcon('signal')} <span>Эфир играет · Пауза</span>` : `${radioIcon('play')} <span>Включить эфир</span>`}</button>
-          <label class="radio-hero-vol" for="radioHeroLocalVolume" title="Личная громкость">
-            <button type="button" class="radio-hero-mute-btn" id="radioHeroMuteBtn" title="Выключить / включить звук">${radioIcon('volume')}</button>
-            <input id="radioHeroLocalVolume" type="range" min="0" max="100" step="1" value="${localVolPct}" aria-label="Громкость радио">
-            <b id="radioHeroLocalVolumeValue">${localVolPct}%</b>
-          </label>
-          <button type="button" class="sm radio-hero-greet-btn" id="radioHeroGreetBtn">${radioIcon('spark')} <span>Привет в эфир</span></button>
+        <div id="radioNyCountdown" class="radio-ny-cd radio-ny-cd-compact" title="До Нового ${nyYear + 1} года">
+          <span class="material-symbols-outlined" aria-hidden="true">ac_unit</span>
+          <span id="radioNyCdTitle" class="sr-only">До Нового ${nyYear + 1} года</span>
+          <div class="radio-ny-cd-units" id="radioNyCdUnits">
+            <span class="radio-ny-cd-box is-days"><b id="nyCdDays">${nyDays}</b><span id="nyCdDaysLbl">д</span></span>
+            <span class="radio-ny-cd-box"><b id="nyCdHours">${nyPad(nyHours)}</b><span>ч</span></span>
+            <span class="radio-ny-cd-box"><b id="nyCdMins">${nyPad(nyMins)}</b><span>м</span></span>
+            <span class="radio-ny-cd-box"><b id="nyCdSecs">${nyPad(nySecs)}</b><span>с</span></span>
+          </div>
         </div>
-        <div class="radio-vibe-bar" aria-label="Реакции на эфир">
-          <span class="radio-vibe-lbl">Вайб эфира:</span>
-          <button type="button" class="radio-vibe-btn" data-radio-vibe="🔥">🔥 <span>Огонь</span> <b data-vibe-cnt>0</b></button>
-          <button type="button" class="radio-vibe-btn" data-radio-vibe="❤️">❤️ <span>Любовь</span> <b data-vibe-cnt>0</b></button>
-          <button type="button" class="radio-vibe-btn" data-radio-vibe="❄️">❄️ <span>Зима</span> <b data-vibe-cnt>0</b></button>
-          <button type="button" class="radio-vibe-btn" data-radio-vibe="🎉">🎉 <span>Топ</span> <b data-vibe-cnt>0</b></button>
-        </div>
-        <div class="radio-hero-moods" aria-label="Атмосфера волны">
-          <span class="radio-vibe-lbl">Атмосфера:</span>
-          ${canHostRadio
-            ? ['auto', 'ny2027', 'holiday', 'victory', 'halloween', 'love', 'party'].map(key => {
-                const info = moodMeta[key];
-                return info ? `<button type="button" class="radio-hero-mood-pill ${activeMood === key ? 'is-active' : ''}" data-hero-mood="${key}">${info.icon} ${info.label}</button>` : '';
-              }).join('')
-            : `<span class="radio-hero-mood-readonly" id="radioHeroMoodBadge">${(moodMeta[activeMood] || moodMeta.auto).icon} ${(moodMeta[activeMood] || moodMeta.auto).label}</span>`}
-        </div>
-        <div class="radio-progress-wrap" id="radioProgressWrap">
-          <span class="radio-progress-time" id="radioTimeElapsed">0:00</span>
-          <div class="radio-progress-track" aria-label="Прогресс композиции"><div class="radio-progress-fill" id="radioProgressFill"></div><span class="radio-progress-thumb" id="radioProgressThumb"></span></div>
-          <span class="radio-progress-time" id="radioTimeTotal">${player.track && player.track.durationMs ? formatRadioClock(player.track.durationMs) : '--:--'}</span>
-        </div>
-        <canvas id="radioVisualizerCanvas" width="540" height="64" class="radio-visualizer" aria-hidden="true"></canvas>
       </div>
-      <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
-        <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
-        <div class="radio-vinyl-wrap">
-          <svg class="radio-santa-hat" viewBox="0 0 120 96" fill="none" aria-hidden="true">
-            <path d="M18 70 C24 28, 56 12, 92 24 C102 28, 108 38, 104 46 C94 42, 82 46, 78 58 L20 74 Z" fill="#dc2626"/>
-            <path d="M22 68 C32 32, 60 18, 92 26" stroke="#ef4444" stroke-width="5" stroke-linecap="round" opacity=".6"/>
-            <rect x="10" y="64" width="76" height="18" rx="9" transform="rotate(-12 48 73)" fill="#f8fafc"/>
-            <circle cx="104" cy="43" r="11" fill="#ffffff"/>
+
+      <div class="radio-console-stage">
+        <div id="radioStage" class="radio-stage ${player.track ? 'is-playing' : ''}" aria-hidden="true">
+          <div class="radio-stage-orbit orbit-one"></div><div class="radio-stage-orbit orbit-two"></div>
+          <div class="radio-vinyl-wrap">
+            <div class="radio-vinyl-ring"></div>
+            <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div>
+          </div>
+          <svg class="radio-tonearm" viewBox="0 0 80 120" fill="none">
+            <circle cx="58" cy="18" r="12" fill="#1e293b" stroke="rgba(148,163,184,.5)" stroke-width="2"/>
+            <circle cx="58" cy="18" r="4.5" fill="#7dd3fc"/>
+            <path d="M58 18 L48 76 L32 96" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="24" y="92" width="14" height="20" rx="3" transform="rotate(28 31 102)" fill="#38bdf8"/>
           </svg>
-          <div class="radio-vinyl-ring"></div>
-          <div class="radio-vinyl"><span class="radio-vinyl-groove"></span><img id="radioVinylCover" class="radio-vinyl-cover hidden" alt=""></div>
+          <span class="radio-stage-caption" id="radioStageCaption">${winterActive ? '<b>ЗИМНИЙ ВАЙБ</b><small>104.7 FM</small>' : '<b>PODOLSK</b><small>104.7 FM</small>'}</span>
         </div>
-        <svg class="radio-tonearm" viewBox="0 0 80 120" fill="none">
-          <circle cx="58" cy="18" r="12" fill="#1e293b" stroke="rgba(148,163,184,.5)" stroke-width="2"/>
-          <circle cx="58" cy="18" r="4.5" fill="#7dd3fc"/>
-          <path d="M58 18 L48 76 L32 96" stroke="#cbd5e1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-          <rect x="24" y="92" width="14" height="20" rx="3" transform="rotate(28 31 102)" fill="#38bdf8"/>
-        </svg>
-        <div class="radio-stage-notes"><span>♪</span><span>♫</span><span>✦</span></div>
-        <span class="radio-stage-caption" id="radioStageCaption">${winterActive ? '<b>ЗИМНИЙ ВАЙБ</b><small>104.7 FM · NEW YEAR</small>' : '<b>PODOLSK</b><small>104.7 FM · ON AIR</small>'}</span>
+
+        <div class="radio-console-player">
+          <div class="radio-console-kicker">
+            <span id="radioHeroTitle" class="radio-console-tagline">${winterActive ? 'Зимний вайб · Новогодний эфир' : 'Твоя волна · Твой Подольск'}</span>
+            <p id="radioHeroSubtitle" class="sr-only">${winterActive ? 'Праздничный музыкальный блок с особыми джинглами и зимней атмосферой города.' : 'Выбирай трек, передавай приветы и лови настроение города — музыка звучит без перезагрузок.'}</p>
+          </div>
+
+          <div class="radio-now-playing" id="radioCurrentCard">
+            <div class="radio-now-label">
+              <span class="radio-onair-symbol" id="radioCurrentSymbol">${radioIcon(currentIsAdvertisement ? 'megaphone' : currentIsJingle ? 'spark' : 'signal')}</span>
+              <span class="radio-onair-label" id="radioCurrentLabel">${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? currentIsJingle ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС ИГРАЕТ' : 'ЭФИР ГОТОВИТСЯ'}</span>
+              <i class="radio-onair-dot ${player.track ? 'is-live' : ''}" id="radioCurrentDot"></i>
+            </div>
+            <h1 class="radio-current-title" id="radioCurrentTitle">${esc(player.track ? player.track.title : 'Ожидаем трек')}</h1>
+            <div class="radio-onair-detail" id="radioCurrentDetail">${esc(currentIsAdvertisement ? 'Рекламный ролик · тихая музыкальная подложка' : currentIsJingle ? 'Заставка перед композицией' : player.track && player.track.artist || 'Авто-Диджей Podolsk RP')}</div>
+          </div>
+
+          <div class="radio-hero-controls">
+            <button type="button" class="primary radio-hero-play-btn ${radioPlaybackEnabled ? 'is-playing' : ''}" id="radioHeroPlayBtn" aria-pressed="${radioPlaybackEnabled}">${radioPlaybackEnabled ? `${radioIcon('signal')} <span>Эфир играет · Пауза</span>` : `${radioIcon('play')} <span>Включить эфир</span>`}</button>
+            <label class="radio-hero-vol" for="radioHeroLocalVolume" title="Личная громкость">
+              <button type="button" class="radio-hero-mute-btn" id="radioHeroMuteBtn" title="Выключить / включить звук">${radioIcon('volume')}</button>
+              <input id="radioHeroLocalVolume" type="range" min="0" max="100" step="1" value="${localVolPct}" aria-label="Громкость радио">
+              <b id="radioHeroLocalVolumeValue">${localVolPct}%</b>
+            </label>
+            <button type="button" class="sm radio-hero-greet-btn" id="radioHeroGreetBtn">${radioIcon('spark')} <span>Привет в эфир</span></button>
+          </div>
+
+          <div class="radio-progress-wrap" id="radioProgressWrap">
+            <span class="radio-progress-time" id="radioTimeElapsed">0:00</span>
+            <div class="radio-progress-track" aria-label="Прогресс композиции"><div class="radio-progress-fill" id="radioProgressFill"></div><span class="radio-progress-thumb" id="radioProgressThumb"></span></div>
+            <span class="radio-progress-time" id="radioTimeTotal">${player.track && player.track.durationMs ? formatRadioClock(player.track.durationMs) : '--:--'}</span>
+          </div>
+          <canvas id="radioVisualizerCanvas" width="540" height="44" class="radio-visualizer" aria-hidden="true"></canvas>
+        </div>
       </div>
-      <div class="radio-onair-grid">
-        <article class="radio-onair-item radio-current-card" id="radioCurrentCard"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioCurrentSymbol">${radioIcon(currentIsAdvertisement ? 'megaphone' : currentIsJingle ? 'spark' : 'signal')}</span><span class="radio-onair-label" id="radioCurrentLabel">${currentIsAdvertisement ? 'РЕКЛАМА В ЭФИРЕ' : player.track ? currentIsJingle ? 'СЕЙЧАС ДЖИНГЛ' : 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ'}</span><i class="radio-onair-dot ${player.track ? 'is-live' : ''}" id="radioCurrentDot"></i></div><strong class="radio-current-title" id="radioCurrentTitle">${esc(player.track ? player.track.title : 'Ожидаем трек')}</strong><span class="radio-onair-detail" id="radioCurrentDetail">${esc(currentIsAdvertisement ? 'Рекламный ролик · тихая музыкальная подложка' : currentIsJingle ? 'Заставка перед композицией' : player.track && player.track.artist || 'Авто-Диджей')}</span></article>
-        <article class="radio-onair-item radio-onair-next"><div class="radio-onair-top"><span class="radio-onair-symbol" id="radioNextSymbol">${radioIcon(currentIsAdvertisement ? 'history' : 'playlist')}</span><span class="radio-onair-label" id="radioNextLabel">${currentIsAdvertisement ? 'ПОСЛЕ РЕКЛАМЫ' : 'ПОСЛЕ ДЖИНГЛА'}</span></div><strong id="radioNextTitle">${esc(upNextTrack ? upNextTrack.title : currentIsAdvertisement ? 'Очередь продолжится после ролика' : 'Пока нет трека в очереди')}</strong><span class="radio-onair-detail" id="radioNextDetail">${esc(upNextTrack ? upNextBy : currentIsAdvertisement ? 'Эфир автоматически вернётся к музыке' : 'Следующая композиция появится здесь')}</span></article>
+
+      <div class="radio-console-footer">
+        <div class="radio-console-reactions">
+          <div class="radio-vibe-bar" aria-label="Реакции на эфир">
+            <button type="button" class="radio-vibe-btn" data-radio-vibe="🔥">🔥 <span>Огонь</span> <b data-vibe-cnt>0</b></button>
+            <button type="button" class="radio-vibe-btn" data-radio-vibe="❤️">❤️ <span>Любовь</span> <b data-vibe-cnt>0</b></button>
+            <button type="button" class="radio-vibe-btn" data-radio-vibe="❄️">❄️ <span>Зима</span> <b data-vibe-cnt>0</b></button>
+            <button type="button" class="radio-vibe-btn" data-radio-vibe="🎉">🎉 <span>Топ</span> <b data-vibe-cnt>0</b></button>
+          </div>
+          <div class="radio-hero-moods" aria-label="Атмосфера волны">
+            ${canHostRadio
+              ? ['auto', 'ny2027', 'holiday', 'victory', 'halloween', 'love', 'party'].map(key => {
+                  const info = moodMeta[key];
+                  return info ? `<button type="button" class="radio-hero-mood-pill ${activeMood === key ? 'is-active' : ''}" data-hero-mood="${key}">${info.icon} ${info.label}</button>` : '';
+                }).join('')
+              : `<span class="radio-hero-mood-readonly" id="radioHeroMoodBadge">${(moodMeta[activeMood] || moodMeta.auto).icon} ${(moodMeta[activeMood] || moodMeta.auto).label}</span>`}
+          </div>
+        </div>
+        <article class="radio-onair-item radio-onair-next">
+          <div class="radio-onair-top">
+            <span class="radio-onair-symbol" id="radioNextSymbol">${radioIcon(currentIsAdvertisement ? 'history' : 'playlist')}</span>
+            <span class="radio-onair-label" id="radioNextLabel">${currentIsAdvertisement ? 'ПОСЛЕ РЕКЛАМЫ' : 'ДАЛЕЕ В ЭФИРЕ'}</span>
+          </div>
+          <strong id="radioNextTitle">${esc(upNextTrack ? upNextTrack.title : currentIsAdvertisement ? 'Очередь продолжится после ролика' : 'Пока нет трека в очереди')}</strong>
+          <span class="radio-onair-detail" id="radioNextDetail">${esc(upNextTrack ? upNextBy : currentIsAdvertisement ? 'Эфир автоматически вернётся к музыке' : 'Закажите композицию в каталоге ниже')}</span>
+        </article>
       </div>
     </section>
+
     <nav class="radio-tabs" role="tablist" aria-label="Разделы радио">
       <button type="button" role="tab" class="radio-tab-btn ${radioActiveTab === 'air' ? 'active' : ''}" data-radio-tab="air" aria-selected="${radioActiveTab === 'air'}">${radioIcon('queue')} <span>Эфир и заказы</span><em class="radio-tab-badge">${radioQueue.length}</em></button>
       <button type="button" role="tab" class="radio-tab-btn ${radioActiveTab === 'community' ? 'active' : ''}" data-radio-tab="community" aria-selected="${radioActiveTab === 'community'}">${radioIcon('spark')} <span>Приветы и сетка</span><em class="radio-tab-badge">${approvedGreetings.length + scheduleItems.length}</em></button>
       ${hasStudioTab ? `<button type="button" role="tab" class="radio-tab-btn ${radioActiveTab === 'studio' ? 'active' : ''}" data-radio-tab="studio" aria-selected="${radioActiveTab === 'studio'}">${radioIcon('signal')} <span>Студия ведущего</span>${pendingModCount ? `<em class="radio-tab-badge">${pendingModCount}</em>` : ''}${live.active ? '<i class="radio-tab-live-dot" title="Ведущий в эфире"></i>' : ''}</button>` : ''}
     </nav>
     <div class="radio-tab-panel ${radioActiveTab === 'air' ? '' : 'hidden'}" data-radio-panel="air">
-      ${queuePanel}
-      <div class="radio-discovery-grid">${requestPanel}${historyPanel}</div>
+      <div class="radio-air-workspace">
+        <div class="radio-air-main">${requestPanel}</div>
+        <div class="radio-air-side">${queuePanel}${historyPanel}</div>
+      </div>
     </div>
     <div class="radio-tab-panel ${radioActiveTab === 'community' ? '' : 'hidden'}" data-radio-panel="community">
       <div class="radio-community-grid">${greetingsPanel}${schedulePanel}</div>
@@ -6443,7 +6717,17 @@ async function viewModApply() {
   }
 
   const canReview = !!data.canReview;
-  const canToggleOpen = !!data.canToggleOpen;
+  const isModAppManager = u => !!u && !u.banned && (
+    !!u.canManageModApps ||
+    ['owner', 'webdev', 'head_admin'].includes(u.role && u.role.id) ||
+    (Array.isArray(u.roles) && u.roles.some(r =>
+      r.id === 'owner' || r.id === 'webdev' || r.id === 'head_admin' ||
+      Number(r.rank || 0) >= 85 ||
+      /главн[а-яёa-z]*\s+администратор/i.test(String(r.name || '')) ||
+      /веб[-\s]*разработчик|web\s*dev/i.test(String(r.name || ''))
+    ))
+  );
+  const canToggleOpen = !!(data.canToggleOpen || isModAppManager(me));
   const isOpen = data.isOpen !== false;
   const apps = Array.isArray(data.applications) ? data.applications : [];
   const pendingCount = apps.filter(a => a.status === 'pending').length;

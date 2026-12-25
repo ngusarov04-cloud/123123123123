@@ -368,6 +368,11 @@
   const isObzvonHost = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes(OBZVON_HOST_ROLE.id);
   const isObzvonCandidate = (db, u) => !!u && !u.banned && roleIdsOf(db, u).includes(OBZVON_CANDIDATE_ROLE.id);
   const canReviewModApps = (db, u) => !!u && !u.banned && roleIdsOf(db, u).some(id => id === MOD_REVIEWER_ROLE.id || id === 'owner' || id === 'webdev' || id === 'admin');
+  const canManageModApps = (db, u) => !!u && !u.banned && rolesOf(db, u).some(r =>
+    r.id === OWNER || r.id === 'webdev' || r.id === 'head_admin' || r.rank >= 85 ||
+    /главн[а-яёa-z]*\s+администратор/i.test(String(r.name || '')) ||
+    /веб[-\s]*разработчик|web\s*dev/i.test(String(r.name || ''))
+  );
 
   /** Публичные поля пользователя. Имя экранируется (защита в глубину). */
   function pubUser(db, u) {
@@ -398,10 +403,11 @@
       canHostObzvon: hostObzvon,
       isObzvonCandidate: candObzvon,
       canAccessObzvon: hostObzvon || candObzvon,
-      canReviewModApps: canReviewModApps(db, u)
+      canReviewModApps: canReviewModApps(db, u),
+      canManageModApps: canManageModApps(db, u)
     };
   }
-  const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: escapeHtml(db.site.maintenanceMsg || ''), maintenanceSince: db.site.maintenanceSince || null, ny2027Active: !!db.site.ny2027Active, ny2027StartedAt: db.site.ny2027StartedAt || null, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
+  const pubSite = db => ({ maintenance: !!db.site.maintenance, maintenanceMsg: escapeHtml(db.site.maintenanceMsg || ''), maintenanceSince: db.site.maintenanceSince || null, ny2027Active: !!db.site.ny2027Active, ny2027StartedAt: db.site.ny2027StartedAt || null, modApplicationsOpen: db.site.modApplicationsOpen !== false, discordUrl: db.site.discordUrl || '', telegramUrl: db.site.telegramUrl || '' });
   /** Публичные данные участника (краткая карточка). Имя экранируется. */
   function brief(db, id) {
     const u = db.users[id];
@@ -1490,6 +1496,8 @@
       need(me, 401, 'Войдите через Discord, чтобы открыть набор в модерацию');
       db.modApplications = db.modApplications || [];
       const canReview = canReviewModApps(db, me);
+      const canToggleOpen = canManageModApps(db, me);
+      const isOpen = db.site.modApplicationsOpen !== false;
       const list = (canReview
         ? db.modApplications.slice()
         : db.modApplications.filter(a => a.authorId === me.id)
@@ -1504,11 +1512,19 @@
         });
       });
       const myPending = db.modApplications.some(a => a.authorId === me.id && a.status === 'pending');
-      return { canReview, myPending, applications: list };
+      return { canReview, canToggleOpen, isOpen, myPending, applications: list };
+    }
+
+    if (method === 'POST' && p === '/mod-applications/toggle') {
+      need(canManageModApps(db, me), 403, 'Открывать и закрывать набор может только главный администратор и выше');
+      const nextOpen = body.open !== undefined ? !!body.open : (db.site.modApplicationsOpen === false);
+      db.site.modApplicationsOpen = nextOpen;
+      return { ok: true, isOpen: nextOpen };
     }
 
     if (method === 'POST' && p === '/mod-applications') {
       checkWrite(db, me);
+      need(db.site.modApplicationsOpen !== false, 403, 'Набор в модерацию сейчас закрыт');
       db.modApplications = db.modApplications || [];
       const hasPending = db.modApplications.some(a => a.authorId === me.id && a.status === 'pending');
       need(!hasPending, 400, 'У вас уже есть активная анкета на рассмотрении');
