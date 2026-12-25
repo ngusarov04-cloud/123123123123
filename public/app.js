@@ -888,8 +888,8 @@ function updateRadioHeroState(state) {
     : 'Выбирай трек, добавляй в избранное и лови настроение города — музыка сама попадёт в эфир.';
   const stageCaption = $('#radioStageCaption');
   if (stageCaption) stageCaption.innerHTML = winterActive
-    ? '<b>ЗИМНИЙ ВАЙБ</b><small>PODOLSK · NEW YEAR</small>'
-    : '<b>PODOLSK</b><small>RADIO · ON AIR</small>';
+    ? '<b>ЗИМНИЙ ВАЙБ</b><small>104.7 FM</small>'
+    : '<b>PODOLSK</b><small>104.7 FM</small>';
   if (livePill) {
     livePill.classList.toggle('is-live', !!track);
     livePill.lastChild.textContent = advertisement ? 'РЕКЛАМА В ЭФИРЕ' : winterActive && track ? '❄ ЗИМНИЙ ВАЙБ В ЭФИРЕ' : track ? 'СЕЙЧАС В ЭФИРЕ' : 'ЭФИР ГОТОВИТСЯ';
@@ -2382,11 +2382,45 @@ async function viewHome() {
     { src: 'podolsk-game-bus-stop.webp', title: 'Доска объявлений', alt: 'Доска объявлений в зимнем районе Подольска' },
     { src: 'podolsk-game-sports-ground.webp', title: 'Спортплощадка зимой', alt: 'Спортивная площадка во дворе зимой' }
   ];
+  const nyNow = new Date();
+  const nyYear = nyNow.getFullYear();
+  const nyNext = new Date(nyYear + 1, 0, 1, 0, 0, 0, 0);
+  const nyDiff = Math.max(0, nyNext.getTime() - nyNow.getTime());
+  const nySecTotal = Math.floor(nyDiff / 1000);
+  const nyDays = Math.floor(nySecTotal / 86400);
+  const nyHours = Math.floor((nySecTotal % 86400) / 3600);
+  const nyMins = Math.floor((nySecTotal % 3600) / 60);
+  const nySecs = nySecTotal % 60;
+  const nyPad = n => (n < 10 ? '0' + n : String(n));
+  const nyYearStart = new Date(nyYear, 0, 1, 0, 0, 0, 0).getTime();
+  const nyPct = Math.min(100, Math.max(0, ((nyNow.getTime() - nyYearStart) / (nyNext.getTime() - nyYearStart)) * 100)).toFixed(1);
   render(`
-    <div class="hero">
-      <h2>Добро пожаловать на форум Podolsk RP</h2>
-      <p>Создайте персонажа, найдите работу, вступите в организацию и проживите свою историю в подмосковном городе.</p>
-      <div class="hero-stats">${stat(o.stats.topics, 'тем')}${stat(o.stats.posts, 'сообщений')}${stat(o.stats.online, 'сейчас на форуме')}</div>
+    <div class="hero hero-ny">
+      <div class="hero-aurora" aria-hidden="true"></div>
+      <div class="hero-ny-layout">
+        <div class="hero-ny-main">
+          <span class="hero-ny-badge">❄ Новогодний сезон ${nyYear + 1} · Зима в Подольске</span>
+          <h2>Добро пожаловать на форум Podolsk RP</h2>
+          <p>Создайте персонажа, найдите работу, вступите в организацию и проживите свою историю в подмосковном городе.</p>
+          <div class="hero-stats">${stat(o.stats.topics, 'тем')}${stat(o.stats.posts, 'сообщений')}${stat(o.stats.online, 'сейчас на форуме')}</div>
+        </div>
+        <div class="hero-ny-countdown" id="homeNyCountdown">
+          <div class="hero-ny-cd-head">
+            <span>🎄 До Нового ${nyYear + 1} года</span>
+            <b>${nyPct}%</b>
+          </div>
+          <div class="hero-ny-cd-grid">
+            <div class="hero-ny-cd-unit"><b id="homeNyDays">${nyDays}</b><span>дней</span></div>
+            <div class="hero-ny-cd-unit"><b id="homeNyHours">${nyPad(nyHours)}</b><span>часов</span></div>
+            <div class="hero-ny-cd-unit"><b id="homeNyMins">${nyPad(nyMins)}</b><span>минут</span></div>
+            <div class="hero-ny-cd-unit"><b id="homeNySecs">${nyPad(nySecs)}</b><span>секунд</span></div>
+          </div>
+          <div class="hero-ny-cd-bar"><i style="width:${nyPct}%"></i></div>
+          <div class="hero-ny-cd-actions">
+            <a class="hero-ny-cd-link" href="#/radio">📻 Новогоднее радио</a>
+          </div>
+        </div>
+      </div>
     </div>
     <section class="panel home-gallery">
       <div class="home-gallery-head"><div><span class="media-kicker">PODOLSK RP · В ГОРОДЕ</span><h2>Кадры из игры</h2><p class="muted small">Скриншоты улиц, районов и повседневной жизни города. Нажмите на снимок, чтобы рассмотреть его.</p></div><span class="gallery-count">${galleryShots.length} СКРИНШОТА</span></div>
@@ -2425,6 +2459,24 @@ async function viewHome() {
         </div>
       </aside>
     </div>`);
+  if (window._homeNyTimer) { clearInterval(window._homeNyTimer); window._homeNyTimer = null; }
+  window._homeNyTimer = setInterval(() => {
+    const box = $('#homeNyCountdown');
+    if (!box) { clearInterval(window._homeNyTimer); window._homeNyTimer = null; return; }
+    const now = new Date();
+    const target = new Date(now.getFullYear() + 1, 0, 1, 0, 0, 0, 0);
+    const secTotal = Math.max(0, Math.floor((target.getTime() - now.getTime()) / 1000));
+    const d = Math.floor(secTotal / 86400);
+    const h = Math.floor((secTotal % 86400) / 3600);
+    const m = Math.floor((secTotal % 3600) / 60);
+    const s = secTotal % 60;
+    const pad = n => (n < 10 ? '0' + n : String(n));
+    const dEl = $('#homeNyDays'), hEl = $('#homeNyHours'), mEl = $('#homeNyMins'), sEl = $('#homeNySecs');
+    if (dEl) dEl.textContent = d;
+    if (hEl) hEl.textContent = pad(h);
+    if (mEl) mEl.textContent = pad(m);
+    if (sEl) sEl.textContent = pad(s);
+  }, 1000);
 }
 
 /* ---------- игроки ---------- */
